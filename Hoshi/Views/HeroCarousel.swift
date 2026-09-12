@@ -100,28 +100,33 @@ private struct HeroCard: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            AsyncImage(url: item.fullBackdropURL ?? item.fullPosterURL) { phase in
-                if case .success(let image) = phase {
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    Color.white.opacity(0.08)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: cardHeight, maxHeight: cardHeight)
-            .clipped()
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0.0),
-                        .init(color: .black, location: 0.6),
-                        .init(color: .clear, location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
+            Color.clear
+                .overlay(
+                    AsyncImage(url: item.fullBackdropURL ?? item.fullPosterURL) { phase in
+                        if case .success(let image) = phase {
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        } else {
+                            Color.white.opacity(0.08)
+                        }
+                    },
+                    alignment: .center
                 )
-            )
+                .clipped()
+                .frame(maxWidth: .infinity)
+                .frame(height: cardHeight)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.6),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
 
             LinearGradient(
                 stops: [
