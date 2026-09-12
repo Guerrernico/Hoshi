@@ -66,7 +66,7 @@ struct DiscoverView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.gray)
 
-            TextField("", text: $searchText, prompt: Text("Cerca anime, film o serie TV").foregroundStyle(.gray))
+            TextField("", text: $searchText, prompt: Text("Cerca anime, film o serie TV").foregroundColor(.gray))
                 .foregroundStyle(.white)
                 .submitLabel(.search)
                 .onSubmit { performSearch() }

@@ -9,7 +9,7 @@
 
 import Foundation
 
-enum MediaKind {
+enum MediaKind: Equatable {
     case movie
     case tv
 }
