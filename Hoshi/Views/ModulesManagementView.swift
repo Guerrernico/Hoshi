@@ -169,9 +169,14 @@ private struct FeaturedModuleRow: View {
 private struct ModuleRow: View {
     let service: Service
     @ObservedObject var serviceManager: ServiceManager
+    @State private var showingSettings = false
 
     private var isServiceActive: Bool {
         serviceManager.services.first(where: { $0.id == service.id })?.isActive ?? service.isActive
+    }
+
+    private var hasSettings: Bool {
+        service.metadata.settings == true
     }
 
     var body: some View {
@@ -205,9 +210,21 @@ private struct ModuleRow: View {
 
             Spacer()
 
-            if isServiceActive {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(HoshiPalette.uiAccent)
+            HStack(spacing: 12) {
+                if hasSettings {
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Image(systemName: "pencil")
+                            .foregroundStyle(.gray)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if isServiceActive {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(HoshiPalette.uiAccent)
+                }
             }
         }
         .contentShape(Rectangle())
@@ -215,6 +232,9 @@ private struct ModuleRow: View {
             withAnimation(.easeInOut(duration: 0.2)) {
                 serviceManager.setServiceState(service, isActive: !isServiceActive)
             }
+        }
+        .sheet(isPresented: $showingSettings) {
+            ServiceSettingsView(service: service, serviceManager: serviceManager)
         }
     }
 }

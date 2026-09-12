@@ -18,7 +18,7 @@ struct MoviesLibraryView: View {
                 )
             }
             .navigationTitle("Film e Serie TV")
-            .hoshiLeadingPlaceholderButton()
+            .hoshiModulesToolbarButton()
         }
         .tint(.white)
     }

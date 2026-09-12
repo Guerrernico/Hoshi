@@ -65,7 +65,7 @@ struct DiscoverView: View {
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
-            .hoshiLeadingPlaceholderButton()
+            .hoshiModulesToolbarButton()
             .task { await loadBrowseContentIfNeeded() }
             .navigationDestination(isPresented: isShowingDetail) {
                 if let selectedItem {
