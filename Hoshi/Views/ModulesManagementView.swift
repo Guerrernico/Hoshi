@@ -21,6 +21,7 @@ import SwiftUI
 struct ModulesManagementView: View {
     @StateObject private var serviceManager = ServiceManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.editMode) private var editMode
 
     @State private var showingAddModuleAlert = false
     @State private var moduleURLText = ""
@@ -41,6 +42,7 @@ struct ModulesManagementView: View {
                             ModuleRow(service: service, serviceManager: serviceManager)
                         }
                         .onDelete(perform: deleteServices)
+                        .onMove(perform: moveServices)
                         .listRowBackground(Color.white.opacity(0.06))
                     }
                 }
@@ -60,11 +62,23 @@ struct ModulesManagementView: View {
                         .foregroundStyle(.white)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    if editMode?.wrappedValue != .active {
+                        Button {
+                            moduleURLText = ""
+                            showingAddModuleAlert = true
+                        } label: {
+                            Image(systemName: "plus.app")
+                                .foregroundStyle(.white)
+                        }
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
-                        moduleURLText = ""
-                        showingAddModuleAlert = true
+                        withAnimation {
+                            editMode?.wrappedValue = (editMode?.wrappedValue == .active) ? .inactive : .active
+                        }
                     } label: {
-                        Image(systemName: "plus.app")
+                        Image(systemName: editMode?.wrappedValue == .active ? "checkmark" : "pencil")
                             .foregroundStyle(.white)
                     }
                 }
@@ -72,7 +86,7 @@ struct ModulesManagementView: View {
         }
         .tint(.white)
         .alert("Aggiungi modulo", isPresented: $showingAddModuleAlert) {
-            TextField("https://esempio.it/modulo.json", text: $moduleURLText)
+            TextField("", text: $moduleURLText, prompt: Text("https://esempio.it/modulo.json").foregroundColor(.gray))
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
             Button("Aggiungi") {
@@ -106,6 +120,10 @@ struct ModulesManagementView: View {
             let service = serviceManager.services[index]
             serviceManager.removeService(service)
         }
+    }
+
+    private func moveServices(fromOffsets offsets: IndexSet, toOffset: Int) {
+        serviceManager.moveServices(fromOffsets: offsets, toOffset: toOffset)
     }
 }
 
