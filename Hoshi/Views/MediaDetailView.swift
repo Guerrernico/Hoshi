@@ -37,6 +37,7 @@ struct MediaDetailView: View {
     @State private var showFullSynopsis = false
     @State private var showingModuleSearch = false
     @State private var moduleSearchEpisode: TMDBEpisode?
+    @State private var isResolvingPlayback = false
 
     private let headerHeight: CGFloat = 550
 
@@ -225,27 +226,18 @@ struct MediaDetailView: View {
         }
     }
 
-    /// For TV shows, the episode list loads via a second network call that
-    /// finishes after this screen is already interactive — without this
-    /// gate, tapping "Riproduci" during that window sends the module picker
-    /// a nil episode and it fails with "Nessun episodio selezionato".
-    private var isPlayButtonReady: Bool {
-        item.mediaType == .movie || seasonDetail != nil
-    }
-
     private var actionButtonsRow: some View {
         HStack(spacing: 8) {
             Button {
-                moduleSearchEpisode = item.mediaType == .movie ? nil : seasonDetail?.episodes.first
-                showingModuleSearch = true
+                resolvePlaybackEpisode()
             } label: {
                 HStack {
-                    if isPlayButtonReady {
-                        Image(systemName: "play.fill")
-                    } else {
+                    if isResolvingPlayback {
                         ProgressView()
                             .tint(.white)
                             .controlSize(.small)
+                    } else {
+                        Image(systemName: "play.fill")
                     }
                     Text("Riproduci")
                         .fontWeight(.semibold)
@@ -257,7 +249,7 @@ struct MediaDetailView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
-            .disabled(!isPlayButtonReady)
+            .disabled(isResolvingPlayback)
 
             Image(systemName: "bookmark")
                 .font(.title2)
@@ -490,6 +482,40 @@ struct MediaDetailView: View {
             await MainActor.run {
                 self.errorMessage = error.localizedDescription
                 self.isLoading = false
+            }
+        }
+    }
+
+    /// Same idea as LunaNew's own `searchInServices()`: for a TV show, the
+    /// episode list can still be loading (it's a second network call, after
+    /// `tvShowDetail` already made the screen interactive) when the user
+    /// taps "Riproduci". Rather than opening the module picker with nil and
+    /// having it fail with "Nessun episodio selezionato", wait for the
+    /// season to finish loading first if needed.
+    private func resolvePlaybackEpisode() {
+        guard item.mediaType != .movie else {
+            moduleSearchEpisode = nil
+            showingModuleSearch = true
+            return
+        }
+
+        if let episode = seasonDetail?.episodes.first {
+            moduleSearchEpisode = episode
+            showingModuleSearch = true
+            return
+        }
+
+        guard !isResolvingPlayback else { return }
+        isResolvingPlayback = true
+
+        Task {
+            if let season = selectedSeason ?? tvShowDetail?.seasons.first(where: { $0.seasonNumber > 0 }) {
+                await loadSeason(showId: item.id, season: season)
+            }
+            await MainActor.run {
+                isResolvingPlayback = false
+                moduleSearchEpisode = seasonDetail?.episodes.first
+                showingModuleSearch = true
             }
         }
     }
