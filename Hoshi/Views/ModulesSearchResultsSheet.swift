@@ -194,6 +194,12 @@ struct ModulesSearchResultsSheet: View {
                     .foregroundColor(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
+                if !isMovie {
+                    Text(selectedEpisode.map { "Episodio selezionato: S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "Episodio selezionato: nessuno")
+                        .font(.caption2)
+                        .foregroundColor(selectedEpisode == nil ? .red : .secondary)
+                }
+
                 if let episode = selectedEpisode, !episode.name.isEmpty {
                     HStack {
                         Text(episode.name)
@@ -671,7 +677,7 @@ struct ModulesSearchResultsSheet: View {
 
         guard let selectedEp = selectedEpisode else {
             viewModel.isFetchingStreams = false
-            viewModel.streamError = "Nessun episodio selezionato."
+            viewModel.streamError = "Nessun episodio selezionato. (isMovie=\(isMovie), moduleEpisodesTrovati=\(episodes.count))"
             viewModel.showingStreamError = true
             return
         }
