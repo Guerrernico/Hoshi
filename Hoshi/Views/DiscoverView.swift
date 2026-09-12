@@ -12,6 +12,20 @@ struct DiscoverView: View {
     @State private var searchErrorMessage: String?
     @State private var filters = SearchFilterConfiguration()
     @State private var showingFilters = false
+    @FocusState private var isSearchFieldFocused: Bool
+
+    /// Most recent successful searches, newest first, capped at 10 — kept
+    /// across launches via UserDefaults (same shape as LunaNew's own
+    /// searchHistory: JSON-encoded [String] behind @AppStorage).
+    @AppStorage("recentSearches") private var recentSearchesData: Data = Data()
+
+    private var recentSearches: [String] {
+        (try? JSONDecoder().decode([String].self, from: recentSearchesData)) ?? []
+    }
+
+    private var isShowingRecentSearches: Bool {
+        isSearchFieldFocused && searchText.isEmpty && !recentSearches.isEmpty
+    }
 
     @State private var heroItems: [MediaCardItem] = []
     @State private var nowPlayingMovies: [MediaCardItem] = []
@@ -43,7 +57,16 @@ struct DiscoverView: View {
                         }
 
                         VStack(spacing: 12) {
+                            if isShowingRecentSearches {
+                                clearRecentSearchesRow
+                            }
+
                             searchBar
+
+                            if isShowingRecentSearches {
+                                recentSearchesList
+                            }
+
                             actionButtonsRow
                         }
                         .padding(.horizontal)
@@ -65,6 +88,7 @@ struct DiscoverView: View {
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
+            .hoshiLeadingPlaceholderButton()
             .hoshiModulesToolbarButton()
             .task { await loadBrowseContentIfNeeded() }
             .navigationDestination(isPresented: isShowingDetail) {
@@ -112,6 +136,7 @@ struct DiscoverView: View {
             TextField("", text: $searchText, prompt: Text("Cerca anime, film o serie TV").foregroundColor(.gray))
                 .foregroundStyle(.white)
                 .submitLabel(.search)
+                .focused($isSearchFieldFocused)
                 .onSubmit { performSearch() }
 
             if !searchText.isEmpty {
@@ -125,6 +150,59 @@ struct DiscoverView: View {
         }
         .padding(10)
         .background(Color.white.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var clearRecentSearchesRow: some View {
+        HStack {
+            Spacer()
+            Button("Cancella ricerche recenti") {
+                clearRecentSearches()
+            }
+            .font(.caption)
+            .foregroundStyle(HoshiPalette.uiAccent)
+        }
+    }
+
+    private var recentSearchesList: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(recentSearches.enumerated()), id: \.offset) { index, query in
+                Button {
+                    selectRecentSearch(query)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "clock")
+                            .foregroundStyle(.gray)
+                            .font(.system(size: 14))
+
+                        Text(query)
+                            .foregroundStyle(.white)
+                            .font(.subheadline)
+                            .lineLimit(1)
+
+                        Spacer()
+
+                        Button {
+                            removeRecentSearch(at: index)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .foregroundStyle(.gray)
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if index < recentSearches.count - 1 {
+                    Divider().background(Color.white.opacity(0.1))
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .background(Color.white.opacity(0.05))
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
@@ -256,6 +334,9 @@ struct DiscoverView: View {
                 await MainActor.run {
                     self.searchResults = results
                     self.isSearching = false
+                    if !results.isEmpty {
+                        self.addToRecentSearches(trimmed)
+                    }
                 }
             } catch {
                 await MainActor.run {
@@ -264,6 +345,33 @@ struct DiscoverView: View {
                 }
             }
         }
+    }
+
+    private func selectRecentSearch(_ query: String) {
+        searchText = query
+        isSearchFieldFocused = false
+        performSearch()
+    }
+
+    private func addToRecentSearches(_ query: String) {
+        var updated = recentSearches
+        updated.removeAll { $0.caseInsensitiveCompare(query) == .orderedSame }
+        updated.insert(query, at: 0)
+        if updated.count > 10 {
+            updated = Array(updated.prefix(10))
+        }
+        recentSearchesData = (try? JSONEncoder().encode(updated)) ?? Data()
+    }
+
+    private func removeRecentSearch(at index: Int) {
+        var updated = recentSearches
+        guard index < updated.count else { return }
+        updated.remove(at: index)
+        recentSearchesData = (try? JSONEncoder().encode(updated)) ?? Data()
+    }
+
+    private func clearRecentSearches() {
+        recentSearchesData = Data()
     }
 
     private func loadBrowseContentIfNeeded() async {

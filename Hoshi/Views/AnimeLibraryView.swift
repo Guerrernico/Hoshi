@@ -18,7 +18,7 @@ struct AnimeLibraryView: View {
                 )
             }
             .navigationTitle("Anime")
-            .hoshiModulesToolbarButton()
+            .hoshiLeadingPlaceholderButton()
         }
         .tint(.white)
     }
