@@ -20,13 +20,32 @@ struct PlaceholderIconButton: View {
     }
 }
 
+/// Top-left button shown on every tab (Scopri, Anime, Film e Serie TV).
+/// Used to be an inert placeholder ("Profilo") — now opens module management,
+/// since that's the only place in the app to install/activate the modules
+/// the playback picker sheet searches.
+private struct ModulesToolbarButton: View {
+    @State private var showingModules = false
+
+    var body: some View {
+        Button {
+            showingModules = true
+        } label: {
+            Image(systemName: "square.stack.3d.up")
+                .foregroundStyle(.white)
+        }
+        .accessibilityLabel("Moduli")
+        .sheet(isPresented: $showingModules) {
+            ModulesManagementView()
+        }
+    }
+}
+
 extension View {
-    /// Top-left button shown on every tab (Scopri, Anime, Film e Serie TV).
-    /// Wire up its action once the feature behind it exists.
     func hoshiLeadingPlaceholderButton() -> some View {
         toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                PlaceholderIconButton(systemImage: "person.crop.circle", accessibilityLabel: "Profilo")
+                ModulesToolbarButton()
             }
         }
     }

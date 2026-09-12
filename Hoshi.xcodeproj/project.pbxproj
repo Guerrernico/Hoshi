@@ -29,6 +29,26 @@
 		AA0000000000000000000057 /* EpisodeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000058 /* EpisodeRow.swift */; };
 		AA0000000000000000000059 /* MediaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000060 /* MediaDetailView.swift */; };
 		AA0000000000000000000062 /* SearchFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000063 /* SearchFilters.swift */; };
+		AA0000000000000000000064 /* URLSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000065 /* URLSession.swift */; };
+		AA0000000000000000000066 /* AlgorithmManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000067 /* AlgorithmManager.swift */; };
+		AA0000000000000000000068 /* LevenshteinDistance.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000069 /* LevenshteinDistance.swift */; };
+		AA0000000000000000000070 /* JaroWinklerSimilarity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000071 /* JaroWinklerSimilarity.swift */; };
+		AA0000000000000000000072 /* HybridSimilarity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000073 /* HybridSimilarity.swift */; };
+		AA0000000000000000000075 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000076 /* Logger.swift */; };
+		AA0000000000000000000077 /* JSController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000078 /* JSController.swift */; };
+		AA0000000000000000000079 /* JSController-Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000080 /* JSController-Search.swift */; };
+		AA0000000000000000000081 /* JSController-Details.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000082 /* JSController-Details.swift */; };
+		AA0000000000000000000083 /* JSController-Streams.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000084 /* JSController-Streams.swift */; };
+		AA0000000000000000000085 /* JavaScriptCore+Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000086 /* JavaScriptCore+Extensions.swift */; };
+		AA0000000000000000000087 /* JSController-NetworkFetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000088 /* JSController-NetworkFetch.swift */; };
+		AA0000000000000000000089 /* ServicesEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000090 /* ServicesEntity.swift */; };
+		AA0000000000000000000091 /* ServiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000092 /* ServiceStore.swift */; };
+		AA0000000000000000000093 /* ServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000094 /* ServiceManager.swift */; };
+		AA0000000000000000000095 /* FeaturedModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000096 /* FeaturedModules.swift */; };
+		AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000099 /* ServiceModels.xcdatamodeld */; };
+		AA0000000000000000000101 /* HoshiPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000102 /* HoshiPlayer.swift */; };
+		AA0000000000000000000104 /* ModulesManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000105 /* ModulesManagementView.swift */; };
+		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -55,6 +75,26 @@
 		AA0000000000000000000058 /* EpisodeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeRow.swift; sourceTree = "<group>"; };
 		AA0000000000000000000060 /* MediaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaDetailView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000063 /* SearchFilters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchFilters.swift; sourceTree = "<group>"; };
+		AA0000000000000000000065 /* URLSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = URLSession.swift; sourceTree = "<group>"; };
+		AA0000000000000000000067 /* AlgorithmManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlgorithmManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000069 /* LevenshteinDistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevenshteinDistance.swift; sourceTree = "<group>"; };
+		AA0000000000000000000071 /* JaroWinklerSimilarity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JaroWinklerSimilarity.swift; sourceTree = "<group>"; };
+		AA0000000000000000000073 /* HybridSimilarity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HybridSimilarity.swift; sourceTree = "<group>"; };
+		AA0000000000000000000076 /* Logger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logger.swift; sourceTree = "<group>"; };
+		AA0000000000000000000078 /* JSController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSController.swift; sourceTree = "<group>"; };
+		AA0000000000000000000080 /* JSController-Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JSController-Search.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000082 /* JSController-Details.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JSController-Details.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000084 /* JSController-Streams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JSController-Streams.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000086 /* JavaScriptCore+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JavaScriptCore+Extensions.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000088 /* JSController-NetworkFetch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JSController-NetworkFetch.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000090 /* ServicesEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServicesEntity.swift; sourceTree = "<group>"; };
+		AA0000000000000000000092 /* ServiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceStore.swift; sourceTree = "<group>"; };
+		AA0000000000000000000094 /* ServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000096 /* FeaturedModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedModules.swift; sourceTree = "<group>"; };
+		AA0000000000000000000098 /* ServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = ServiceModels.xcdatamodel; sourceTree = "<group>"; };
+		AA0000000000000000000102 /* HoshiPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoshiPlayer.swift; sourceTree = "<group>"; };
+		AA0000000000000000000105 /* ModulesManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesManagementView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -85,6 +125,9 @@
 				AA0000000000000000000021 /* Views */,
 				AA0000000000000000000044 /* TMDB */,
 				AA0000000000000000000061 /* Extensions */,
+				AA0000000000000000000100 /* Modules */,
+				AA0000000000000000000074 /* Algorithm */,
+				AA0000000000000000000103 /* Player */,
 				AA0000000000000000000016 /* Assets.xcassets */,
 			);
 			path = Hoshi;
@@ -114,6 +157,8 @@
 				AA0000000000000000000058 /* EpisodeRow.swift */,
 				AA0000000000000000000060 /* MediaDetailView.swift */,
 				AA0000000000000000000063 /* SearchFilters.swift */,
+				AA0000000000000000000105 /* ModulesManagementView.swift */,
+				AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -133,8 +178,47 @@
 			children = (
 				AA0000000000000000000052 /* UIImageResize.swift */,
 				AA0000000000000000000054 /* ColorAmbient.swift */,
+				AA0000000000000000000065 /* URLSession.swift */,
 			);
 			path = Extensions;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000100 /* Modules */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000076 /* Logger.swift */,
+				AA0000000000000000000078 /* JSController.swift */,
+				AA0000000000000000000080 /* JSController-Search.swift */,
+				AA0000000000000000000082 /* JSController-Details.swift */,
+				AA0000000000000000000084 /* JSController-Streams.swift */,
+				AA0000000000000000000086 /* JavaScriptCore+Extensions.swift */,
+				AA0000000000000000000088 /* JSController-NetworkFetch.swift */,
+				AA0000000000000000000090 /* ServicesEntity.swift */,
+				AA0000000000000000000092 /* ServiceStore.swift */,
+				AA0000000000000000000094 /* ServiceManager.swift */,
+				AA0000000000000000000096 /* FeaturedModules.swift */,
+				AA0000000000000000000099 /* ServiceModels.xcdatamodeld */,
+			);
+			path = Modules;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000074 /* Algorithm */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000067 /* AlgorithmManager.swift */,
+				AA0000000000000000000069 /* LevenshteinDistance.swift */,
+				AA0000000000000000000071 /* JaroWinklerSimilarity.swift */,
+				AA0000000000000000000073 /* HybridSimilarity.swift */,
+			);
+			path = Algorithm;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000103 /* Player */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000102 /* HoshiPlayer.swift */,
+			);
+			path = Player;
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000022 /* Products */ = {
@@ -146,6 +230,19 @@
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
+
+/* Begin XCVersionGroup section */
+		AA0000000000000000000099 /* ServiceModels.xcdatamodeld */ = {
+			isa = XCVersionGroup;
+			children = (
+				AA0000000000000000000098 /* ServiceModels.xcdatamodel */,
+			);
+			currentVersion = AA0000000000000000000098 /* ServiceModels.xcdatamodel */;
+			path = ServiceModels.xcdatamodeld;
+			sourceTree = "<group>";
+			versionGroupType = wrapper.xcdatamodel;
+		};
+/* End XCVersionGroup section */
 
 /* Begin PBXNativeTarget section */
 		AA0000000000000000000023 /* Hoshi */ = {
@@ -234,6 +331,26 @@
 				AA0000000000000000000057 /* EpisodeRow.swift in Sources */,
 				AA0000000000000000000059 /* MediaDetailView.swift in Sources */,
 				AA0000000000000000000062 /* SearchFilters.swift in Sources */,
+				AA0000000000000000000064 /* URLSession.swift in Sources */,
+				AA0000000000000000000066 /* AlgorithmManager.swift in Sources */,
+				AA0000000000000000000068 /* LevenshteinDistance.swift in Sources */,
+				AA0000000000000000000070 /* JaroWinklerSimilarity.swift in Sources */,
+				AA0000000000000000000072 /* HybridSimilarity.swift in Sources */,
+				AA0000000000000000000075 /* Logger.swift in Sources */,
+				AA0000000000000000000077 /* JSController.swift in Sources */,
+				AA0000000000000000000079 /* JSController-Search.swift in Sources */,
+				AA0000000000000000000081 /* JSController-Details.swift in Sources */,
+				AA0000000000000000000083 /* JSController-Streams.swift in Sources */,
+				AA0000000000000000000085 /* JavaScriptCore+Extensions.swift in Sources */,
+				AA0000000000000000000087 /* JSController-NetworkFetch.swift in Sources */,
+				AA0000000000000000000089 /* ServicesEntity.swift in Sources */,
+				AA0000000000000000000091 /* ServiceStore.swift in Sources */,
+				AA0000000000000000000093 /* ServiceManager.swift in Sources */,
+				AA0000000000000000000095 /* FeaturedModules.swift in Sources */,
+				AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */,
+				AA0000000000000000000101 /* HoshiPlayer.swift in Sources */,
+				AA0000000000000000000104 /* ModulesManagementView.swift in Sources */,
+				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

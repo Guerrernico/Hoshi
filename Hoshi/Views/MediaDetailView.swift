@@ -9,9 +9,9 @@
 //  for movies; seasons/episodes/genres/rating/air dates/status for shows),
 //  and for shows a season selector plus the episode list.
 //
-//  Play/bookmark/add-to-collection are shown for visual fidelity but are
-//  inert placeholders — Hoshi has no playback, library, or progress-tracking
-//  system yet for them to act on.
+//  "Riproduci" and tapping an episode both open ModulesSearchResultsSheet,
+//  same as LunaNew. Bookmark/add-to-collection are still inert placeholders
+//  — Hoshi has no library system yet for them to act on.
 //
 
 import SwiftUI
@@ -35,6 +35,8 @@ struct MediaDetailView: View {
     @State private var backdropImage: UIImage?
     @State private var logoURL: URL?
     @State private var showFullSynopsis = false
+    @State private var showingModuleSearch = false
+    @State private var moduleSearchEpisode: TMDBEpisode?
 
     private let headerHeight: CGFloat = 550
 
@@ -59,6 +61,15 @@ struct MediaDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task { await loadDetails() }
+        .sheet(isPresented: $showingModuleSearch) {
+            ModulesSearchResultsSheet(
+                mediaTitle: item.title,
+                originalTitle: nil,
+                isMovie: item.mediaType == .movie,
+                selectedEpisode: moduleSearchEpisode,
+                tmdbId: item.id
+            )
+        }
     }
 
     private var loadingView: some View {
@@ -216,16 +227,22 @@ struct MediaDetailView: View {
 
     private var actionButtonsRow: some View {
         HStack(spacing: 8) {
-            HStack {
-                Image(systemName: "play.fill")
-                Text("Riproduci")
-                    .fontWeight(.semibold)
+            Button {
+                moduleSearchEpisode = item.mediaType == .movie ? nil : seasonDetail?.episodes.first
+                showingModuleSearch = true
+            } label: {
+                HStack {
+                    Image(systemName: "play.fill")
+                    Text("Riproduci")
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.white.opacity(0.15))
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(Color.white.opacity(0.15))
-            .foregroundStyle(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .buttonStyle(.plain)
 
             Image(systemName: "bookmark")
                 .font(.title2)
@@ -403,6 +420,10 @@ struct MediaDetailView: View {
             LazyVStack(spacing: 12) {
                 ForEach(seasonDetail.episodes) { episode in
                     EpisodeRow(episode: episode)
+                        .onTapGesture {
+                            moduleSearchEpisode = episode
+                            showingModuleSearch = true
+                        }
                 }
             }
             .padding(.horizontal)
