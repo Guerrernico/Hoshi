@@ -14,8 +14,7 @@ final class TMDBService {
     static let baseURL = "https://api.themoviedb.org/3"
     static let imageBaseURL = "https://image.tmdb.org/t/p/original"
 
-    /// Same public TMDB v3 key used across the Eclipse/Luna app family.
-    private let apiKey = "738b4edd0a156cc126dc4a4b8aea4aca"
+    private let apiKey = "ebcbf2812ae22ca5f66e6931e3ba5914"
     private let language = "it-IT"
 
     private init() {}
