@@ -35,8 +35,18 @@ struct MediaDetailView: View {
     @State private var backdropImage: UIImage?
     @State private var logoURL: URL?
     @State private var showFullSynopsis = false
-    @State private var showingModuleSearch = false
-    @State private var moduleSearchEpisode: TMDBEpisode?
+    /// Drives ModulesSearchResultsSheet as a single atomic value instead of a
+    /// separate `showing` bool + `episode` state pair — with two separate
+    /// @State vars, `.sheet(isPresented:)` could read the episode's *old*
+    /// value on presentation if the two updates landed in different render
+    /// passes, which is exactly what made the very first "Riproduci"/episode
+    /// tap in a session fail while a second, different one right after
+    /// always worked (by then the stale value had caught up).
+    private struct ModuleSearchContext: Identifiable {
+        let id = UUID()
+        let episode: TMDBEpisode?
+    }
+    @State private var moduleSearchContext: ModuleSearchContext?
     @State private var isResolvingPlayback = false
 
     private let headerHeight: CGFloat = 550
@@ -62,12 +72,12 @@ struct MediaDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task { await loadDetails() }
-        .sheet(isPresented: $showingModuleSearch) {
+        .sheet(item: $moduleSearchContext) { context in
             ModulesSearchResultsSheet(
                 mediaTitle: item.title,
                 originalTitle: nil,
                 isMovie: item.mediaType == .movie,
-                selectedEpisode: moduleSearchEpisode,
+                selectedEpisode: context.episode,
                 tmdbId: item.id
             )
         }
@@ -428,8 +438,7 @@ struct MediaDetailView: View {
                 ForEach(seasonDetail.episodes) { episode in
                     EpisodeRow(episode: episode)
                         .onTapGesture {
-                            moduleSearchEpisode = episode
-                            showingModuleSearch = true
+                            moduleSearchContext = ModuleSearchContext(episode: episode)
                         }
                 }
             }
@@ -497,14 +506,12 @@ struct MediaDetailView: View {
     /// same as LunaNew's own fallback — until one actually has episodes.
     private func resolvePlaybackEpisode() {
         guard item.mediaType != .movie else {
-            moduleSearchEpisode = nil
-            showingModuleSearch = true
+            moduleSearchContext = ModuleSearchContext(episode: nil)
             return
         }
 
         if let episode = seasonDetail?.episodes.first {
-            moduleSearchEpisode = episode
-            showingModuleSearch = true
+            moduleSearchContext = ModuleSearchContext(episode: episode)
             return
         }
 
@@ -515,8 +522,7 @@ struct MediaDetailView: View {
             let episode = await findFirstPlayableEpisode()
             await MainActor.run {
                 isResolvingPlayback = false
-                moduleSearchEpisode = episode
-                showingModuleSearch = true
+                moduleSearchContext = ModuleSearchContext(episode: episode)
             }
         }
     }
