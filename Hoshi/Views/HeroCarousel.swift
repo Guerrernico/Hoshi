@@ -3,17 +3,12 @@
 //  Hoshi
 //
 //  Faithful port of Eclipse's home hero: the "stretchy" backdrop
-//  (StretchyHeaderView), and the title/metadata/rating overlay (HomeView's
-//  experimental hero content) — minus the overview paragraph, which Hoshi
-//  doesn't show. Dimensions match Eclipse's "cinematic" preset exactly.
-//
-//  Two things intentionally differ from a 1:1 port, both to fix bugs Eclipse
-//  doesn't have because its hero isn't a paged carousel:
-//  - The stretch-on-pull math lives on the carousel itself (one GeometryReader
-//    driving the whole TabView), not inside each page, so it isn't fighting
-//    the page view's own internal scrolling.
-//  - Paging wraps around (last -> first, first -> last) via a padded item
-//    list and custom page dots, since SwiftUI's page TabView doesn't loop.
+//  (StretchyHeaderView), the crossfade-on-swipe hero content swap (HomeView's
+//  heroSectionBody — a single view whose content changes with a fade
+//  transition, not a horizontally-sliding page), and the title/metadata/
+//  rating overlay — minus the overview paragraph, which Hoshi doesn't show.
+//  Dimensions match Eclipse's "compact" preset (shorter than "cinematic" so
+//  the search bar below fits on screen without scrolling).
 //
 
 import SwiftUI
@@ -23,12 +18,8 @@ import UIKit
 
 struct HeroCarousel: View {
     let items: [MediaCardItem]
-    @State private var selection = 0
-    @State private var displayedIndex = 0
+    @State private var currentIndex = 0
 
-    /// Eclipse's ExperimentalMediaDesignMetrics.homeHeroHeight, compact preset —
-    /// shorter than cinematic so the search bar right below it fits on screen
-    /// without scrolling.
     private var heroHeight: CGFloat {
 #if canImport(UIKit)
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -41,40 +32,32 @@ struct HeroCarousel: View {
 #endif
     }
 
-    private var isLooping: Bool { items.count > 1 }
-
-    /// [last, item0, item1, ..., itemN-1, first] so swiping past either end
-    /// wraps around instead of stopping.
-    private var loopedItems: [MediaCardItem] {
-        guard isLooping, let first = items.first, let last = items.last else { return items }
-        return [last] + items + [first]
+    var body: some View {
+        Group {
+            if items.isEmpty {
+                Color.clear
+            } else {
+                heroBody
+            }
+        }
     }
 
-    var body: some View {
+    private var heroBody: some View {
         GeometryReader { geometry in
             let deltaY = geometry.frame(in: .global).minY
             let stretchedHeight = heroHeight + max(0, deltaY)
             let stretchOffset = min(0, -deltaY)
 
-            TabView(selection: $selection) {
-                ForEach(Array(loopedItems.enumerated()), id: \.offset) { index, item in
-                    HeroCard(item: item, cardHeight: stretchedHeight)
-                        .tag(index)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: stretchedHeight)
-            .offset(y: stretchOffset)
-            .onChange(of: selection) { newValue in
-                updateDisplayedIndex(for: newValue)
-                snapAfterLoopIfNeeded(newValue)
-            }
+            HeroCard(item: items[currentIndex], cardHeight: stretchedHeight)
+                .id(items[currentIndex].id)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.32), value: currentIndex)
+                .frame(height: stretchedHeight)
+                .offset(y: stretchOffset)
+                .contentShape(Rectangle())
+                .simultaneousGesture(swipeGesture)
         }
         .frame(height: heroHeight)
-        .onAppear {
-            selection = isLooping ? 1 : 0
-            displayedIndex = 0
-        }
         .overlay(alignment: .bottom) {
             if items.count > 1 {
                 pageDots.padding(.bottom, 16)
@@ -82,48 +65,28 @@ struct HeroCarousel: View {
         }
     }
 
-    private func updateDisplayedIndex(for loopedIndex: Int) {
-        guard isLooping else {
-            displayedIndex = loopedIndex
-            return
-        }
-        if loopedIndex == 0 {
-            displayedIndex = items.count - 1
-        } else if loopedIndex == loopedItems.count - 1 {
-            displayedIndex = 0
-        } else {
-            displayedIndex = loopedIndex - 1
-        }
+    /// Same thresholds as Eclipse's heroCarouselSwipeGesture: a horizontal
+    /// drag of at least 54pt that's clearly more horizontal than vertical.
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 28, coordinateSpace: .local)
+            .onEnded { value in
+                let horizontal = value.translation.width
+                let vertical = value.translation.height
+                guard abs(horizontal) > 54, abs(horizontal) > abs(vertical) * 1.2 else { return }
+                advance(horizontal < 0 ? 1 : -1)
+            }
     }
 
-    /// After the swipe settles on a sentinel page, silently jump to the
-    /// matching real page with no animation, so the loop is invisible.
-    private func snapAfterLoopIfNeeded(_ loopedIndex: Int) {
-        guard isLooping else { return }
-        let jumpTarget: Int?
-        if loopedIndex == 0 {
-            jumpTarget = items.count
-        } else if loopedIndex == loopedItems.count - 1 {
-            jumpTarget = 1
-        } else {
-            jumpTarget = nil
-        }
-
-        guard let jumpTarget else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                selection = jumpTarget
-            }
-        }
+    private func advance(_ direction: Int) {
+        guard !items.isEmpty else { return }
+        currentIndex = (currentIndex + direction + items.count) % items.count
     }
 
     private var pageDots: some View {
         HStack(spacing: 8) {
             ForEach(items.indices, id: \.self) { index in
                 Circle()
-                    .fill(Color.white.opacity(index == displayedIndex ? 0.95 : 0.4))
+                    .fill(Color.white.opacity(index == currentIndex ? 0.95 : 0.4))
                     .frame(width: 7, height: 7)
             }
         }
