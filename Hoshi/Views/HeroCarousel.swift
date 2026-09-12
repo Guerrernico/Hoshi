@@ -20,6 +20,7 @@ struct HeroCarousel: View {
     let items: [MediaCardItem]
     var onSelect: (MediaCardItem) -> Void = { _ in }
     @State private var currentIndex = 0
+    @State private var autoAdvanceTask: Task<Void, Never>?
 
     private var heroHeight: CGFloat {
 #if canImport(UIKit)
@@ -52,7 +53,7 @@ struct HeroCarousel: View {
             HeroCard(item: items[currentIndex], cardHeight: stretchedHeight)
                 .id(items[currentIndex].id)
                 .transition(.opacity)
-                .animation(.easeInOut(duration: 1.5), value: currentIndex)
+                .animation(.easeInOut(duration: 3.0), value: currentIndex)
                 .frame(height: stretchedHeight)
                 .offset(y: stretchOffset)
                 .contentShape(Rectangle())
@@ -64,6 +65,22 @@ struct HeroCarousel: View {
             if items.count > 1 {
                 pageDots.padding(.bottom, 16)
             }
+        }
+        .onAppear { scheduleAutoAdvance() }
+        .onDisappear { autoAdvanceTask?.cancel() }
+    }
+
+    /// Advances to the next item on its own every 10s; any advance —
+    /// automatic or from a manual swipe, since both go through `advance(_:)`
+    /// — restarts this timer, so a manual swipe doesn't get immediately
+    /// followed by an unwanted automatic one.
+    private func scheduleAutoAdvance() {
+        autoAdvanceTask?.cancel()
+        guard items.count > 1 else { return }
+        autoAdvanceTask = Task {
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { advance(1) }
         }
     }
 
@@ -82,6 +99,7 @@ struct HeroCarousel: View {
     private func advance(_ direction: Int) {
         guard !items.isEmpty else { return }
         currentIndex = (currentIndex + direction + items.count) % items.count
+        scheduleAutoAdvance()
     }
 
     private var pageDots: some View {
