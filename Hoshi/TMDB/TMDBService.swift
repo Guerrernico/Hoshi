@@ -81,6 +81,20 @@ final class TMDBService {
         return response.results.map { $0.asMediaCardItem }
     }
 
+    // MARK: - Detail screen queries
+
+    func movieDetail(id: Int) async throws -> TMDBMovieDetail {
+        try await fetchJSON(path: "/movie/\(id)", query: ["append_to_response": "release_dates"])
+    }
+
+    func tvShowDetail(id: Int) async throws -> TMDBTVShowWithSeasons {
+        try await fetchJSON(path: "/tv/\(id)", query: ["append_to_response": "content_ratings"])
+    }
+
+    func seasonDetail(tvShowId: Int, seasonNumber: Int) async throws -> TMDBSeasonDetail {
+        try await fetchJSON(path: "/tv/\(tvShowId)/season/\(seasonNumber)")
+    }
+
     /// The title's official logo artwork, if TMDB has one on file — this is
     /// what the hero shows instead of a hand-typed title.
     func titleLogoURL(for item: MediaCardItem) async -> URL? {

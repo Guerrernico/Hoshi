@@ -9,12 +9,12 @@
 
 import Foundation
 
-enum MediaKind: Equatable {
+enum MediaKind: Hashable {
     case movie
     case tv
 }
 
-struct MediaCardItem: Identifiable {
+struct MediaCardItem: Identifiable, Hashable {
     let id: Int
     let title: String
     let posterPath: String?

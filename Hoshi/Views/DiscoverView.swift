@@ -18,6 +18,7 @@ struct DiscoverView: View {
     @State private var popularTVShows: [MediaCardItem] = []
     @State private var isLoadingBrowse = true
     @State private var browseErrorMessage: String?
+    @State private var selectedItem: MediaCardItem?
 
     private let gridColumns = [GridItem(.adaptive(minimum: 100, maximum: 140), spacing: 16)]
 
@@ -29,7 +30,7 @@ struct DiscoverView: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         if !heroItems.isEmpty {
-                            HeroCarousel(items: heroItems)
+                            HeroCarousel(items: heroItems) { selectedItem = $0 }
                         }
 
                         searchBar
@@ -59,8 +60,24 @@ struct DiscoverView: View {
                 }
             }
             .task { await loadBrowseContentIfNeeded() }
+            .navigationDestination(isPresented: isShowingDetail) {
+                if let selectedItem {
+                    MediaDetailView(item: selectedItem)
+                }
+            }
         }
         .tint(.white)
+    }
+
+    /// `.navigationDestination(item:)` needs iOS 17; this bridges the same
+    /// behavior down to our iOS 16 deployment target.
+    private var isShowingDetail: Binding<Bool> {
+        Binding(
+            get: { selectedItem != nil },
+            set: { isPresented in
+                if !isPresented { selectedItem = nil }
+            }
+        )
     }
 
     private var searchBar: some View {
@@ -107,6 +124,7 @@ struct DiscoverView: View {
             LazyVGrid(columns: gridColumns, spacing: 16) {
                 ForEach(searchResults) { item in
                     SearchResultCard(item: item)
+                        .onTapGesture { selectedItem = item }
                 }
             }
             .padding(.horizontal)
@@ -124,10 +142,10 @@ struct DiscoverView: View {
                 .padding(.top, 40)
         } else {
             VStack(spacing: 28) {
-                MediaRow(title: "Ultime uscite al cinema", items: nowPlayingMovies)
-                MediaRow(title: "Anime popolari", items: popularAnime)
-                MediaRow(title: "Film popolari", items: popularMovies)
-                MediaRow(title: "Serie TV popolari", items: popularTVShows)
+                MediaRow(title: "Ultime uscite al cinema", items: nowPlayingMovies) { selectedItem = $0 }
+                MediaRow(title: "Anime popolari", items: popularAnime) { selectedItem = $0 }
+                MediaRow(title: "Film popolari", items: popularMovies) { selectedItem = $0 }
+                MediaRow(title: "Serie TV popolari", items: popularTVShows) { selectedItem = $0 }
             }
         }
     }

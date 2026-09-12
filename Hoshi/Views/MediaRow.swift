@@ -10,6 +10,7 @@ import SwiftUI
 struct MediaRow: View {
     let title: String
     let items: [MediaCardItem]
+    var onSelect: (MediaCardItem) -> Void = { _ in }
 
     var body: some View {
         if !items.isEmpty {
@@ -24,6 +25,7 @@ struct MediaRow: View {
                         ForEach(items) { item in
                             SearchResultCard(item: item)
                                 .frame(width: 120)
+                                .onTapGesture { onSelect(item) }
                         }
                     }
                     .padding(.horizontal)

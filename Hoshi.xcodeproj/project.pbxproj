@@ -22,6 +22,12 @@
 		AA0000000000000000000040 /* SearchResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000043 /* SearchResultCard.swift */; };
 		AA0000000000000000000045 /* HeroCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000046 /* HeroCarousel.swift */; };
 		AA0000000000000000000047 /* MediaRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000048 /* MediaRow.swift */; };
+		AA0000000000000000000049 /* TMDBDetailModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000050 /* TMDBDetailModels.swift */; };
+		AA0000000000000000000051 /* UIImageResize.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000052 /* UIImageResize.swift */; };
+		AA0000000000000000000053 /* ColorAmbient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000054 /* ColorAmbient.swift */; };
+		AA0000000000000000000055 /* DetailRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000056 /* DetailRow.swift */; };
+		AA0000000000000000000057 /* EpisodeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000058 /* EpisodeRow.swift */; };
+		AA0000000000000000000059 /* MediaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000060 /* MediaDetailView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,6 +47,12 @@
 		AA0000000000000000000043 /* SearchResultCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResultCard.swift; sourceTree = "<group>"; };
 		AA0000000000000000000046 /* HeroCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroCarousel.swift; sourceTree = "<group>"; };
 		AA0000000000000000000048 /* MediaRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaRow.swift; sourceTree = "<group>"; };
+		AA0000000000000000000050 /* TMDBDetailModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBDetailModels.swift; sourceTree = "<group>"; };
+		AA0000000000000000000052 /* UIImageResize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIImageResize.swift; sourceTree = "<group>"; };
+		AA0000000000000000000054 /* ColorAmbient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorAmbient.swift; sourceTree = "<group>"; };
+		AA0000000000000000000056 /* DetailRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailRow.swift; sourceTree = "<group>"; };
+		AA0000000000000000000058 /* EpisodeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeRow.swift; sourceTree = "<group>"; };
+		AA0000000000000000000060 /* MediaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaDetailView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -70,6 +82,7 @@
 				AA0000000000000000000020 /* Theme */,
 				AA0000000000000000000021 /* Views */,
 				AA0000000000000000000044 /* TMDB */,
+				AA0000000000000000000061 /* Extensions */,
 				AA0000000000000000000016 /* Assets.xcassets */,
 			);
 			path = Hoshi;
@@ -95,6 +108,9 @@
 				AA0000000000000000000043 /* SearchResultCard.swift */,
 				AA0000000000000000000046 /* HeroCarousel.swift */,
 				AA0000000000000000000048 /* MediaRow.swift */,
+				AA0000000000000000000056 /* DetailRow.swift */,
+				AA0000000000000000000058 /* EpisodeRow.swift */,
+				AA0000000000000000000060 /* MediaDetailView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -104,8 +120,18 @@
 			children = (
 				AA0000000000000000000042 /* TMDBService.swift */,
 				AA0000000000000000000041 /* TMDBModels.swift */,
+				AA0000000000000000000050 /* TMDBDetailModels.swift */,
 			);
 			path = TMDB;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000061 /* Extensions */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000052 /* UIImageResize.swift */,
+				AA0000000000000000000054 /* ColorAmbient.swift */,
+			);
+			path = Extensions;
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000022 /* Products */ = {
@@ -198,6 +224,12 @@
 				AA0000000000000000000040 /* SearchResultCard.swift in Sources */,
 				AA0000000000000000000045 /* HeroCarousel.swift in Sources */,
 				AA0000000000000000000047 /* MediaRow.swift in Sources */,
+				AA0000000000000000000049 /* TMDBDetailModels.swift in Sources */,
+				AA0000000000000000000051 /* UIImageResize.swift in Sources */,
+				AA0000000000000000000053 /* ColorAmbient.swift in Sources */,
+				AA0000000000000000000055 /* DetailRow.swift in Sources */,
+				AA0000000000000000000057 /* EpisodeRow.swift in Sources */,
+				AA0000000000000000000059 /* MediaDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

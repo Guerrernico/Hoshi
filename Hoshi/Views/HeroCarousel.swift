@@ -18,6 +18,7 @@ import UIKit
 
 struct HeroCarousel: View {
     let items: [MediaCardItem]
+    var onSelect: (MediaCardItem) -> Void = { _ in }
     @State private var currentIndex = 0
 
     private var heroHeight: CGFloat {
@@ -55,6 +56,7 @@ struct HeroCarousel: View {
                 .frame(height: stretchedHeight)
                 .offset(y: stretchOffset)
                 .contentShape(Rectangle())
+                .onTapGesture { onSelect(items[currentIndex]) }
                 .simultaneousGesture(swipeGesture)
         }
         .frame(height: heroHeight)
