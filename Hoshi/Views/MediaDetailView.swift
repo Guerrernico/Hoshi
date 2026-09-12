@@ -225,6 +225,14 @@ struct MediaDetailView: View {
         }
     }
 
+    /// For TV shows, the episode list loads via a second network call that
+    /// finishes after this screen is already interactive — without this
+    /// gate, tapping "Riproduci" during that window sends the module picker
+    /// a nil episode and it fails with "Nessun episodio selezionato".
+    private var isPlayButtonReady: Bool {
+        item.mediaType == .movie || seasonDetail != nil
+    }
+
     private var actionButtonsRow: some View {
         HStack(spacing: 8) {
             Button {
@@ -232,7 +240,13 @@ struct MediaDetailView: View {
                 showingModuleSearch = true
             } label: {
                 HStack {
-                    Image(systemName: "play.fill")
+                    if isPlayButtonReady {
+                        Image(systemName: "play.fill")
+                    } else {
+                        ProgressView()
+                            .tint(.white)
+                            .controlSize(.small)
+                    }
                     Text("Riproduci")
                         .fontWeight(.semibold)
                 }
@@ -243,6 +257,7 @@ struct MediaDetailView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
+            .disabled(!isPlayButtonReady)
 
             Image(systemName: "bookmark")
                 .font(.title2)
