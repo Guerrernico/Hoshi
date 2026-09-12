@@ -21,6 +21,7 @@ struct MediaCardItem: Identifiable {
     let backdropPath: String?
     let mediaType: MediaKind
     let year: String?
+    let voteAverage: Double?
 
     var fullPosterURL: URL? {
         guard let posterPath else { return nil }
@@ -53,6 +54,7 @@ struct TMDBSearchResult: Codable {
     let backdropPath: String?
     let releaseDate: String?
     let firstAirDate: String?
+    let voteAverage: Double?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -62,6 +64,7 @@ struct TMDBSearchResult: Codable {
         case backdropPath = "backdrop_path"
         case releaseDate = "release_date"
         case firstAirDate = "first_air_date"
+        case voteAverage = "vote_average"
     }
 
     var isMovie: Bool { mediaType == "movie" }
@@ -76,7 +79,8 @@ struct TMDBSearchResult: Codable {
             posterPath: posterPath,
             backdropPath: backdropPath,
             mediaType: isMovie ? .movie : .tv,
-            year: tmdbYear(from: releaseDate ?? firstAirDate)
+            year: tmdbYear(from: releaseDate ?? firstAirDate),
+            voteAverage: voteAverage
         )
     }
 }
@@ -93,12 +97,14 @@ struct TMDBMovie: Codable {
     let posterPath: String?
     let backdropPath: String?
     let releaseDate: String?
+    let voteAverage: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, title
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
         case releaseDate = "release_date"
+        case voteAverage = "vote_average"
     }
 
     var asMediaCardItem: MediaCardItem {
@@ -108,7 +114,8 @@ struct TMDBMovie: Codable {
             posterPath: posterPath,
             backdropPath: backdropPath,
             mediaType: .movie,
-            year: tmdbYear(from: releaseDate)
+            year: tmdbYear(from: releaseDate),
+            voteAverage: voteAverage
         )
     }
 }
@@ -125,12 +132,14 @@ struct TMDBTVShow: Codable {
     let posterPath: String?
     let backdropPath: String?
     let firstAirDate: String?
+    let voteAverage: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, name
         case posterPath = "poster_path"
         case backdropPath = "backdrop_path"
         case firstAirDate = "first_air_date"
+        case voteAverage = "vote_average"
     }
 
     var asMediaCardItem: MediaCardItem {
@@ -140,7 +149,8 @@ struct TMDBTVShow: Codable {
             posterPath: posterPath,
             backdropPath: backdropPath,
             mediaType: .tv,
-            year: tmdbYear(from: firstAirDate)
+            year: tmdbYear(from: firstAirDate),
+            voteAverage: voteAverage
         )
     }
 }
