@@ -2,15 +2,28 @@
 //  HeroCarousel.swift
 //  Hoshi
 //
-//  Swipeable hero banner for the trending-this-week titles, with the
-//  system page-dot indicator at the bottom of the frame.
+//  Swipeable hero banner for the trending-this-week titles, full-bleed and
+//  large like Eclipse's home hero, with the system page-dot indicator at
+//  the bottom of the frame.
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct HeroCarousel: View {
     let items: [MediaCardItem]
     @State private var selection = 0
+
+    private var heroHeight: CGFloat {
+#if canImport(UIKit)
+        let screenHeight = UIScreen.main.bounds.height
+#else
+        let screenHeight: CGFloat = 800
+#endif
+        return min(max(screenHeight * 0.72, 560), 780)
+    }
 
     var body: some View {
         TabView(selection: $selection) {
@@ -20,7 +33,7 @@ struct HeroCarousel: View {
             }
         }
         .tabViewStyle(.page(indexDisplayMode: items.count > 1 ? .always : .never))
-        .frame(height: 420)
+        .frame(height: heroHeight)
     }
 }
 
@@ -45,29 +58,28 @@ private struct HeroCard: View {
                 stops: [
                     .init(color: .clear, location: 0.0),
                     .init(color: .black.opacity(0.35), location: 0.55),
-                    .init(color: .black.opacity(0.85), location: 1.0)
+                    .init(color: .black.opacity(0.88), location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(item.title)
-                    .font(.title2.bold())
+                    .font(.largeTitle.bold())
                     .foregroundStyle(.white)
                     .lineLimit(2)
 
                 if let year = item.year {
                     Text(year)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.75))
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 24)
             .padding(.top, 20)
-            .padding(.bottom, 34)
+            .padding(.bottom, 40)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .padding(.horizontal)
+        .frame(maxWidth: .infinity)
     }
 }

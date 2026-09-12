@@ -122,7 +122,7 @@ struct DiscoverView: View {
                 .padding(.top, 40)
         } else {
             VStack(spacing: 28) {
-                MediaRow(title: "Ultime uscite dei film", items: nowPlayingMovies)
+                MediaRow(title: "Ultime uscite al cinema", items: nowPlayingMovies)
                 MediaRow(title: "Anime popolari", items: popularAnime)
                 MediaRow(title: "Film popolari", items: popularMovies)
                 MediaRow(title: "Serie TV popolari", items: popularTVShows)
