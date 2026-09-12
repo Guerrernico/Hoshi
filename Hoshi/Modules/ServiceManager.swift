@@ -4,10 +4,11 @@
 //
 //  Ported from LunaNew's ServiceManager — downloads/stores/activates modules
 //  and fans a search query out to every active one. The one addition is
-//  `addFeaturedModule(_:)`, used by the "Moduli consigliati" quick-add list
-//  (see FeaturedModules.swift): those modules' manifests are bundled inside
-//  Hoshi rather than fetched from a URL, so this installs a Service directly
-//  from an in-app ServiceMetadata instead of downloading+parsing a JSON file
+//  `addFeaturedModule(_:)`, used to auto-install the three bundled modules
+//  once per device (see bootstrapFeaturedModulesIfNeeded and
+//  FeaturedModules.swift): those modules' manifests are bundled inside Hoshi
+//  rather than fetched from a URL, so this installs a Service directly from
+//  an in-app ServiceMetadata instead of downloading+parsing a JSON file
 //  first. Everything downstream (JS download/storage/execution) is identical
 //  to the pasted-URL path LunaNew uses.
 //
@@ -48,8 +49,26 @@ final class ServiceManager: ObservableObject {
     private static let settingRegex = try! NSRegularExpression(pattern: #"const\s+(\w+)\s*=\s*([^;]+);"#)
     private static let commentRegex = try! NSRegularExpression(pattern: #"//\s*(.+)$"#)
 
+    private static let hasBootstrappedFeaturedModulesKey = "hasBootstrappedFeaturedModules"
+
     private init() {
         loadServicesFromCloud()
+        bootstrapFeaturedModulesIfNeeded()
+    }
+
+    /// Installs the bundled "featured" modules (see FeaturedModules.swift)
+    /// once, ever, per device — there's no other way to get them into the
+    /// app now that the management screen no longer has a separate
+    /// "Consigliati" quick-add section for them.
+    private func bootstrapFeaturedModulesIfNeeded() {
+        guard !UserDefaults.standard.bool(forKey: Self.hasBootstrappedFeaturedModulesKey) else { return }
+        UserDefaults.standard.set(true, forKey: Self.hasBootstrappedFeaturedModulesKey)
+
+        Task {
+            for metadata in FeaturedModules.all {
+                await addFeaturedModule(metadata)
+            }
+        }
     }
 
     // MARK: - Public Functions

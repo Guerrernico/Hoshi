@@ -19,6 +19,17 @@ struct AnimeLibraryView: View {
             }
             .navigationTitle("Anime")
             .hoshiLeadingPlaceholderButton()
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    NavigationLink {
+                        DownloadedEpisodesView(kind: .anime)
+                    } label: {
+                        Image(systemName: "arrow.down.circle")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Episodi scaricati")
+                }
+            }
         }
         .tint(.white)
     }

@@ -9,12 +9,11 @@
 //
 //  Differences from LunaNew: KFImage → AsyncImage (Hoshi has no Kingfisher
 //  dependency), UIAlertController → SwiftUI .alert (Hoshi doesn't otherwise
-//  drop to UIKit for prompts), and a "Consigliati" section listing the three
-//  ready-made modules bundled with Hoshi (see FeaturedModules.swift) for a
-//  one-tap install alongside LunaNew's own "paste a module URL" flow. The
-//  per-module settings editor (the pencil icon in LunaNew, for modules like
-//  StreamingUnity that expose tunable JS consts) isn't ported — it's a
-//  separate screen not central to reading/playing modules.
+//  drop to UIKit for prompts). There's no "Consigliati" quick-add section —
+//  the three ready-made modules bundled with Hoshi (see FeaturedModules.swift)
+//  are installed automatically once, the first time ServiceManager is used
+//  (see bootstrapFeaturedModulesIfNeeded), so they just show up already
+//  installed instead of needing a manual tap.
 //
 
 import SwiftUI
@@ -26,42 +25,24 @@ struct ModulesManagementView: View {
     @State private var showingAddModuleAlert = false
     @State private var moduleURLText = ""
 
-    private var featuredNotInstalled: [ServiceMetadata] {
-        let installedNames = Set(serviceManager.services.map { $0.metadata.sourceName })
-        return FeaturedModules.all.filter { !installedNames.contains($0.sourceName) }
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
                 HoshiBackground()
 
                 List {
-                    if !featuredNotInstalled.isEmpty {
-                        Section("Consigliati") {
-                            ForEach(featuredNotInstalled, id: \.sourceName) { metadata in
-                                FeaturedModuleRow(metadata: metadata) {
-                                    Task { await serviceManager.addFeaturedModule(metadata) }
-                                }
-                            }
+                    if serviceManager.services.isEmpty {
+                        Text("Nessun modulo installato. Incolla l'URL di un modulo con il pulsante in alto.")
+                            .font(.subheadline)
+                            .foregroundStyle(.gray)
+                            .listRowBackground(Color.clear)
+                    } else {
+                        ForEach(serviceManager.services) { service in
+                            ModuleRow(service: service, serviceManager: serviceManager)
                         }
+                        .onDelete(perform: deleteServices)
                         .listRowBackground(Color.white.opacity(0.06))
                     }
-
-                    Section(serviceManager.services.isEmpty ? "" : "Installati") {
-                        if serviceManager.services.isEmpty {
-                            Text("Nessun modulo installato. Aggiungine uno dai consigliati sopra o incolla l'URL di un modulo con il pulsante in alto.")
-                                .font(.subheadline)
-                                .foregroundStyle(.gray)
-                                .listRowBackground(Color.clear)
-                        } else {
-                            ForEach(serviceManager.services) { service in
-                                ModuleRow(service: service, serviceManager: serviceManager)
-                            }
-                            .onDelete(perform: deleteServices)
-                        }
-                    }
-                    .listRowBackground(Color.white.opacity(0.06))
                 }
                 .scrollContentBackground(.hidden)
                 .refreshable { await serviceManager.updateServices() }
@@ -124,44 +105,6 @@ struct ModulesManagementView: View {
         for index in offsets {
             let service = serviceManager.services[index]
             serviceManager.removeService(service)
-        }
-    }
-}
-
-private struct FeaturedModuleRow: View {
-    let metadata: ServiceMetadata
-    let onAdd: () -> Void
-
-    var body: some View {
-        HStack {
-            AsyncImage(url: URL(string: metadata.iconUrl)) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().aspectRatio(contentMode: .fill)
-                default:
-                    Color.white.opacity(0.1)
-                }
-            }
-            .frame(width: 36, height: 36)
-            .clipShape(Circle())
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(metadata.sourceName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                Text("\(metadata.language) · \(metadata.streamType)")
-                    .font(.caption)
-                    .foregroundStyle(.gray)
-            }
-
-            Spacer()
-
-            Button(action: onAdd) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(HoshiPalette.uiAccent)
-            }
-            .buttonStyle(.plain)
         }
     }
 }

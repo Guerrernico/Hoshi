@@ -19,6 +19,17 @@ struct MoviesLibraryView: View {
             }
             .navigationTitle("Film e Serie TV")
             .hoshiLeadingPlaceholderButton()
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    NavigationLink {
+                        DownloadedEpisodesView(kind: .moviesAndShows)
+                    } label: {
+                        Image(systemName: "arrow.down.circle")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Episodi scaricati")
+                }
+            }
         }
         .tint(.white)
     }
