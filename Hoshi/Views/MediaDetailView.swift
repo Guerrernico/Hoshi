@@ -48,6 +48,7 @@ struct MediaDetailView: View {
     }
     @State private var moduleSearchContext: ModuleSearchContext?
     @State private var isResolvingPlayback = false
+    @State private var movieProgress: Double = 0.0
 
     private let headerHeight: CGFloat = 550
 
@@ -209,6 +210,7 @@ struct MediaDetailView: View {
             actionButtonsRow
 
             if item.mediaType == .movie {
+                movieProgressSection
                 movieDetailsSection
             } else {
                 tvDetailsSection
@@ -254,28 +256,84 @@ struct MediaDetailView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(Color.white.opacity(0.15))
+                .background(HoshiPalette.darkSurface)
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
             .disabled(isResolvingPlayback)
+            .contextMenu {
+                if item.mediaType == .movie {
+                    Button(role: .destructive) {
+                        ProgressManager.shared.resetMovieProgress(movieId: item.id, title: item.title)
+                        movieProgress = 0.0
+                    } label: {
+                        Label("Reset progresso", systemImage: "arrow.counterclockwise")
+                    }
+                } else {
+                    Button(role: .destructive) {
+                        resetAllSeriesProgress()
+                    } label: {
+                        Label("Reset progresso di tutte le stagioni", systemImage: "arrow.counterclockwise")
+                    }
+                }
+            }
 
             Image(systemName: "bookmark")
                 .font(.title2)
                 .frame(width: 42, height: 42)
-                .background(Color.white.opacity(0.15))
+                .background(HoshiPalette.darkSurface)
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
 
             Image(systemName: "plus")
                 .font(.title2)
                 .frame(width: 42, height: 42)
-                .background(Color.white.opacity(0.15))
+                .background(HoshiPalette.darkSurface)
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .padding(.horizontal)
+    }
+
+    /// Same idea as LunaNew's own movie progress bar under the play button:
+    /// a thin linear bar filled to how much of the movie has been watched,
+    /// plus a "Completato" badge once it's done.
+    @ViewBuilder
+    private var movieProgressSection: some View {
+        let displayValue = movieProgress >= 0.95 ? 1.0 : movieProgress
+
+        ProgressView(value: displayValue)
+            .progressViewStyle(LinearProgressViewStyle(tint: HoshiPalette.uiAccent))
+            .frame(height: 6)
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .onAppear { refreshMovieProgress() }
+            .onReceive(NotificationCenter.default.publisher(for: .playerDidClose)) { _ in
+                refreshMovieProgress()
+            }
+
+        if movieProgress >= 0.95 {
+            HStack {
+                Spacer()
+                Text("Completato")
+                    .font(.caption)
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .padding(.horizontal)
+            .padding(.top, 4)
+        }
+    }
+
+    private func refreshMovieProgress() {
+        movieProgress = ProgressManager.shared.getMovieProgress(movieId: item.id, title: item.title)
+        if movieProgress >= 0.95 {
+            ProgressManager.shared.markMovieAsWatched(movieId: item.id, title: item.title)
+        }
     }
 
     @ViewBuilder
@@ -311,7 +369,7 @@ struct MediaDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 16)
-                .background(Color.white.opacity(0.06))
+                .background(HoshiPalette.darkSurface)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
             }
@@ -357,7 +415,7 @@ struct MediaDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 16)
-                .background(Color.white.opacity(0.06))
+                .background(HoshiPalette.darkSurface)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
             }
@@ -436,7 +494,7 @@ struct MediaDetailView: View {
         if let seasonDetail {
             LazyVStack(spacing: 12) {
                 ForEach(seasonDetail.episodes) { episode in
-                    EpisodeRow(episode: episode)
+                    EpisodeRow(episode: episode, showId: item.id, showTitle: item.title)
                         .onTapGesture {
                             moduleSearchContext = ModuleSearchContext(episode: episode)
                         }
@@ -495,23 +553,15 @@ struct MediaDetailView: View {
         }
     }
 
-    /// Same idea as LunaNew's own `searchInServices()`: for a TV show, the
-    /// episode list can still be loading when the user taps "Riproduci" (a
-    /// second network call, after `tvShowDetail` already made the screen
-    /// interactive) — wait for it instead of opening the picker with nil.
-    ///
-    /// That alone isn't enough for every show, though: some very long-running
-    /// ones (One Piece confirmed) have a "first" season on TMDB with zero
-    /// episodes listed, so this also walks every other season in order —
-    /// same as LunaNew's own fallback — until one actually has episodes.
+    /// Same idea as LunaNew's own `searchInServices()`, but tracing the whole
+    /// series in absolute order (season 1 first) rather than just the
+    /// currently-selected season onward: "Riproduci" resumes at the first
+    /// episode that isn't marked watched. Always goes through the async
+    /// path since correctness means checking every season's watched status,
+    /// not just whichever one happens to already be loaded.
     private func resolvePlaybackEpisode() {
         guard item.mediaType != .movie else {
             moduleSearchContext = ModuleSearchContext(episode: nil)
-            return
-        }
-
-        if let episode = seasonDetail?.episodes.first {
-            moduleSearchContext = ModuleSearchContext(episode: episode)
             return
         }
 
@@ -519,7 +569,7 @@ struct MediaDetailView: View {
         isResolvingPlayback = true
 
         Task {
-            let episode = await findFirstPlayableEpisode()
+            let episode = await findFirstUnwatchedEpisode()
             await MainActor.run {
                 isResolvingPlayback = false
                 moduleSearchContext = ModuleSearchContext(episode: episode)
@@ -527,38 +577,76 @@ struct MediaDetailView: View {
         }
     }
 
-    /// Tries the currently-selected (or default) season first via the normal
-    /// `loadSeason` path so the UI's season selector stays in sync, then
-    /// walks every remaining season in ascending order until one has at
-    /// least one episode.
-    private func findFirstPlayableEpisode() async -> TMDBEpisode? {
+    /// Walks every season in ascending order and, within each, every
+    /// episode in order, returning the first one `ProgressManager` doesn't
+    /// have marked as watched. Also naturally skips seasons with no episode
+    /// data (some very long-running shows — One Piece confirmed — have a
+    /// "first" season on TMDB with zero episodes listed). If every episode
+    /// is already watched, starts over from the very first one.
+    private func findFirstUnwatchedEpisode() async -> TMDBEpisode? {
         guard let show = tvShowDetail else { return nil }
 
-        if let season = selectedSeason ?? show.seasons.first(where: { $0.seasonNumber > 0 }) {
-            await loadSeason(showId: show.id, season: season)
-            if let episode = seasonDetail?.episodes.first {
-                return episode
-            }
-        }
-
-        let remainingSeasons = show.seasons
-            .filter { $0.seasonNumber > 0 && $0.seasonNumber != selectedSeason?.seasonNumber }
+        let orderedSeasons = show.seasons
+            .filter { $0.seasonNumber > 0 }
             .sorted { $0.seasonNumber < $1.seasonNumber }
 
-        for season in remainingSeasons {
-            guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: show.id, seasonNumber: season.seasonNumber) else {
-                continue
+        var firstEpisodeOverall: TMDBEpisode?
+        var firstSeasonWithEpisodes: TMDBSeason?
+        var firstSeasonDetailWithEpisodes: TMDBSeasonDetail?
+
+        for season in orderedSeasons {
+            let detail: TMDBSeasonDetail?
+            if let seasonDetail, seasonDetail.seasonNumber == season.seasonNumber {
+                detail = seasonDetail
+            } else {
+                detail = try? await TMDBService.shared.seasonDetail(tvShowId: show.id, seasonNumber: season.seasonNumber)
             }
-            if let episode = detail.episodes.first {
+
+            guard let episodes = detail?.episodes, !episodes.isEmpty else { continue }
+
+            if firstEpisodeOverall == nil {
+                firstEpisodeOverall = episodes.first
+                firstSeasonWithEpisodes = season
+                firstSeasonDetailWithEpisodes = detail
+            }
+
+            if let unwatched = episodes.first(where: {
+                !ProgressManager.shared.isEpisodeWatched(showId: show.id, seasonNumber: season.seasonNumber, episodeNumber: $0.episodeNumber)
+            }) {
                 await MainActor.run {
                     self.selectedSeason = season
                     self.seasonDetail = detail
                 }
-                return episode
+                return unwatched
             }
         }
 
-        return nil
+        if let firstSeasonWithEpisodes, let firstSeasonDetailWithEpisodes {
+            await MainActor.run {
+                self.selectedSeason = firstSeasonWithEpisodes
+                self.seasonDetail = firstSeasonDetailWithEpisodes
+            }
+        }
+        return firstEpisodeOverall
+    }
+
+    /// Long-press on "Riproduci" for a show — same as LunaNew's own
+    /// "Reset progress for all seasons". Episode rows darken/undarken on
+    /// their own since they already listen for ProgressManager's save
+    /// notification.
+    private func resetAllSeriesProgress() {
+        guard let show = tvShowDetail else { return }
+
+        Task {
+            for season in show.seasons.filter({ $0.seasonNumber > 0 }).sorted(by: { $0.seasonNumber < $1.seasonNumber }) {
+                guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: item.id, seasonNumber: season.seasonNumber) else {
+                    continue
+                }
+                for episode in detail.episodes {
+                    ProgressManager.shared.resetEpisodeProgress(showId: item.id, seasonNumber: season.seasonNumber, episodeNumber: episode.episodeNumber)
+                }
+            }
+        }
     }
 
     private func applyBackdrop(_ image: UIImage?) {

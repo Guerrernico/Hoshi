@@ -918,6 +918,13 @@ struct ModulesSearchResultsSheet: View {
             let asset = AVURLAsset(url: streamURL, options: ["AVURLAssetHTTPHeaderFieldsKey": finalHeaders])
             let item = AVPlayerItem(asset: asset)
             playerVC.player = AVPlayer(playerItem: item)
+
+            if isMovie {
+                playerVC.mediaInfo = .movie(id: tmdbId, title: mediaTitle)
+            } else if let episode = selectedEpisode {
+                playerVC.mediaInfo = .episode(showId: tmdbId, showTitle: mediaTitle, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber)
+            }
+
             playerVC.modalPresentationStyle = .fullScreen
 
             if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,

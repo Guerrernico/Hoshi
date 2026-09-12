@@ -51,6 +51,7 @@
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
+		AA0000000000000000000112 /* ProgressManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000113 /* ProgressManager.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -99,6 +100,7 @@
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000111 /* DownloadedEpisodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedEpisodesView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000113 /* ProgressManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -132,6 +134,7 @@
 				AA0000000000000000000100 /* Modules */,
 				AA0000000000000000000074 /* Algorithm */,
 				AA0000000000000000000103 /* Player */,
+				AA0000000000000000000114 /* Tracking */,
 				AA0000000000000000000016 /* Assets.xcassets */,
 			);
 			path = Hoshi;
@@ -225,6 +228,14 @@
 				AA0000000000000000000102 /* HoshiPlayer.swift */,
 			);
 			path = Player;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000114 /* Tracking */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000113 /* ProgressManager.swift */,
+			);
+			path = Tracking;
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000022 /* Products */ = {
@@ -359,6 +370,7 @@
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,
+				AA0000000000000000000112 /* ProgressManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

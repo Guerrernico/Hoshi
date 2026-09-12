@@ -25,6 +25,11 @@ enum HoshiPalette {
     /// well as a soft background glow but is too dark for legible text.
     static let uiAccent = c(0.38, 0.72, 1.0)
 
+    /// Dark gray-toward-black surface for solid card/button backgrounds
+    /// (MediaDetailView's action buttons and details card), as opposed to a
+    /// translucent white overlay.
+    static let darkSurface = c(0.12, 0.12, 0.12)
+
     static let meshColors: [Color] = [
         c(0.105, 0.070, 0.210), c(0.165, 0.085, 0.235), c(0.085, 0.090, 0.240),
         c(0.195, 0.082, 0.215), c(0.180, 0.110, 0.300), c(0.095, 0.110, 0.285),

@@ -2,14 +2,27 @@
 //  EpisodeRow.swift
 //  Hoshi
 //
-//  Adapted from LunaNew's EpisodeCell (vertical layout) — display-only, since
-//  Hoshi has no playback/progress-tracking system yet.
+//  Adapted from LunaNew's EpisodeCell (vertical layout). Watched episodes
+//  get the same dark overlay LunaNew uses, refreshed on appear and whenever
+//  ProgressManager saves (so it updates right after playback, not just on
+//  the next full screen load).
 //
 
 import SwiftUI
 
 struct EpisodeRow: View {
     let episode: TMDBEpisode
+    let showId: Int
+    let showTitle: String
+
+    @State private var isWatched = false
+
+    /// Hides "Segna tutti i Precedenti come Visti" only for the very first
+    /// episode of the whole series — every other episode has something
+    /// earlier that could be marked watched.
+    private var isVerySeriesPremiere: Bool {
+        episode.seasonNumber == 1 && episode.episodeNumber == 1
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -83,11 +96,79 @@ struct EpisodeRow: View {
             }
         }
         .padding(12)
-        .background(Color.white.opacity(0.06))
+        .background(HoshiPalette.darkSurface)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.black.opacity(isWatched ? 0.6 : 0))
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.white.opacity(0.1), lineWidth: 1)
         )
+        .onAppear { refreshWatchedStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: .progressDataDidUpdate)) { _ in
+            refreshWatchedStatus()
+        }
+        .contextMenu {
+            if isWatched {
+                Button {
+                    resetProgress()
+                } label: {
+                    Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
+                }
+            } else {
+                Button {
+                    markAsCompleted()
+                } label: {
+                    Label("Segna come Completato", systemImage: "checkmark.circle")
+                }
+            }
+
+            if !isVerySeriesPremiere {
+                Button {
+                    markPreviousAsWatched()
+                } label: {
+                    Label("Segna tutti i Precedenti come Visti", systemImage: "checkmark.circle.fill")
+                }
+            }
+        }
+    }
+
+    private func refreshWatchedStatus() {
+        isWatched = ProgressManager.shared.isEpisodeWatched(
+            showId: showId,
+            seasonNumber: episode.seasonNumber,
+            episodeNumber: episode.episodeNumber
+        )
+    }
+
+    private func markAsCompleted() {
+        ProgressManager.shared.markEpisodeAsWatched(
+            showId: showId,
+            seasonNumber: episode.seasonNumber,
+            episodeNumber: episode.episodeNumber
+        )
+        isWatched = true
+    }
+
+    private func resetProgress() {
+        ProgressManager.shared.resetEpisodeProgress(
+            showId: showId,
+            seasonNumber: episode.seasonNumber,
+            episodeNumber: episode.episodeNumber
+        )
+        isWatched = false
+    }
+
+    private func markPreviousAsWatched() {
+        Task {
+            await ProgressManager.shared.markPreviousEpisodesAsWatched(
+                showId: showId,
+                showTitle: showTitle,
+                seasonNumber: episode.seasonNumber,
+                episodeNumber: episode.episodeNumber
+            )
+        }
     }
 }
