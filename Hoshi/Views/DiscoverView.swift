@@ -27,8 +27,13 @@ struct DiscoverView: View {
                     )
                 }
             }
-            .navigationTitle("Scopri")
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Cerca anime, film o serie TV")
+            .hoshiLeadingPlaceholderButton()
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    PlaceholderIconButton(systemImage: "line.3.horizontal.decrease.circle", accessibilityLabel: "Filtri")
+                }
+            }
         }
         .tint(.white)
     }

@@ -15,6 +15,7 @@
 		AA0000000000000000000006 /* MoviesLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000014 /* MoviesLibraryView.swift */; };
 		AA0000000000000000000007 /* ContentUnavailableCompat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000015 /* ContentUnavailableCompat.swift */; };
 		AA0000000000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000016 /* Assets.xcassets */; };
+		AA0000000000000000000034 /* PlaceholderToolbarButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +28,7 @@
 		AA0000000000000000000015 /* ContentUnavailableCompat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentUnavailableCompat.swift; sourceTree = "<group>"; };
 		AA0000000000000000000016 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA0000000000000000000017 /* Hoshi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hoshi.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderToolbarButtons.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,6 +77,7 @@
 				AA0000000000000000000013 /* AnimeLibraryView.swift */,
 				AA0000000000000000000014 /* MoviesLibraryView.swift */,
 				AA0000000000000000000015 /* ContentUnavailableCompat.swift */,
+				AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -162,6 +165,7 @@
 				AA0000000000000000000005 /* AnimeLibraryView.swift in Sources */,
 				AA0000000000000000000006 /* MoviesLibraryView.swift in Sources */,
 				AA0000000000000000000007 /* ContentUnavailableCompat.swift in Sources */,
+				AA0000000000000000000034 /* PlaceholderToolbarButtons.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

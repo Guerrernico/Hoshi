@@ -18,6 +18,7 @@ struct MoviesLibraryView: View {
                 )
             }
             .navigationTitle("Film e Serie TV")
+            .hoshiLeadingPlaceholderButton()
         }
         .tint(.white)
     }
