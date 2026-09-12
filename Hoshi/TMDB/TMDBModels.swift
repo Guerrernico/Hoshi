@@ -24,12 +24,12 @@ struct MediaCardItem: Identifiable {
 
     var fullPosterURL: URL? {
         guard let posterPath else { return nil }
-        return URL(string: "\(TMDBService.imageBaseURL)\(posterPath)")
+        return URL(string: "\(TMDBService.posterImageBaseURL)\(posterPath)")
     }
 
     var fullBackdropURL: URL? {
         guard let backdropPath else { return nil }
-        return URL(string: "\(TMDBService.imageBaseURL)\(backdropPath)")
+        return URL(string: "\(TMDBService.backdropImageBaseURL)\(backdropPath)")
     }
 }
 

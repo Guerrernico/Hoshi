@@ -9,7 +9,11 @@ final class TMDBService {
     static let shared = TMDBService()
 
     static let baseURL = "https://api.themoviedb.org/3"
-    static let imageBaseURL = "https://image.tmdb.org/t/p/original"
+
+    /// Right-sized image variants instead of "original" (which can be several MB per
+    /// image) — this is what actually keeps card/hero art loading fast.
+    static let posterImageBaseURL = "https://image.tmdb.org/t/p/w500"
+    static let backdropImageBaseURL = "https://image.tmdb.org/t/p/w1280"
 
     private let apiKey = "ebcbf2812ae22ca5f66e6931e3ba5914"
     private let language = "it-IT"

@@ -43,6 +43,7 @@ struct DiscoverView: View {
                     }
                     .padding(.bottom, 24)
                 }
+                .ignoresSafeArea(edges: .top)
             }
             .onChange(of: searchText) { newValue in
                 if newValue.isEmpty {
@@ -50,6 +51,7 @@ struct DiscoverView: View {
                     searchErrorMessage = nil
                 }
             }
+            .toolbarBackground(.hidden, for: .navigationBar)
             .hoshiLeadingPlaceholderButton()
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
