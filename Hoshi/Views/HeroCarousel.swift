@@ -52,7 +52,7 @@ struct HeroCarousel: View {
             HeroCard(item: items[currentIndex], cardHeight: stretchedHeight)
                 .id(items[currentIndex].id)
                 .transition(.opacity)
-                .animation(.easeInOut(duration: 0.32), value: currentIndex)
+                .animation(.easeInOut(duration: 1.5), value: currentIndex)
                 .frame(height: stretchedHeight)
                 .offset(y: stretchOffset)
                 .contentShape(Rectangle())
