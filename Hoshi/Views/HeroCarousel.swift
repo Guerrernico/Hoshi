@@ -3,10 +3,17 @@
 //  Hoshi
 //
 //  Faithful port of Eclipse's home hero: the "stretchy" backdrop
-//  (StretchyHeaderView), the bottom gradient, and the title/metadata/rating
-//  overlay (HomeView's experimental hero content) — minus the overview
-//  paragraph, which Hoshi doesn't show. Dimensions match Eclipse's
-//  "cinematic" preset exactly.
+//  (StretchyHeaderView), and the title/metadata/rating overlay (HomeView's
+//  experimental hero content) — minus the overview paragraph, which Hoshi
+//  doesn't show. Dimensions match Eclipse's "cinematic" preset exactly.
+//
+//  Two things intentionally differ from a 1:1 port, both to fix bugs Eclipse
+//  doesn't have because its hero isn't a paged carousel:
+//  - The stretch-on-pull math lives on the carousel itself (one GeometryReader
+//    driving the whole TabView), not inside each page, so it isn't fighting
+//    the page view's own internal scrolling.
+//  - Paging wraps around (last -> first, first -> last) via a padded item
+//    list and custom page dots, since SwiftUI's page TabView doesn't loop.
 //
 
 import SwiftUI
@@ -17,6 +24,7 @@ import UIKit
 struct HeroCarousel: View {
     let items: [MediaCardItem]
     @State private var selection = 0
+    @State private var displayedIndex = 0
 
     /// Eclipse's ExperimentalMediaDesignMetrics.homeHeroHeight, cinematic preset.
     private var heroHeight: CGFloat {
@@ -31,78 +39,138 @@ struct HeroCarousel: View {
 #endif
     }
 
-    var body: some View {
-        TabView(selection: $selection) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                HeroCard(item: item, heroHeight: heroHeight)
-                    .tag(index)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: items.count > 1 ? .always : .never))
-        .frame(height: heroHeight)
-    }
-}
+    private var isLooping: Bool { items.count > 1 }
 
-/// Ported from Eclipse's StretchyHeaderView: reads its own position in global
-/// coordinates so pulling the scroll view down grows (rather than reveals
-/// empty space above) the backdrop.
-private struct StretchyBackdrop: View {
-    let url: URL?
-    let headerHeight: CGFloat
+    /// [last, item0, item1, ..., itemN-1, first] so swiping past either end
+    /// wraps around instead of stopping.
+    private var loopedItems: [MediaCardItem] {
+        guard isLooping, let first = items.first, let last = items.last else { return items }
+        return [last] + items + [first]
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let deltaY = geometry.frame(in: .global).minY
-            let height = headerHeight + max(0, deltaY)
-            let offset = min(0, -deltaY)
+            let stretchedHeight = heroHeight + max(0, deltaY)
+            let stretchOffset = min(0, -deltaY)
 
-            Color.clear
-                .overlay(
-                    AsyncImage(url: url) { phase in
-                        if case .success(let image) = phase {
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } else {
-                            Color.white.opacity(0.08)
-                        }
-                    }
-                )
-                .clipped()
-                .frame(height: height)
-                .offset(y: offset)
+            TabView(selection: $selection) {
+                ForEach(Array(loopedItems.enumerated()), id: \.offset) { index, item in
+                    HeroCard(item: item, cardHeight: stretchedHeight)
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: stretchedHeight)
+            .offset(y: stretchOffset)
+            .onChange(of: selection) { newValue in
+                updateDisplayedIndex(for: newValue)
+                snapAfterLoopIfNeeded(newValue)
+            }
         }
-        .frame(height: headerHeight)
+        .frame(height: heroHeight)
+        .onAppear {
+            selection = isLooping ? 1 : 0
+            displayedIndex = 0
+        }
+        .overlay(alignment: .bottom) {
+            if items.count > 1 {
+                pageDots.padding(.bottom, 16)
+            }
+        }
+    }
+
+    private func updateDisplayedIndex(for loopedIndex: Int) {
+        guard isLooping else {
+            displayedIndex = loopedIndex
+            return
+        }
+        if loopedIndex == 0 {
+            displayedIndex = items.count - 1
+        } else if loopedIndex == loopedItems.count - 1 {
+            displayedIndex = 0
+        } else {
+            displayedIndex = loopedIndex - 1
+        }
+    }
+
+    /// After the swipe settles on a sentinel page, silently jump to the
+    /// matching real page with no animation, so the loop is invisible.
+    private func snapAfterLoopIfNeeded(_ loopedIndex: Int) {
+        guard isLooping else { return }
+        let jumpTarget: Int?
+        if loopedIndex == 0 {
+            jumpTarget = items.count
+        } else if loopedIndex == loopedItems.count - 1 {
+            jumpTarget = 1
+        } else {
+            jumpTarget = nil
+        }
+
+        guard let jumpTarget else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                selection = jumpTarget
+            }
+        }
+    }
+
+    private var pageDots: some View {
+        HStack(spacing: 8) {
+            ForEach(items.indices, id: \.self) { index in
+                Circle()
+                    .fill(Color.white.opacity(index == displayedIndex ? 0.95 : 0.4))
+                    .frame(width: 7, height: 7)
+            }
+        }
     }
 }
 
 private struct HeroCard: View {
     let item: MediaCardItem
-    let heroHeight: CGFloat
-
-    /// Eclipse's ExperimentalMediaDesignMetrics.heroBottomFadeHeight, cinematic preset.
-    private let bottomFadeHeight: CGFloat = 520
+    let cardHeight: CGFloat
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            StretchyBackdrop(url: item.fullBackdropURL ?? item.fullPosterURL, headerHeight: heroHeight)
+            AsyncImage(url: item.fullBackdropURL ?? item.fullPosterURL) { phase in
+                if case .success(let image) = phase {
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Color.white.opacity(0.08)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: cardHeight, maxHeight: cardHeight)
+            .clipped()
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0.0),
+                        .init(color: .black, location: 0.6),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
 
             LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0.0),
-                    .init(color: .black.opacity(0.26), location: 0.18),
-                    .init(color: .black.opacity(0.72), location: 0.58),
-                    .init(color: .black.opacity(1.0), location: 1.0)
+                    .init(color: .black.opacity(0.5), location: 0.78),
+                    .init(color: .clear, location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: bottomFadeHeight)
             .allowsHitTesting(false)
 
             heroContent
         }
-        .frame(height: heroHeight)
+        .frame(height: cardHeight)
         .clipped()
     }
 

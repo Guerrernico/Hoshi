@@ -20,7 +20,7 @@ struct MediaRow: View {
                     .padding(.horizontal)
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 16) {
+                    LazyHStack(spacing: 16) {
                         ForEach(items) { item in
                             SearchResultCard(item: item)
                                 .frame(width: 120)
