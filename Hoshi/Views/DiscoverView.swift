@@ -151,6 +151,7 @@ struct DiscoverView: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(HoshiPalette.uiAccent)
+                        .clipShape(Capsule())
                 }
             }
             .font(.subheadline.weight(.semibold))
@@ -158,6 +159,7 @@ struct DiscoverView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(HoshiPalette.uiAccent.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
     }
@@ -181,6 +183,7 @@ struct DiscoverView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(HoshiPalette.uiAccent.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .disabled(isLoadingRandom)
