@@ -299,9 +299,9 @@ struct DiscoverView: View {
 
         Task {
             do {
-                let trending = try await TMDBService.shared.trendingThisWeek()
+                let random = try await TMDBService.shared.randomTitle()
                 await MainActor.run {
-                    if let random = trending.randomElement() {
+                    if let random {
                         self.selectedItem = random
                     } else {
                         self.randomErrorMessage = "Nessun titolo disponibile al momento."

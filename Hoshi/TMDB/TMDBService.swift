@@ -81,6 +81,28 @@ final class TMDBService {
         return response.results.map { $0.asMediaCardItem }
     }
 
+    /// A random title pulled from a random page of TMDB's popularity-sorted
+    /// discover catalog — thousands of movies/shows rather than just the
+    /// ~20-item trending list, since that's the biggest pool TMDB's API
+    /// actually exposes for this (there's no "any of everything" endpoint).
+    func randomTitle() async throws -> MediaCardItem? {
+        let page = Int.random(in: 1...200)
+
+        if Bool.random() {
+            let response: TMDBMovieListResponse = try await fetchJSON(
+                path: "/discover/movie",
+                query: ["sort_by": "popularity.desc", "page": "\(page)", "include_adult": "false"]
+            )
+            return response.results.randomElement()?.asMediaCardItem
+        } else {
+            let response: TMDBTVListResponse = try await fetchJSON(
+                path: "/discover/tv",
+                query: ["sort_by": "popularity.desc", "page": "\(page)", "include_adult": "false"]
+            )
+            return response.results.randomElement()?.asMediaCardItem
+        }
+    }
+
     // MARK: - Detail screen queries
 
     func movieDetail(id: Int) async throws -> TMDBMovieDetail {
