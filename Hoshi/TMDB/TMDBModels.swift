@@ -22,6 +22,10 @@ struct MediaCardItem: Identifiable, Hashable {
     let mediaType: MediaKind
     let year: String?
     let voteAverage: Double?
+    /// Only populated for search results — used by the search filters. Rows
+    /// don't need it, so it defaults to empty/zero there.
+    let genreIds: [Int] = []
+    let popularity: Double = 0
 
     var fullPosterURL: URL? {
         guard let posterPath else { return nil }
@@ -55,6 +59,8 @@ struct TMDBSearchResult: Codable {
     let releaseDate: String?
     let firstAirDate: String?
     let voteAverage: Double?
+    let genreIds: [Int]?
+    let popularity: Double?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -65,6 +71,8 @@ struct TMDBSearchResult: Codable {
         case releaseDate = "release_date"
         case firstAirDate = "first_air_date"
         case voteAverage = "vote_average"
+        case genreIds = "genre_ids"
+        case popularity
     }
 
     var isMovie: Bool { mediaType == "movie" }
@@ -80,7 +88,9 @@ struct TMDBSearchResult: Codable {
             backdropPath: backdropPath,
             mediaType: isMovie ? .movie : .tv,
             year: tmdbYear(from: releaseDate ?? firstAirDate),
-            voteAverage: voteAverage
+            voteAverage: voteAverage,
+            genreIds: genreIds ?? [],
+            popularity: popularity ?? 0
         )
     }
 }

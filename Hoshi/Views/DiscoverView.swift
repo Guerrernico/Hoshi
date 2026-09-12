@@ -10,6 +10,8 @@ struct DiscoverView: View {
     @State private var searchResults: [MediaCardItem] = []
     @State private var isSearching = false
     @State private var searchErrorMessage: String?
+    @State private var filters = SearchFilterConfiguration()
+    @State private var showingFilters = false
 
     @State private var heroItems: [MediaCardItem] = []
     @State private var nowPlayingMovies: [MediaCardItem] = []
@@ -20,7 +22,14 @@ struct DiscoverView: View {
     @State private var browseErrorMessage: String?
     @State private var selectedItem: MediaCardItem?
 
+    @State private var isLoadingRandom = false
+    @State private var randomErrorMessage: String?
+
     private let gridColumns = [GridItem(.adaptive(minimum: 100, maximum: 140), spacing: 16)]
+
+    private var filteredSearchResults: [MediaCardItem] {
+        filters.apply(to: searchResults)
+    }
 
     var body: some View {
         NavigationStack {
@@ -33,8 +42,11 @@ struct DiscoverView: View {
                             HeroCarousel(items: heroItems) { selectedItem = $0 }
                         }
 
-                        searchBar
-                            .padding(.horizontal)
+                        VStack(spacing: 12) {
+                            searchBar
+                            actionButtonsRow
+                        }
+                        .padding(.horizontal)
 
                         if !searchText.isEmpty {
                             searchResultsContent
@@ -54,16 +66,19 @@ struct DiscoverView: View {
             }
             .toolbarBackground(.hidden, for: .navigationBar)
             .hoshiLeadingPlaceholderButton()
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    PlaceholderIconButton(systemImage: "line.3.horizontal.decrease.circle", accessibilityLabel: "Filtri")
-                }
-            }
             .task { await loadBrowseContentIfNeeded() }
             .navigationDestination(isPresented: isShowingDetail) {
                 if let selectedItem {
                     MediaDetailView(item: selectedItem)
                 }
+            }
+            .sheet(isPresented: $showingFilters) {
+                SearchFiltersView(filters: $filters)
+            }
+            .alert("Nessun titolo trovato", isPresented: isShowingRandomError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(randomErrorMessage ?? "Riprova.")
             }
         }
         .tint(.white)
@@ -76,6 +91,15 @@ struct DiscoverView: View {
             get: { selectedItem != nil },
             set: { isPresented in
                 if !isPresented { selectedItem = nil }
+            }
+        )
+    }
+
+    private var isShowingRandomError: Binding<Bool> {
+        Binding(
+            get: { randomErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented { randomErrorMessage = nil }
             }
         )
     }
@@ -104,6 +128,64 @@ struct DiscoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
+    private var actionButtonsRow: some View {
+        HStack(spacing: 12) {
+            filtersButton
+            randomButton
+        }
+    }
+
+    private var filtersButton: some View {
+        Button {
+            showingFilters = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: filters.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                Text("Filtri")
+                    .fontWeight(.semibold)
+
+                if filters.activeCount > 0 {
+                    Text("\(filters.activeCount)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.white)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .foregroundStyle(.white)
+            .background(Color.white.opacity(0.08))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var randomButton: some View {
+        Button {
+            openRandomTitle()
+        } label: {
+            HStack(spacing: 8) {
+                if isLoadingRandom {
+                    ProgressView()
+                        .tint(.white)
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "dice.fill")
+                }
+                Text("Casuale")
+                    .fontWeight(.semibold)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .foregroundStyle(.white)
+            .background(Color.white.opacity(0.08))
+        }
+        .buttonStyle(.plain)
+        .disabled(isLoadingRandom)
+        .accessibilityLabel("Apri un film o una serie TV a caso")
+    }
+
     @ViewBuilder
     private var searchResultsContent: some View {
         if isSearching {
@@ -120,9 +202,16 @@ struct DiscoverView: View {
                 message: "Nessun film o serie TV trovato per \"\(searchText)\"."
             )
             .padding(.top, 40)
+        } else if filteredSearchResults.isEmpty {
+            ContentUnavailableCompat(
+                systemImage: "line.3.horizontal.decrease.circle",
+                title: "Nessun risultato con questi filtri",
+                message: "Prova a modificare i filtri applicati."
+            )
+            .padding(.top, 40)
         } else {
             LazyVGrid(columns: gridColumns, spacing: 16) {
-                ForEach(searchResults) { item in
+                ForEach(filteredSearchResults) { item in
                     SearchResultCard(item: item)
                         .onTapGesture { selectedItem = item }
                 }
@@ -197,6 +286,32 @@ struct DiscoverView: View {
             await MainActor.run {
                 self.browseErrorMessage = error.localizedDescription
                 self.isLoadingBrowse = false
+            }
+        }
+    }
+
+    private func openRandomTitle() {
+        guard !isLoadingRandom else { return }
+
+        isLoadingRandom = true
+        randomErrorMessage = nil
+
+        Task {
+            do {
+                let trending = try await TMDBService.shared.trendingThisWeek()
+                await MainActor.run {
+                    if let random = trending.randomElement() {
+                        self.selectedItem = random
+                    } else {
+                        self.randomErrorMessage = "Nessun titolo disponibile al momento."
+                    }
+                    self.isLoadingRandom = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.randomErrorMessage = error.localizedDescription
+                    self.isLoadingRandom = false
+                }
             }
         }
     }
