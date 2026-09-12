@@ -24,8 +24,30 @@ struct MediaCardItem: Identifiable, Hashable {
     let voteAverage: Double?
     /// Only populated for search results — used by the search filters. Rows
     /// don't need it, so it defaults to empty/zero there.
-    let genreIds: [Int] = []
-    let popularity: Double = 0
+    let genreIds: [Int]
+    let popularity: Double
+
+    init(
+        id: Int,
+        title: String,
+        posterPath: String?,
+        backdropPath: String?,
+        mediaType: MediaKind,
+        year: String?,
+        voteAverage: Double?,
+        genreIds: [Int] = [],
+        popularity: Double = 0
+    ) {
+        self.id = id
+        self.title = title
+        self.posterPath = posterPath
+        self.backdropPath = backdropPath
+        self.mediaType = mediaType
+        self.year = year
+        self.voteAverage = voteAverage
+        self.genreIds = genreIds
+        self.popularity = popularity
+    }
 
     var fullPosterURL: URL? {
         guard let posterPath else { return nil }
