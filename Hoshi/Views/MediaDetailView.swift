@@ -487,11 +487,14 @@ struct MediaDetailView: View {
     }
 
     /// Same idea as LunaNew's own `searchInServices()`: for a TV show, the
-    /// episode list can still be loading (it's a second network call, after
-    /// `tvShowDetail` already made the screen interactive) when the user
-    /// taps "Riproduci". Rather than opening the module picker with nil and
-    /// having it fail with "Nessun episodio selezionato", wait for the
-    /// season to finish loading first if needed.
+    /// episode list can still be loading when the user taps "Riproduci" (a
+    /// second network call, after `tvShowDetail` already made the screen
+    /// interactive) — wait for it instead of opening the picker with nil.
+    ///
+    /// That alone isn't enough for every show, though: some very long-running
+    /// ones (One Piece confirmed) have a "first" season on TMDB with zero
+    /// episodes listed, so this also walks every other season in order —
+    /// same as LunaNew's own fallback — until one actually has episodes.
     private func resolvePlaybackEpisode() {
         guard item.mediaType != .movie else {
             moduleSearchEpisode = nil
@@ -509,15 +512,47 @@ struct MediaDetailView: View {
         isResolvingPlayback = true
 
         Task {
-            if let season = selectedSeason ?? tvShowDetail?.seasons.first(where: { $0.seasonNumber > 0 }) {
-                await loadSeason(showId: item.id, season: season)
-            }
+            let episode = await findFirstPlayableEpisode()
             await MainActor.run {
                 isResolvingPlayback = false
-                moduleSearchEpisode = seasonDetail?.episodes.first
+                moduleSearchEpisode = episode
                 showingModuleSearch = true
             }
         }
+    }
+
+    /// Tries the currently-selected (or default) season first via the normal
+    /// `loadSeason` path so the UI's season selector stays in sync, then
+    /// walks every remaining season in ascending order until one has at
+    /// least one episode.
+    private func findFirstPlayableEpisode() async -> TMDBEpisode? {
+        guard let show = tvShowDetail else { return nil }
+
+        if let season = selectedSeason ?? show.seasons.first(where: { $0.seasonNumber > 0 }) {
+            await loadSeason(showId: show.id, season: season)
+            if let episode = seasonDetail?.episodes.first {
+                return episode
+            }
+        }
+
+        let remainingSeasons = show.seasons
+            .filter { $0.seasonNumber > 0 && $0.seasonNumber != selectedSeason?.seasonNumber }
+            .sorted { $0.seasonNumber < $1.seasonNumber }
+
+        for season in remainingSeasons {
+            guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: show.id, seasonNumber: season.seasonNumber) else {
+                continue
+            }
+            if let episode = detail.episodes.first {
+                await MainActor.run {
+                    self.selectedSeason = season
+                    self.seasonDetail = detail
+                }
+                return episode
+            }
+        }
+
+        return nil
     }
 
     private func applyBackdrop(_ image: UIImage?) {
