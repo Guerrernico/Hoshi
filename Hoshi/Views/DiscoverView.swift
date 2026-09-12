@@ -7,25 +7,47 @@ import SwiftUI
 
 struct DiscoverView: View {
     @State private var searchText = ""
-    @State private var searchResults: [TMDBSearchResult] = []
-    @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var searchResults: [MediaCardItem] = []
+    @State private var isSearching = false
+    @State private var searchErrorMessage: String?
 
-    private let columns = [GridItem(.adaptive(minimum: 100, maximum: 140), spacing: 16)]
+    @State private var heroItems: [MediaCardItem] = []
+    @State private var nowPlayingMovies: [MediaCardItem] = []
+    @State private var popularAnime: [MediaCardItem] = []
+    @State private var popularMovies: [MediaCardItem] = []
+    @State private var popularTVShows: [MediaCardItem] = []
+    @State private var isLoadingBrowse = true
+    @State private var browseErrorMessage: String?
+
+    private let gridColumns = [GridItem(.adaptive(minimum: 100, maximum: 140), spacing: 16)]
 
     var body: some View {
         NavigationStack {
             ZStack {
                 HoshiBackground()
 
-                content
+                ScrollView {
+                    VStack(spacing: 20) {
+                        if !heroItems.isEmpty {
+                            HeroCarousel(items: heroItems)
+                        }
+
+                        searchBar
+                            .padding(.horizontal)
+
+                        if !searchText.isEmpty {
+                            searchResultsContent
+                        } else {
+                            browseContent
+                        }
+                    }
+                    .padding(.bottom, 24)
+                }
             }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Cerca anime, film o serie TV")
-            .onSubmit(of: .search) { performSearch() }
             .onChange(of: searchText) { newValue in
                 if newValue.isEmpty {
                     searchResults = []
-                    errorMessage = nil
+                    searchErrorMessage = nil
                 }
             }
             .hoshiLeadingPlaceholderButton()
@@ -34,46 +56,76 @@ struct DiscoverView: View {
                     PlaceholderIconButton(systemImage: "line.3.horizontal.decrease.circle", accessibilityLabel: "Filtri")
                 }
             }
+            .task { await loadBrowseContentIfNeeded() }
         }
         .tint(.white)
     }
 
-    @ViewBuilder
-    private var content: some View {
-        if isLoading {
-            VStack(spacing: 12) {
-                ProgressView()
-                    .tint(.white)
-                Text("Ricerca in corso…")
-                    .font(.caption)
-                    .foregroundStyle(.gray)
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.gray)
+
+            TextField("", text: $searchText, prompt: Text("Cerca anime, film o serie TV").foregroundStyle(.gray))
+                .foregroundStyle(.white)
+                .submitLabel(.search)
+                .onSubmit { performSearch() }
+
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.gray)
+                }
             }
-        } else if let errorMessage {
-            ContentUnavailableCompat(
-                systemImage: "exclamationmark.triangle",
-                title: "Errore",
-                message: errorMessage
-            )
-        } else if searchText.isEmpty {
-            ContentUnavailableCompat(
-                systemImage: "magnifyingglass",
-                title: "Scopri anime, film e serie TV",
-                message: "Cerca un titolo per iniziare: i risultati arrivano da TMDB."
-            )
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private var searchResultsContent: some View {
+        if isSearching {
+            ProgressView()
+                .tint(.white)
+                .padding(.top, 40)
+        } else if let searchErrorMessage {
+            ContentUnavailableCompat(systemImage: "exclamationmark.triangle", title: "Errore", message: searchErrorMessage)
+                .padding(.top, 40)
         } else if searchResults.isEmpty {
             ContentUnavailableCompat(
                 systemImage: "questionmark.circle",
                 title: "Nessun risultato",
                 message: "Nessun film o serie TV trovato per \"\(searchText)\"."
             )
+            .padding(.top, 40)
         } else {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(searchResults) { result in
-                        SearchResultCard(result: result)
-                    }
+            LazyVGrid(columns: gridColumns, spacing: 16) {
+                ForEach(searchResults) { item in
+                    SearchResultCard(item: item)
                 }
-                .padding()
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    @ViewBuilder
+    private var browseContent: some View {
+        if isLoadingBrowse {
+            ProgressView()
+                .tint(.white)
+                .padding(.top, 40)
+        } else if let browseErrorMessage {
+            ContentUnavailableCompat(systemImage: "exclamationmark.triangle", title: "Errore", message: browseErrorMessage)
+                .padding(.top, 40)
+        } else {
+            VStack(spacing: 28) {
+                MediaRow(title: "Ultime uscite dei film", items: nowPlayingMovies)
+                MediaRow(title: "Anime popolari", items: popularAnime)
+                MediaRow(title: "Film popolari", items: popularMovies)
+                MediaRow(title: "Serie TV popolari", items: popularTVShows)
             }
         }
     }
@@ -82,21 +134,49 @@ struct DiscoverView: View {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        isLoading = true
-        errorMessage = nil
+        isSearching = true
+        searchErrorMessage = nil
 
         Task {
             do {
                 let results = try await TMDBService.shared.searchMulti(query: trimmed)
                 await MainActor.run {
                     self.searchResults = results
-                    self.isLoading = false
+                    self.isSearching = false
                 }
             } catch {
                 await MainActor.run {
-                    self.errorMessage = error.localizedDescription
-                    self.isLoading = false
+                    self.searchErrorMessage = error.localizedDescription
+                    self.isSearching = false
                 }
+            }
+        }
+    }
+
+    private func loadBrowseContentIfNeeded() async {
+        guard heroItems.isEmpty else { return }
+
+        do {
+            async let trending = TMDBService.shared.trendingThisWeek()
+            async let nowPlaying = TMDBService.shared.nowPlayingMovies()
+            async let anime = TMDBService.shared.popularAnime()
+            async let movies = TMDBService.shared.popularMovies()
+            async let tvShows = TMDBService.shared.popularTVShows()
+
+            let results = try await (trending, nowPlaying, anime, movies, tvShows)
+
+            await MainActor.run {
+                self.heroItems = Array(results.0.prefix(10))
+                self.nowPlayingMovies = results.1
+                self.popularAnime = results.2
+                self.popularMovies = results.3
+                self.popularTVShows = results.4
+                self.isLoadingBrowse = false
+            }
+        } catch {
+            await MainActor.run {
+                self.browseErrorMessage = error.localizedDescription
+                self.isLoadingBrowse = false
             }
         }
     }

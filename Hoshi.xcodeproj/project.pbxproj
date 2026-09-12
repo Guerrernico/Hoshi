@@ -20,6 +20,8 @@
 		AA0000000000000000000038 /* TMDBModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000041 /* TMDBModels.swift */; };
 		AA0000000000000000000039 /* TMDBService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000042 /* TMDBService.swift */; };
 		AA0000000000000000000040 /* SearchResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000043 /* SearchResultCard.swift */; };
+		AA0000000000000000000045 /* HeroCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000046 /* HeroCarousel.swift */; };
+		AA0000000000000000000047 /* MediaRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000048 /* MediaRow.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +39,8 @@
 		AA0000000000000000000041 /* TMDBModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000042 /* TMDBService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBService.swift; sourceTree = "<group>"; };
 		AA0000000000000000000043 /* SearchResultCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResultCard.swift; sourceTree = "<group>"; };
+		AA0000000000000000000046 /* HeroCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroCarousel.swift; sourceTree = "<group>"; };
+		AA0000000000000000000048 /* MediaRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaRow.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -89,6 +93,8 @@
 				AA0000000000000000000015 /* ContentUnavailableCompat.swift */,
 				AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */,
 				AA0000000000000000000043 /* SearchResultCard.swift */,
+				AA0000000000000000000046 /* HeroCarousel.swift */,
+				AA0000000000000000000048 /* MediaRow.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -190,6 +196,8 @@
 				AA0000000000000000000038 /* TMDBModels.swift in Sources */,
 				AA0000000000000000000039 /* TMDBService.swift in Sources */,
 				AA0000000000000000000040 /* SearchResultCard.swift in Sources */,
+				AA0000000000000000000045 /* HeroCarousel.swift in Sources */,
+				AA0000000000000000000047 /* MediaRow.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

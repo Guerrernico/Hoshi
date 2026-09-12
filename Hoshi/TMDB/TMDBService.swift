@@ -2,9 +2,6 @@
 //  TMDBService.swift
 //  Hoshi
 //
-//  Same TMDB multi-search approach as LunaNew: hit /search/multi and keep
-//  only movie/TV results (TMDB also returns "person" hits we don't want).
-//
 
 import Foundation
 
@@ -19,20 +16,88 @@ final class TMDBService {
 
     private init() {}
 
-    func searchMulti(query: String) async throws -> [TMDBSearchResult] {
-        guard !query.isEmpty else { return [] }
+    // MARK: - Discover screen queries
 
-        let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let urlString = "\(Self.baseURL)/search/multi?api_key=\(apiKey)&query=\(encodedQuery)&language=\(language)&include_adult=false"
+    /// Titles trending this week, mixing movies and TV shows — feeds the hero carousel.
+    func trendingThisWeek() async throws -> [MediaCardItem] {
+        let response: TMDBSearchResponse = try await fetchJSON(path: "/trending/all/week")
+        return response.results.compactMap { $0.asMediaCardItem }
+    }
 
-        guard let url = URL(string: urlString) else {
+    /// "Ultime uscite dei film" row.
+    func nowPlayingMovies() async throws -> [MediaCardItem] {
+        let response: TMDBMovieListResponse = try await fetchJSON(
+            path: "/movie/now_playing",
+            query: ["include_adult": "false"]
+        )
+        return response.results.map { $0.asMediaCardItem }
+    }
+
+    /// "Anime popolari" row — animation genre (16) originating from Japan, same approach as LunaNew.
+    func popularAnime() async throws -> [MediaCardItem] {
+        let response: TMDBTVListResponse = try await fetchJSON(
+            path: "/discover/tv",
+            query: [
+                "with_genres": "16",
+                "with_origin_country": "JP",
+                "sort_by": "popularity.desc",
+                "include_adult": "false"
+            ]
+        )
+        return response.results.map { $0.asMediaCardItem }
+    }
+
+    /// "Film popolari" row.
+    func popularMovies() async throws -> [MediaCardItem] {
+        let response: TMDBMovieListResponse = try await fetchJSON(
+            path: "/movie/popular",
+            query: ["include_adult": "false"]
+        )
+        return response.results.map { $0.asMediaCardItem }
+    }
+
+    /// "Serie TV popolari" row.
+    func popularTVShows() async throws -> [MediaCardItem] {
+        let response: TMDBTVListResponse = try await fetchJSON(
+            path: "/tv/popular",
+            query: ["include_adult": "false"]
+        )
+        return response.results.map { $0.asMediaCardItem }
+    }
+
+    func searchMulti(query: String) async throws -> [MediaCardItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let response: TMDBSearchResponse = try await fetchJSON(
+            path: "/search/multi",
+            query: ["query": trimmed, "include_adult": "false"]
+        )
+        return response.results.compactMap { $0.asMediaCardItem }
+    }
+
+    // MARK: - Networking
+
+    private func fetchJSON<T: Decodable>(path: String, query: [String: String] = [:]) async throws -> T {
+        guard var components = URLComponents(string: Self.baseURL + path) else {
+            throw TMDBError.invalidURL
+        }
+
+        var queryItems = [
+            URLQueryItem(name: "api_key", value: apiKey),
+            URLQueryItem(name: "language", value: language)
+        ]
+        for (key, value) in query {
+            queryItems.append(URLQueryItem(name: key, value: value))
+        }
+        components.queryItems = queryItems
+
+        guard let url = components.url else {
             throw TMDBError.invalidURL
         }
 
         do {
             let (data, _) = try await URLSession.shared.data(from: url)
-            let response = try JSONDecoder().decode(TMDBSearchResponse.self, from: data)
-            return response.results.filter { $0.isMovie || $0.isTVShow }
+            return try JSONDecoder().decode(T.self, from: data)
         } catch let error as TMDBError {
             throw error
         } catch {

@@ -2,15 +2,17 @@
 //  SearchResultCard.swift
 //  Hoshi
 //
+//  Poster card shared by search results and the Discover browse rows.
+//
 
 import SwiftUI
 
 struct SearchResultCard: View {
-    let result: TMDBSearchResult
+    let item: MediaCardItem
 
     var body: some View {
         VStack(spacing: 8) {
-            AsyncImage(url: result.fullPosterURL) { phase in
+            AsyncImage(url: item.fullPosterURL) { phase in
                 switch phase {
                 case .success(let image):
                     image
@@ -19,7 +21,7 @@ struct SearchResultCard: View {
                 default:
                     ZStack {
                         Color.white.opacity(0.08)
-                        Image(systemName: result.isMovie ? "film" : "tv")
+                        Image(systemName: item.mediaType == .movie ? "film" : "tv")
                             .foregroundStyle(.white.opacity(0.4))
                             .font(.system(size: 28))
                     }
@@ -29,7 +31,7 @@ struct SearchResultCard: View {
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 12))
 
-            Text(result.displayTitle)
+            Text(item.title)
                 .font(.caption)
                 .fontWeight(.medium)
                 .multilineTextAlignment(.center)

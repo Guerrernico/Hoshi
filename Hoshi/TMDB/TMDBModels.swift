@@ -2,59 +2,145 @@
 //  TMDBModels.swift
 //  Hoshi
 //
-//  Adapted from LunaNew's TMDB models, trimmed to the fields Discover needs.
+//  Trimmed-down TMDB response models. Everything gets normalized into
+//  MediaCardItem so the hero, the browse rows and the search results can
+//  all share the same card view regardless of which endpoint produced them.
 //
 
 import Foundation
 
-struct TMDBSearchResponse: Codable {
-    let page: Int
-    let results: [TMDBSearchResult]
-    let totalPages: Int
-    let totalResults: Int
+enum MediaKind {
+    case movie
+    case tv
+}
 
-    enum CodingKeys: String, CodingKey {
-        case page, results
-        case totalPages = "total_pages"
-        case totalResults = "total_results"
+struct MediaCardItem: Identifiable {
+    let id: Int
+    let title: String
+    let posterPath: String?
+    let backdropPath: String?
+    let mediaType: MediaKind
+    let year: String?
+
+    var fullPosterURL: URL? {
+        guard let posterPath else { return nil }
+        return URL(string: "\(TMDBService.imageBaseURL)\(posterPath)")
+    }
+
+    var fullBackdropURL: URL? {
+        guard let backdropPath else { return nil }
+        return URL(string: "\(TMDBService.imageBaseURL)\(backdropPath)")
     }
 }
 
-struct TMDBSearchResult: Codable, Identifiable {
+func tmdbYear(from dateString: String?) -> String? {
+    guard let dateString, dateString.count >= 4 else { return nil }
+    return String(dateString.prefix(4))
+}
+
+// MARK: - Multi-search / trending (mixed movie+tv+person results)
+
+struct TMDBSearchResponse: Codable {
+    let results: [TMDBSearchResult]
+}
+
+struct TMDBSearchResult: Codable {
     let id: Int
     let mediaType: String
     let title: String?
     let name: String?
     let posterPath: String?
+    let backdropPath: String?
     let releaseDate: String?
     let firstAirDate: String?
-    let voteAverage: Double?
 
     enum CodingKeys: String, CodingKey {
         case id
         case mediaType = "media_type"
         case title, name
         case posterPath = "poster_path"
+        case backdropPath = "backdrop_path"
         case releaseDate = "release_date"
         case firstAirDate = "first_air_date"
-        case voteAverage = "vote_average"
-    }
-
-    var displayTitle: String {
-        title ?? name ?? "Titolo sconosciuto"
-    }
-
-    var displayYear: String? {
-        let date = releaseDate ?? firstAirDate
-        guard let date, date.count >= 4 else { return nil }
-        return String(date.prefix(4))
     }
 
     var isMovie: Bool { mediaType == "movie" }
     var isTVShow: Bool { mediaType == "tv" }
 
-    var fullPosterURL: URL? {
-        guard let posterPath else { return nil }
-        return URL(string: "\(TMDBService.imageBaseURL)\(posterPath)")
+    /// nil for anything that isn't a movie or TV show (e.g. TMDB "person" hits).
+    var asMediaCardItem: MediaCardItem? {
+        guard isMovie || isTVShow else { return nil }
+        return MediaCardItem(
+            id: id,
+            title: title ?? name ?? "Titolo sconosciuto",
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            mediaType: isMovie ? .movie : .tv,
+            year: tmdbYear(from: releaseDate ?? firstAirDate)
+        )
+    }
+}
+
+// MARK: - Movie-only lists (now playing, popular)
+
+struct TMDBMovieListResponse: Codable {
+    let results: [TMDBMovie]
+}
+
+struct TMDBMovie: Codable {
+    let id: Int
+    let title: String
+    let posterPath: String?
+    let backdropPath: String?
+    let releaseDate: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title
+        case posterPath = "poster_path"
+        case backdropPath = "backdrop_path"
+        case releaseDate = "release_date"
+    }
+
+    var asMediaCardItem: MediaCardItem {
+        MediaCardItem(
+            id: id,
+            title: title,
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            mediaType: .movie,
+            year: tmdbYear(from: releaseDate)
+        )
+    }
+}
+
+// MARK: - TV-only lists (popular, anime discover)
+
+struct TMDBTVListResponse: Codable {
+    let results: [TMDBTVShow]
+}
+
+struct TMDBTVShow: Codable {
+    let id: Int
+    let name: String
+    let posterPath: String?
+    let backdropPath: String?
+    let firstAirDate: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case posterPath = "poster_path"
+        case backdropPath = "backdrop_path"
+        case firstAirDate = "first_air_date"
+    }
+
+    var asMediaCardItem: MediaCardItem {
+        MediaCardItem(
+            id: id,
+            title: name,
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            mediaType: .tv,
+            year: tmdbYear(from: firstAirDate)
+        )
     }
 }

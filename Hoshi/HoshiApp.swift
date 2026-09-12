@@ -9,6 +9,7 @@ import SwiftUI
 struct HoshiApp: App {
     init() {
         AppTheme.configureTabBarAppearance()
+        AppTheme.configurePageControlAppearance()
     }
 
     var body: some Scene {

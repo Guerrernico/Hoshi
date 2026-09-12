@@ -30,4 +30,11 @@ enum AppTheme {
         UITabBar.appearance().scrollEdgeAppearance = appearance
 #endif
     }
+
+    static func configurePageControlAppearance() {
+#if canImport(UIKit) && !os(watchOS)
+        UIPageControl.appearance().currentPageIndicatorTintColor = .white
+        UIPageControl.appearance().pageIndicatorTintColor = UIColor.white.withAlphaComponent(0.35)
+#endif
+    }
 }
