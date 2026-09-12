@@ -17,6 +17,9 @@
 		AA0000000000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000016 /* Assets.xcassets */; };
 		AA0000000000000000000034 /* PlaceholderToolbarButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */; };
 		AA0000000000000000000036 /* HoshiBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000037 /* HoshiBackground.swift */; };
+		AA0000000000000000000038 /* TMDBModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000041 /* TMDBModels.swift */; };
+		AA0000000000000000000039 /* TMDBService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000042 /* TMDBService.swift */; };
+		AA0000000000000000000040 /* SearchResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000043 /* SearchResultCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +34,9 @@
 		AA0000000000000000000017 /* Hoshi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hoshi.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderToolbarButtons.swift; sourceTree = "<group>"; };
 		AA0000000000000000000037 /* HoshiBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoshiBackground.swift; sourceTree = "<group>"; };
+		AA0000000000000000000041 /* TMDBModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBModels.swift; sourceTree = "<group>"; };
+		AA0000000000000000000042 /* TMDBService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBService.swift; sourceTree = "<group>"; };
+		AA0000000000000000000043 /* SearchResultCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResultCard.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -59,6 +65,7 @@
 				AA0000000000000000000010 /* ContentView.swift */,
 				AA0000000000000000000020 /* Theme */,
 				AA0000000000000000000021 /* Views */,
+				AA0000000000000000000044 /* TMDB */,
 				AA0000000000000000000016 /* Assets.xcassets */,
 			);
 			path = Hoshi;
@@ -81,8 +88,18 @@
 				AA0000000000000000000014 /* MoviesLibraryView.swift */,
 				AA0000000000000000000015 /* ContentUnavailableCompat.swift */,
 				AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */,
+				AA0000000000000000000043 /* SearchResultCard.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000044 /* TMDB */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000042 /* TMDBService.swift */,
+				AA0000000000000000000041 /* TMDBModels.swift */,
+			);
+			path = TMDB;
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000022 /* Products */ = {
@@ -170,6 +187,9 @@
 				AA0000000000000000000007 /* ContentUnavailableCompat.swift in Sources */,
 				AA0000000000000000000034 /* PlaceholderToolbarButtons.swift in Sources */,
 				AA0000000000000000000036 /* HoshiBackground.swift in Sources */,
+				AA0000000000000000000038 /* TMDBModels.swift in Sources */,
+				AA0000000000000000000039 /* TMDBService.swift in Sources */,
+				AA0000000000000000000040 /* SearchResultCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
