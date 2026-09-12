@@ -129,8 +129,9 @@ struct DiscoverView: View {
     }
 
     private var actionButtonsRow: some View {
-        HStack(spacing: 12) {
+        HStack {
             filtersButton
+            Spacer()
             randomButton
         }
     }
@@ -139,24 +140,24 @@ struct DiscoverView: View {
         Button {
             showingFilters = true
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: filters.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 Text("Filtri")
-                    .fontWeight(.semibold)
 
                 if filters.activeCount > 0 {
                     Text("\(filters.activeCount)")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.white)
+                        .background(HoshiPalette.uiAccent)
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .foregroundStyle(.white)
-            .background(Color.white.opacity(0.08))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(HoshiPalette.uiAccent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(HoshiPalette.uiAccent.opacity(0.12))
         }
         .buttonStyle(.plain)
     }
@@ -165,21 +166,21 @@ struct DiscoverView: View {
         Button {
             openRandomTitle()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if isLoadingRandom {
                     ProgressView()
-                        .tint(.white)
+                        .tint(HoshiPalette.uiAccent)
                         .controlSize(.small)
                 } else {
                     Image(systemName: "dice.fill")
                 }
                 Text("Casuale")
-                    .fontWeight(.semibold)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .foregroundStyle(.white)
-            .background(Color.white.opacity(0.08))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(HoshiPalette.uiAccent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(HoshiPalette.uiAccent.opacity(0.12))
         }
         .buttonStyle(.plain)
         .disabled(isLoadingRandom)

@@ -21,6 +21,10 @@ enum HoshiPalette {
     static let accent = c(0.25, 0.12, 0.45)
     static let topWash = c(0.42, 0.22, 0.58)
 
+    /// Brighter accent for interactive UI (buttons, badges) — `accent` reads
+    /// well as a soft background glow but is too dark for legible text.
+    static let uiAccent = c(0.65, 0.45, 1.0)
+
     static let meshColors: [Color] = [
         c(0.105, 0.070, 0.210), c(0.165, 0.085, 0.235), c(0.085, 0.090, 0.240),
         c(0.195, 0.082, 0.215), c(0.180, 0.110, 0.300), c(0.095, 0.110, 0.285),
