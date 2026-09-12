@@ -9,7 +9,7 @@ struct MoviesLibraryView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppTheme.background.ignoresSafeArea()
+                HoshiBackground()
 
                 ContentUnavailableCompat(
                     systemImage: "film.stack",

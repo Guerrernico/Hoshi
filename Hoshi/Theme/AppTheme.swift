@@ -9,10 +9,6 @@ import UIKit
 #endif
 
 enum AppTheme {
-    /// Matches the dark, near-opaque tab bar background used across the Eclipse app family.
-    static let background = Color(red: 0.06, green: 0.06, blue: 0.06)
-    static let cardBackground = Color(red: 0.1, green: 0.1, blue: 0.1)
-
     static func configureTabBarAppearance() {
 #if canImport(UIKit) && !os(watchOS)
         let appearance = UITabBarAppearance()

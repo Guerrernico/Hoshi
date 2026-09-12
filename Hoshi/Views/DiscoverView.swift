@@ -11,7 +11,7 @@ struct DiscoverView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppTheme.background.ignoresSafeArea()
+                HoshiBackground()
 
                 if searchText.isEmpty {
                     ContentUnavailableCompat(

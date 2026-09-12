@@ -9,7 +9,7 @@ struct AnimeLibraryView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppTheme.background.ignoresSafeArea()
+                HoshiBackground()
 
                 ContentUnavailableCompat(
                     systemImage: "sparkles",

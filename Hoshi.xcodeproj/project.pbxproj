@@ -16,6 +16,7 @@
 		AA0000000000000000000007 /* ContentUnavailableCompat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000015 /* ContentUnavailableCompat.swift */; };
 		AA0000000000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000016 /* Assets.xcassets */; };
 		AA0000000000000000000034 /* PlaceholderToolbarButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */; };
+		AA0000000000000000000036 /* HoshiBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000037 /* HoshiBackground.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +30,7 @@
 		AA0000000000000000000016 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA0000000000000000000017 /* Hoshi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hoshi.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000035 /* PlaceholderToolbarButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderToolbarButtons.swift; sourceTree = "<group>"; };
+		AA0000000000000000000037 /* HoshiBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoshiBackground.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -66,6 +68,7 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000011 /* AppTheme.swift */,
+				AA0000000000000000000037 /* HoshiBackground.swift */,
 			);
 			path = Theme;
 			sourceTree = "<group>";
@@ -166,6 +169,7 @@
 				AA0000000000000000000006 /* MoviesLibraryView.swift in Sources */,
 				AA0000000000000000000007 /* ContentUnavailableCompat.swift in Sources */,
 				AA0000000000000000000034 /* PlaceholderToolbarButtons.swift in Sources */,
+				AA0000000000000000000036 /* HoshiBackground.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
