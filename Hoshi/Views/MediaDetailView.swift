@@ -256,7 +256,7 @@ struct MediaDetailView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(HoshiPalette.darkSurface)
+                .hoshiFrostedBackground()
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
@@ -264,11 +264,24 @@ struct MediaDetailView: View {
             .disabled(isResolvingPlayback)
             .contextMenu {
                 if item.mediaType == .movie {
-                    Button(role: .destructive) {
-                        ProgressManager.shared.resetMovieProgress(movieId: item.id, title: item.title)
-                        movieProgress = 0.0
-                    } label: {
-                        Label("Reset progresso", systemImage: "arrow.counterclockwise")
+                    // <5% (not started): only "Segna come Completato".
+                    // 5%–95%: both buttons.
+                    // >95% (completed): only "Resetta i Progressi".
+                    if movieProgress < 0.95 {
+                        Button {
+                            ProgressManager.shared.markMovieAsWatched(movieId: item.id, title: item.title)
+                            movieProgress = 1.0
+                        } label: {
+                            Label("Segna come Completato", systemImage: "checkmark.circle")
+                        }
+                    }
+                    if movieProgress >= 0.05 {
+                        Button(role: .destructive) {
+                            ProgressManager.shared.resetMovieProgress(movieId: item.id, title: item.title)
+                            movieProgress = 0.0
+                        } label: {
+                            Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
+                        }
                     }
                 } else {
                     Button(role: .destructive) {
@@ -282,14 +295,14 @@ struct MediaDetailView: View {
             Image(systemName: "bookmark")
                 .font(.title2)
                 .frame(width: 42, height: 42)
-                .background(HoshiPalette.darkSurface)
+                .hoshiFrostedBackground()
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
 
             Image(systemName: "plus")
                 .font(.title2)
                 .frame(width: 42, height: 42)
-                .background(HoshiPalette.darkSurface)
+                .hoshiFrostedBackground()
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         }
@@ -369,7 +382,7 @@ struct MediaDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 16)
-                .background(HoshiPalette.darkSurface)
+                .hoshiFrostedBackground()
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
             }
@@ -415,7 +428,7 @@ struct MediaDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 16)
-                .background(HoshiPalette.darkSurface)
+                .hoshiFrostedBackground()
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal)
             }

@@ -96,7 +96,7 @@ struct EpisodeRow: View {
             }
         }
         .padding(12)
-        .background(HoshiPalette.darkSurface)
+        .hoshiFrostedBackground()
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
@@ -111,6 +111,14 @@ struct EpisodeRow: View {
             refreshWatchedStatus()
         }
         .contextMenu {
+            if !isVerySeriesPremiere {
+                Button {
+                    markPreviousAsWatched()
+                } label: {
+                    Label("Segna tutti i Precedenti come Visti", systemImage: "checkmark.circle.fill")
+                }
+            }
+
             if isWatched {
                 Button {
                     resetProgress()
@@ -122,14 +130,6 @@ struct EpisodeRow: View {
                     markAsCompleted()
                 } label: {
                     Label("Segna come Completato", systemImage: "checkmark.circle")
-                }
-            }
-
-            if !isVerySeriesPremiere {
-                Button {
-                    markPreviousAsWatched()
-                } label: {
-                    Label("Segna tutti i Precedenti come Visti", systemImage: "checkmark.circle.fill")
                 }
             }
         }

@@ -25,11 +25,6 @@ enum HoshiPalette {
     /// well as a soft background glow but is too dark for legible text.
     static let uiAccent = c(0.38, 0.72, 1.0)
 
-    /// Dark gray-toward-black surface for solid card/button backgrounds
-    /// (MediaDetailView's action buttons and details card), as opposed to a
-    /// translucent white overlay.
-    static let darkSurface = c(0.12, 0.12, 0.12)
-
     static let meshColors: [Color] = [
         c(0.105, 0.070, 0.210), c(0.165, 0.085, 0.235), c(0.085, 0.090, 0.240),
         c(0.195, 0.082, 0.215), c(0.180, 0.110, 0.300), c(0.095, 0.110, 0.285),
@@ -49,6 +44,28 @@ enum HoshiPalette {
         SIMD2(0.0, 0.66), SIMD2(0.54, 0.70), SIMD2(1.0, 0.66),
         SIMD2(0.0, 1.0), SIMD2(0.5, 1.0), SIMD2(1.0, 1.0)
     ]
+}
+
+// MARK: - Frosted surface background
+
+extension View {
+    /// LunaNew's own default `applyLiquidGlassBackground` fallback (its
+    /// `oldBackground`, used on every iOS version below 26) — a 20% black
+    /// fill layered over `.ultraThinMaterial`. Hoshi has no equivalent
+    /// native "liquid glass" API to call directly, but this reproduces the
+    /// same visual result: lighter and more alive than a flat solid color,
+    /// since the material picks up whatever's behind it (the ambient-tinted
+    /// backdrop on MediaDetailView, for instance). The caller's own
+    /// `.clipShape(RoundedRectangle(cornerRadius:))` still rounds the
+    /// corners same as with a plain color background.
+    func hoshiFrostedBackground() -> some View {
+        background(
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color.black.opacity(0.2)
+            }
+        )
+    }
 }
 
 // MARK: - Base atmosphere layer
