@@ -154,3 +154,19 @@ struct TMDBTVShow: Codable {
         )
     }
 }
+
+// MARK: - Title logo artwork (shown in the hero instead of hand-typed text)
+
+struct TMDBImagesResponse: Codable {
+    let logos: [TMDBImage]?
+}
+
+struct TMDBImage: Codable {
+    let filePath: String
+    let iso6391: String?
+
+    enum CodingKeys: String, CodingKey {
+        case filePath = "file_path"
+        case iso6391 = "iso_639_1"
+    }
+}

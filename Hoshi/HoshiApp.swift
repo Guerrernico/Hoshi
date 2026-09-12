@@ -10,6 +10,7 @@ struct HoshiApp: App {
     init() {
         AppTheme.configureTabBarAppearance()
         AppTheme.configurePageControlAppearance()
+        TMDBService.configureSharedImageCache()
     }
 
     var body: some Scene {

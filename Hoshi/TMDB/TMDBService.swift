@@ -13,12 +13,24 @@ final class TMDBService {
     /// Right-sized image variants instead of "original" (which can be several MB per
     /// image) — this is what actually keeps card/hero art loading fast.
     static let posterImageBaseURL = "https://image.tmdb.org/t/p/w500"
-    static let backdropImageBaseURL = "https://image.tmdb.org/t/p/w1280"
+    static let backdropImageBaseURL = "https://image.tmdb.org/t/p/w780"
+    static let logoImageBaseURL = "https://image.tmdb.org/t/p/w500"
 
     private let apiKey = "ebcbf2812ae22ca5f66e6931e3ba5914"
     private let language = "it-IT"
 
     private init() {}
+
+    /// Bumps URLCache.shared's limits so TMDB art (which is cacheable per its
+    /// response headers) actually stays cached across scrolls and app
+    /// launches instead of being re-downloaded constantly under the default,
+    /// much smaller cache size.
+    static func configureSharedImageCache() {
+        URLCache.shared = URLCache(
+            memoryCapacity: 50 * 1024 * 1024,
+            diskCapacity: 250 * 1024 * 1024
+        )
+    }
 
     // MARK: - Discover screen queries
 
@@ -67,6 +79,30 @@ final class TMDBService {
             query: ["include_adult": "false"]
         )
         return response.results.map { $0.asMediaCardItem }
+    }
+
+    /// The title's official logo artwork, if TMDB has one on file — this is
+    /// what the hero shows instead of a hand-typed title.
+    func titleLogoURL(for item: MediaCardItem) async -> URL? {
+        let path = item.mediaType == .movie ? "/movie/\(item.id)/images" : "/tv/\(item.id)/images"
+        guard
+            let response: TMDBImagesResponse = try? await fetchJSON(
+                path: path,
+                query: ["include_image_language": "it,en,null"]
+            ),
+            let logos = response.logos,
+            !logos.isEmpty
+        else {
+            return nil
+        }
+
+        let logo = logos.first { $0.iso6391 == "it" }
+            ?? logos.first { $0.iso6391 == "en" }
+            ?? logos.first { $0.iso6391 == nil }
+            ?? logos.first
+
+        guard let filePath = logo?.filePath else { return nil }
+        return URL(string: "\(Self.logoImageBaseURL)\(filePath)")
     }
 
     func searchMulti(query: String) async throws -> [MediaCardItem] {

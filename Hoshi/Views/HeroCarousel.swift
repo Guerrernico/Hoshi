@@ -26,16 +26,18 @@ struct HeroCarousel: View {
     @State private var selection = 0
     @State private var displayedIndex = 0
 
-    /// Eclipse's ExperimentalMediaDesignMetrics.homeHeroHeight, cinematic preset.
+    /// Eclipse's ExperimentalMediaDesignMetrics.homeHeroHeight, compact preset —
+    /// shorter than cinematic so the search bar right below it fits on screen
+    /// without scrolling.
     private var heroHeight: CGFloat {
 #if canImport(UIKit)
         if UIDevice.current.userInterfaceIdiom == .pad {
-            return 780
+            return 640
         }
         let screenHeight = UIScreen.main.bounds.height
-        return min(max(screenHeight * 0.86, 640), 820)
+        return min(max(screenHeight * 0.68, 560), 720)
 #else
-        return 780
+        return 640
 #endif
     }
 
@@ -131,6 +133,7 @@ struct HeroCarousel: View {
 private struct HeroCard: View {
     let item: MediaCardItem
     let cardHeight: CGFloat
+    @State private var logoURL: URL?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -172,16 +175,14 @@ private struct HeroCard: View {
         }
         .frame(height: cardHeight)
         .clipped()
+        .task(id: item.id) {
+            logoURL = await TMDBService.shared.titleLogoURL(for: item)
+        }
     }
 
     private var heroContent: some View {
         VStack(spacing: 10) {
-            Text(item.title)
-                .font(.system(size: 40, weight: .heavy))
-                .shadow(color: .black.opacity(0.6), radius: 8, x: 0, y: 4)
-                .foregroundStyle(.white)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
+            titleArtwork
 
             Text(metadataLine)
                 .font(.system(size: 17, weight: .medium))
@@ -210,5 +211,36 @@ private struct HeroCard: View {
         let kind = item.mediaType == .movie ? "Film" : "Serie TV"
         guard let year = item.year else { return kind }
         return "\(year) \u{00B7} \(kind)"
+    }
+
+    /// The title's official artwork (the stylized logo TMDB has on file for it),
+    /// falling back to plain text while it loads or when none exists.
+    @ViewBuilder
+    private var titleArtwork: some View {
+        if let logoURL {
+            AsyncImage(url: logoURL) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: 334, maxHeight: 132)
+                        .shadow(color: .black.opacity(0.55), radius: 8, x: 0, y: 4)
+                default:
+                    titleText
+                }
+            }
+        } else {
+            titleText
+        }
+    }
+
+    private var titleText: some View {
+        Text(item.title)
+            .font(.system(size: 40, weight: .heavy))
+            .shadow(color: .black.opacity(0.6), radius: 8, x: 0, y: 4)
+            .foregroundStyle(.white)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
     }
 }
