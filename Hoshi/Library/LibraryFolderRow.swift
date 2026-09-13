@@ -21,7 +21,7 @@ struct LibraryFolderRow: View {
     /// 1/3 covered by the one in front of it — matching the reference photo.
     private let revealWidth: CGFloat = 64
     private let badgeWidth: CGFloat = 56
-    private let maxVisible = 5
+    private let maxVisible = 4
 
     private var allItemsNewestFirst: [LibraryItem] {
         folder.allItems.sorted { $0.dateAdded > $1.dateAdded }

@@ -12,8 +12,7 @@
 //  "Riproduci" and tapping an episode both open ModulesSearchResultsSheet,
 //  same as LunaNew. The "+" button opens AddToLibrarySheet (see Hoshi/Library/)
 //  to save this title into the library, mirroring LunaNew's own
-//  AddToCollectionView; the separate bookmark icon next to it is still an
-//  inert placeholder — it wasn't part of what was asked for this pass.
+//  AddToCollectionView.
 //
 
 import SwiftUI
@@ -308,13 +307,6 @@ struct MediaDetailView: View {
                     }
                 }
             }
-
-            Image(systemName: "bookmark")
-                .font(.title2)
-                .frame(width: 42, height: 42)
-                .hoshiFrostedBackground()
-                .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
 
             Button {
                 showingAddToLibrary = true

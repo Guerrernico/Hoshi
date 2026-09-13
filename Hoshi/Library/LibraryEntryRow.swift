@@ -122,3 +122,102 @@ struct LibraryEntryRow: View {
         return "Nuovo episodio tra \(days) giorni"
     }
 }
+
+/// The row a subfolder shows inside its parent folder's list — the same
+/// fanned-poster-stack idea as the top-level LibraryFolderRow card, but
+/// scaled to match LibraryEntryRow's own row height exactly (posters here
+/// are the same 70×105 size items use) so subfolder and title rows line up
+/// in the same list. The name floats over the covers instead of sitting in
+/// its own line above them — same "rectangle behind text" badge look as
+/// MediaDetailView's "Completato" badge — since there's no spare vertical
+/// room to give it a separate row without growing past that shared height.
+struct LibrarySubfolderRow: View {
+    let subfolder: LibraryFolder
+
+    private let posterWidth: CGFloat = 70
+    private let posterHeight: CGFloat = 105
+    private let revealWidth: CGFloat = 47
+    private let badgeWidth: CGFloat = 40
+    private let maxVisible = 4
+
+    private var allItemsNewestFirst: [LibraryItem] {
+        subfolder.allItems.sorted { $0.dateAdded > $1.dateAdded }
+    }
+
+    private var visibleItems: [LibraryItem] {
+        Array(allItemsNewestFirst.prefix(maxVisible))
+    }
+
+    private var remainingCount: Int {
+        max(0, allItemsNewestFirst.count - maxVisible)
+    }
+
+    private var contentWidth: CGFloat {
+        if visibleItems.isEmpty {
+            return posterWidth
+        } else if remainingCount > 0 {
+            return CGFloat(visibleItems.count) * revealWidth + badgeWidth
+        } else {
+            return CGFloat(visibleItems.count - 1) * revealWidth + posterWidth
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if visibleItems.isEmpty {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.white.opacity(0.08))
+                    .frame(width: posterWidth, height: posterHeight)
+                    .overlay(Image(systemName: "folder").foregroundStyle(.white.opacity(0.4)))
+            } else {
+                ForEach(Array(visibleItems.enumerated()).reversed(), id: \.element.id) { index, item in
+                    posterCard(for: item)
+                        .offset(x: CGFloat(index) * revealWidth)
+                }
+                if remainingCount > 0 {
+                    remainingBadge
+                        .offset(x: CGFloat(visibleItems.count) * revealWidth)
+                }
+            }
+
+            Text(subfolder.name)
+                .font(.caption)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                .padding(6)
+        }
+        .frame(width: contentWidth, height: posterHeight, alignment: .leading)
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func posterCard(for item: LibraryItem) -> some View {
+        AsyncImage(url: item.posterPath.flatMap { URL(string: "\(TMDBService.posterImageBaseURL)\($0)") }) { phase in
+            if case .success(let image) = phase {
+                image.resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Rectangle()
+                    .fill(Color.white.opacity(0.1))
+                    .overlay(Image(systemName: item.isMovie ? "film" : "tv").foregroundStyle(.white.opacity(0.4)))
+            }
+        }
+        .frame(width: posterWidth, height: posterHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black.opacity(0.35), lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 3, x: 1, y: 1)
+    }
+
+    private var remainingBadge: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(Color.white.opacity(0.1))
+            .frame(width: badgeWidth, height: posterHeight)
+            .overlay(
+                Text("+\(remainingCount)")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.8))
+            )
+    }
+}
