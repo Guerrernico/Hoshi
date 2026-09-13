@@ -333,7 +333,9 @@ struct MediaDetailView: View {
                 id: item.id,
                 title: item.title,
                 posterPath: item.posterPath,
-                isMovie: item.mediaType == .movie
+                isMovie: item.mediaType == .movie,
+                voteAverage: movieDetail?.voteAverage ?? tvShowDetail?.voteAverage ?? item.voteAverage,
+                releaseDate: movieDetail?.releaseDate ?? tvShowDetail?.firstAirDate ?? item.year
             ))
         }
     }

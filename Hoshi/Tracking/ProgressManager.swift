@@ -300,6 +300,18 @@ final class ProgressManager: @unchecked Sendable {
         return result
     }
 
+    /// How many episodes of `showId` (across every season) are marked watched
+    /// — powers the "X/Y episodi" line in a library folder's list view.
+    func watchedEpisodeCount(showId: Int) -> Int {
+        var result = 0
+        accessQueue.sync {
+            result = self.progressData.episodeProgress.filter {
+                $0.showId == showId && ($0.isWatched || $0.progress >= 0.95)
+            }.count
+        }
+        return result
+    }
+
     func markEpisodeAsWatched(showId: Int, seasonNumber: Int, episodeNumber: Int) {
         accessQueue.async(flags: .barrier) { [weak self] in
             guard let self = self else { return }

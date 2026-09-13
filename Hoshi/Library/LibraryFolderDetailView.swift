@@ -2,13 +2,16 @@
 //  LibraryFolderDetailView.swift
 //  Hoshi
 //
-//  Adapted from LunaNew's CollectionDetailView — the full grid a folder
-//  opens into. Subfolders are only ever one level deep (LibraryManager
-//  enforces that), so "Nuova sottocartella" only appears while inside a
-//  top-level folder, never while already inside a subfolder. Renaming or
-//  deleting a folder/subfolder itself happens from a long-press context
-//  menu on its row/cell wherever it's listed (here, or back in the library
-//  screen) — not from inside the folder's own page.
+//  Adapted from LunaNew's CollectionDetailView, but as a list (Shirox's own
+//  library list style — cover left, info stacked right, thin native List
+//  separator between rows) rather than a grid — the grid layout stays on
+//  AnimeLibraryView/MoviesLibraryView, this is the one screen that doesn't
+//  use it. Subfolders are only ever one level deep (LibraryManager enforces
+//  that), so "Nuova sottocartella" only appears while inside a top-level
+//  folder, never while already inside a subfolder. Renaming or deleting a
+//  folder/subfolder itself happens from a long-press context menu on its
+//  row wherever it's listed (here, or back in the library screen) — not
+//  from inside the folder's own page.
 //
 
 import SwiftUI
@@ -17,18 +20,21 @@ struct LibraryFolderDetailView: View {
     let folderId: UUID
 
     @ObservedObject private var libraryManager = LibraryManager.shared
-    @Environment(\.dismiss) private var dismiss
 
     @State private var selectedItem: MediaCardItem?
     @State private var showingCreateSubfolder = false
     @State private var newFolderName = ""
     @State private var renamingSubfolderId: UUID?
     @State private var renameText = ""
-
-    private let gridColumns = [GridItem(.adaptive(minimum: 120), spacing: 16)]
+    @State private var sortOption: LibrarySortOption = .byAdded
 
     private var folder: LibraryFolder? { libraryManager.folder(id: folderId) }
     private var isTopLevel: Bool { libraryManager.isTopLevelFolder(id: folderId) }
+
+    private var sortedEntries: [LibraryFolderDisplayEntry] {
+        guard let folder else { return [] }
+        return LibrarySorter.sort(items: folder.items, subfolders: folder.subfolders, by: sortOption)
+    }
 
     var body: some View {
         ZStack {
@@ -42,48 +48,13 @@ struct LibraryFolderDetailView: View {
                         message: "Aggiungi titoli da qui usando il pulsante + nelle informazioni di un film, una serie TV o un anime."
                     )
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: gridColumns, spacing: 16) {
-                            ForEach(folder.subfolders) { sub in
-                                NavigationLink {
-                                    LibraryFolderDetailView(folderId: sub.id)
-                                } label: {
-                                    subfolderCell(sub)
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button {
-                                        renameText = sub.name
-                                        renamingSubfolderId = sub.id
-                                    } label: {
-                                        Label("Rinomina", systemImage: "pencil")
-                                    }
-                                    Button(role: .destructive) {
-                                        libraryManager.deleteFolder(id: sub.id)
-                                    } label: {
-                                        Label("Elimina", systemImage: "trash")
-                                    }
-                                }
-                            }
-
-                            ForEach(folder.items) { item in
-                                Button {
-                                    selectedItem = mediaCardItem(for: item)
-                                } label: {
-                                    itemCell(item)
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        libraryManager.removeItem(item.id, fromFolder: folderId)
-                                    } label: {
-                                        Label("Rimuovi dalla cartella", systemImage: "trash")
-                                    }
-                                }
-                            }
+                    List {
+                        ForEach(sortedEntries) { entry in
+                            entryRow(entry)
                         }
-                        .padding()
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             } else {
                 ContentUnavailableCompat(
@@ -97,6 +68,25 @@ struct LibraryFolderDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Menu {
+                    ForEach(LibrarySortOption.allCases, id: \.self) { option in
+                        Button {
+                            sortOption = option
+                        } label: {
+                            if sortOption == option {
+                                Label(option.label, systemImage: "checkmark")
+                            } else {
+                                Text(option.label)
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .foregroundStyle(.white)
+                }
+                .accessibilityLabel("Ordina")
+            }
             if isTopLevel {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -139,6 +129,47 @@ struct LibraryFolderDetailView: View {
         }
     }
 
+    @ViewBuilder
+    private func entryRow(_ entry: LibraryFolderDisplayEntry) -> some View {
+        switch entry {
+        case .item(let item):
+            Button {
+                selectedItem = mediaCardItem(for: item)
+            } label: {
+                LibraryEntryRow(item: item)
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
+            .contextMenu {
+                Button(role: .destructive) {
+                    libraryManager.removeItem(item.id, fromFolder: folderId)
+                } label: {
+                    Label("Rimuovi dalla cartella", systemImage: "trash")
+                }
+            }
+        case .subfolder(let sub):
+            NavigationLink {
+                LibraryFolderDetailView(folderId: sub.id)
+            } label: {
+                LibrarySubfolderRow(subfolder: sub)
+            }
+            .listRowBackground(Color.clear)
+            .contextMenu {
+                Button {
+                    renameText = sub.name
+                    renamingSubfolderId = sub.id
+                } label: {
+                    Label("Rinomina", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    libraryManager.deleteFolder(id: sub.id)
+                } label: {
+                    Label("Elimina", systemImage: "trash")
+                }
+            }
+        }
+    }
+
     private var isShowingDetail: Binding<Bool> {
         Binding(
             get: { selectedItem != nil },
@@ -154,58 +185,7 @@ struct LibraryFolderDetailView: View {
             backdropPath: nil,
             mediaType: item.isMovie ? .movie : .tv,
             year: nil,
-            voteAverage: nil
+            voteAverage: item.voteAverage
         )
-    }
-
-    @ViewBuilder
-    private func itemCell(_ item: LibraryItem) -> some View {
-        VStack(spacing: 6) {
-            AsyncImage(url: item.posterPath.flatMap { URL(string: "\(TMDBService.posterImageBaseURL)\($0)") }) { phase in
-                if case .success(let image) = phase {
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.1))
-                        .overlay(Image(systemName: item.isMovie ? "film" : "tv").foregroundStyle(.white.opacity(0.4)))
-                }
-            }
-            .frame(width: 120, height: 180)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 1)
-
-            Text(item.title)
-                .font(.caption)
-                .fontWeight(.medium)
-                .lineLimit(1)
-                .foregroundStyle(.white)
-        }
-        .frame(width: 120)
-    }
-
-    @ViewBuilder
-    private func subfolderCell(_ sub: LibraryFolder) -> some View {
-        VStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 120, height: 180)
-                .overlay(
-                    VStack(spacing: 6) {
-                        Image(systemName: "folder.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.white.opacity(0.6))
-                        Text("\(sub.items.count) titoli")
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.6))
-                    }
-                )
-
-            Text(sub.name)
-                .font(.caption)
-                .fontWeight(.semibold)
-                .lineLimit(1)
-                .foregroundStyle(.white)
-        }
-        .frame(width: 120)
     }
 }

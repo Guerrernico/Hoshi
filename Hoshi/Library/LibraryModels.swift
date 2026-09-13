@@ -21,6 +21,12 @@ struct LibraryItem: Codable, Identifiable, Equatable {
     let posterPath: String?
     let isMovie: Bool
     var dateAdded: Date = Date()
+    /// Captured at save time from the detail screen's own freshly-fetched
+    /// TMDB data — used only for sorting/display in a folder's list view,
+    /// never re-fetched. `releaseDate` is TMDB's raw "YYYY-MM-DD" (or just
+    /// "YYYY") string, which sorts correctly as plain text.
+    var voteAverage: Double? = nil
+    var releaseDate: String? = nil
 }
 
 /// A user-created folder. `subfolders` is only ever populated one level deep

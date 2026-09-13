@@ -73,6 +73,8 @@
 		AA0000000000000000000178 /* LibraryFolderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000179 /* LibraryFolderDetailView.swift */; };
 		AA0000000000000000000181 /* OrientationLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000182 /* OrientationLock.swift */; };
 		AA0000000000000000000183 /* AppModeSwitchTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000184 /* AppModeSwitchTransition.swift */; };
+		AA0000000000000000000185 /* LibrarySorting.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000186 /* LibrarySorting.swift */; };
+		AA0000000000000000000187 /* LibraryEntryRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000188 /* LibraryEntryRow.swift */; };
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
@@ -155,6 +157,8 @@
 		AA0000000000000000000179 /* LibraryFolderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryFolderDetailView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000182 /* OrientationLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationLock.swift; sourceTree = "<group>"; };
 		AA0000000000000000000184 /* AppModeSwitchTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModeSwitchTransition.swift; sourceTree = "<group>"; };
+		AA0000000000000000000186 /* LibrarySorting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySorting.swift; sourceTree = "<group>"; };
+		AA0000000000000000000188 /* LibraryEntryRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryEntryRow.swift; sourceTree = "<group>"; };
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000111 /* DownloadedEpisodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedEpisodesView.swift; sourceTree = "<group>"; };
@@ -349,6 +353,8 @@
 				AA0000000000000000000175 /* AddToLibrarySheet.swift */,
 				AA0000000000000000000177 /* LibraryFolderRow.swift */,
 				AA0000000000000000000179 /* LibraryFolderDetailView.swift */,
+				AA0000000000000000000186 /* LibrarySorting.swift */,
+				AA0000000000000000000188 /* LibraryEntryRow.swift */,
 			);
 			path = Library;
 			sourceTree = "<group>";
@@ -507,6 +513,8 @@
 				AA0000000000000000000178 /* LibraryFolderDetailView.swift in Sources */,
 				AA0000000000000000000181 /* OrientationLock.swift in Sources */,
 				AA0000000000000000000183 /* AppModeSwitchTransition.swift in Sources */,
+				AA0000000000000000000185 /* LibrarySorting.swift in Sources */,
+				AA0000000000000000000187 /* LibraryEntryRow.swift in Sources */,
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,

@@ -105,6 +105,9 @@ struct TMDBTVShowWithSeasons: Codable {
     let numberOfEpisodes: Int?
     let seasons: [TMDBSeason]
     let contentRatings: TMDBContentRatings?
+    /// Only present while the show is actively airing — powers the "prossimo
+    /// episodio tra..." line in a library folder's list view.
+    let nextEpisodeToAir: TMDBNextEpisodeToAir?
 
     enum CodingKeys: String, CodingKey {
         case id, name, overview, genres, status, seasons
@@ -116,6 +119,7 @@ struct TMDBTVShowWithSeasons: Codable {
         case numberOfSeasons = "number_of_seasons"
         case numberOfEpisodes = "number_of_episodes"
         case contentRatings = "content_ratings"
+        case nextEpisodeToAir = "next_episode_to_air"
     }
 
     var fullBackdropURL: URL? {
@@ -134,6 +138,18 @@ struct TMDBTVShowWithSeasons: Codable {
             return it.rating
         }
         return contentRatings.results.first(where: { !$0.rating.isEmpty })?.rating
+    }
+}
+
+struct TMDBNextEpisodeToAir: Codable {
+    let airDate: String?
+    let episodeNumber: Int?
+    let seasonNumber: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case airDate = "air_date"
+        case episodeNumber = "episode_number"
+        case seasonNumber = "season_number"
     }
 }
 
