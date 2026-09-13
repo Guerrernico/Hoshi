@@ -18,7 +18,7 @@ struct AnimeLibraryView: View {
                 )
             }
             .navigationTitle("Anime")
-            .hoshiLeadingPlaceholderButton()
+            .hoshiSwitchToMangaButton()
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     NavigationLink {

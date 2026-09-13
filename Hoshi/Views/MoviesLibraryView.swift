@@ -18,7 +18,7 @@ struct MoviesLibraryView: View {
                 )
             }
             .navigationTitle("Film e Serie TV")
-            .hoshiLeadingPlaceholderButton()
+            .hoshiSwitchToMangaButton()
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     NavigationLink {

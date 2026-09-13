@@ -529,12 +529,24 @@ struct ContinueWatchingItem: Identifiable {
     var formattedProgress: String {
         "\(Int(progress * 100))%"
     }
+
+    var remainingTime: String {
+        let remaining = max(0, totalDuration - currentTime)
+        let minutes = Int(remaining) / 60
+        if minutes < 60 {
+            return "\(minutes)m rimanenti"
+        } else {
+            let hours = minutes / 60
+            let mins = minutes % 60
+            return "\(hours)h \(mins)m rimanenti"
+        }
+    }
 }
 
 extension ProgressManager {
-    /// Not wired into any screen yet — kept available for a future
-    /// "Continua a guardare" row, since it's just a query over data this
-    /// system already tracks.
+    /// Powers Discover's "Continua a Guardare" row (see
+    /// ContinueWatchingRow.swift) — a query over data this system already
+    /// tracks, no separate storage needed.
     func getContinueWatchingItems(limit: Int = 10) -> [ContinueWatchingItem] {
         var items: [ContinueWatchingItem] = []
 

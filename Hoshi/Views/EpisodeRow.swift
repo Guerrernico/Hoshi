@@ -16,6 +16,7 @@ struct EpisodeRow: View {
     let showTitle: String
 
     @State private var isWatched = false
+    @State private var episodeProgress: Double = 0.0
 
     /// Hides "Segna tutti i Precedenti come Visti" only for the very first
     /// episode of the whole series — every other episode has something
@@ -40,6 +41,15 @@ struct EpisodeRow: View {
             }
             .frame(width: 120, height: 68)
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(alignment: .bottom) {
+                if episodeProgress > 0 && episodeProgress < 0.95 {
+                    ProgressView(value: episodeProgress)
+                        .progressViewStyle(LinearProgressViewStyle(tint: HoshiPalette.uiAccent))
+                        .frame(height: 3)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 4)
+                }
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -141,6 +151,11 @@ struct EpisodeRow: View {
             seasonNumber: episode.seasonNumber,
             episodeNumber: episode.episodeNumber
         )
+        episodeProgress = ProgressManager.shared.getEpisodeProgress(
+            showId: showId,
+            seasonNumber: episode.seasonNumber,
+            episodeNumber: episode.episodeNumber
+        )
     }
 
     private func markAsCompleted() {
@@ -150,6 +165,7 @@ struct EpisodeRow: View {
             episodeNumber: episode.episodeNumber
         )
         isWatched = true
+        episodeProgress = 1.0
     }
 
     private func resetProgress() {
@@ -159,6 +175,7 @@ struct EpisodeRow: View {
             episodeNumber: episode.episodeNumber
         )
         isWatched = false
+        episodeProgress = 0.0
     }
 
     private func markPreviousAsWatched() {

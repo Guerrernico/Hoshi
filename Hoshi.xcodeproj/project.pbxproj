@@ -52,6 +52,13 @@
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
 		AA0000000000000000000112 /* ProgressManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000113 /* ProgressManager.swift */; };
+		AA0000000000000000000115 /* ContinueWatchingRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000116 /* ContinueWatchingRow.swift */; };
+		AA0000000000000000000117 /* AppMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000118 /* AppMode.swift */; };
+		AA0000000000000000000119 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000120 /* RootView.swift */; };
+		AA0000000000000000000121 /* MangaComicsRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000122 /* MangaComicsRootView.swift */; };
+		AA0000000000000000000123 /* MangaDiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000124 /* MangaDiscoverView.swift */; };
+		AA0000000000000000000125 /* MangaLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000126 /* MangaLibraryView.swift */; };
+		AA0000000000000000000127 /* ComicsLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000128 /* ComicsLibraryView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -101,6 +108,13 @@
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000111 /* DownloadedEpisodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedEpisodesView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000113 /* ProgressManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000116 /* ContinueWatchingRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWatchingRow.swift; sourceTree = "<group>"; };
+		AA0000000000000000000118 /* AppMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMode.swift; sourceTree = "<group>"; };
+		AA0000000000000000000120 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000122 /* MangaComicsRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaComicsRootView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000124 /* MangaDiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaDiscoverView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000126 /* MangaLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaLibraryView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000128 /* ComicsLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicsLibraryView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -127,6 +141,8 @@
 			children = (
 				AA0000000000000000000009 /* HoshiApp.swift */,
 				AA0000000000000000000010 /* ContentView.swift */,
+				AA0000000000000000000118 /* AppMode.swift */,
+				AA0000000000000000000120 /* RootView.swift */,
 				AA0000000000000000000020 /* Theme */,
 				AA0000000000000000000021 /* Views */,
 				AA0000000000000000000044 /* TMDB */,
@@ -135,6 +151,7 @@
 				AA0000000000000000000074 /* Algorithm */,
 				AA0000000000000000000103 /* Player */,
 				AA0000000000000000000114 /* Tracking */,
+				AA0000000000000000000129 /* Manga */,
 				AA0000000000000000000016 /* Assets.xcassets */,
 			);
 			path = Hoshi;
@@ -168,6 +185,7 @@
 				AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */,
 				AA0000000000000000000109 /* ServiceSettingsView.swift */,
 				AA0000000000000000000111 /* DownloadedEpisodesView.swift */,
+				AA0000000000000000000116 /* ContinueWatchingRow.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -236,6 +254,17 @@
 				AA0000000000000000000113 /* ProgressManager.swift */,
 			);
 			path = Tracking;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000129 /* Manga */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000122 /* MangaComicsRootView.swift */,
+				AA0000000000000000000124 /* MangaDiscoverView.swift */,
+				AA0000000000000000000126 /* MangaLibraryView.swift */,
+				AA0000000000000000000128 /* ComicsLibraryView.swift */,
+			);
+			path = Manga;
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000022 /* Products */ = {
@@ -371,6 +400,13 @@
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,
 				AA0000000000000000000112 /* ProgressManager.swift in Sources */,
+				AA0000000000000000000115 /* ContinueWatchingRow.swift in Sources */,
+				AA0000000000000000000117 /* AppMode.swift in Sources */,
+				AA0000000000000000000119 /* RootView.swift in Sources */,
+				AA0000000000000000000121 /* MangaComicsRootView.swift in Sources */,
+				AA0000000000000000000123 /* MangaDiscoverView.swift in Sources */,
+				AA0000000000000000000125 /* MangaLibraryView.swift in Sources */,
+				AA0000000000000000000127 /* ComicsLibraryView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

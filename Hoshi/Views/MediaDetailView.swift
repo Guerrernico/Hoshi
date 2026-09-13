@@ -72,6 +72,14 @@ struct MediaDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    if value.translation.width > 100 && abs(value.translation.height) < 50 {
+                        dismiss()
+                    }
+                }
+        )
         .task { await loadDetails() }
         .sheet(item: $moduleSearchContext) { context in
             ModulesSearchResultsSheet(
@@ -284,6 +292,12 @@ struct MediaDetailView: View {
                         }
                     }
                 } else {
+                    Button {
+                        ProgressManager.shared.markAllSeriesEpisodesAsWatched(showId: item.id, tvShowDetail: tvShowDetail)
+                    } label: {
+                        Label("Segna tutte le stagioni come Viste", systemImage: "checkmark.circle.fill")
+                    }
+
                     Button(role: .destructive) {
                         resetAllSeriesProgress()
                     } label: {
@@ -496,6 +510,19 @@ struct MediaDetailView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            Task { await markSeason(season, showId: showId, watched: true) }
+                        } label: {
+                            Label("Segna Stagione come Completata", systemImage: "checkmark.circle.fill")
+                        }
+
+                        Button(role: .destructive) {
+                            Task { await markSeason(season, showId: showId, watched: false) }
+                        } label: {
+                            Label("Resetta Progressi Stagione", systemImage: "arrow.counterclockwise")
+                        }
+                    }
                 }
             }
             .padding(.horizontal)
@@ -553,10 +580,10 @@ struct MediaDetailView: View {
                     self.applyBackdrop(backdrop)
                     self.isLoading = false
                 }
-                if let firstSeason = detail.seasons.first(where: { $0.seasonNumber > 0 }) {
-                    await MainActor.run { self.selectedSeason = firstSeason }
-                    await loadSeason(showId: detail.id, season: firstSeason)
-                }
+                // Same resolution as "Riproduci": lands on whichever season
+                // has the first not-yet-watched episode (sets selectedSeason
+                // and seasonDetail as a side effect), not just season 1.
+                _ = await findFirstUnwatchedEpisode()
             }
         } catch {
             await MainActor.run {
@@ -659,6 +686,20 @@ struct MediaDetailView: View {
                     ProgressManager.shared.resetEpisodeProgress(showId: item.id, seasonNumber: season.seasonNumber, episodeNumber: episode.episodeNumber)
                 }
             }
+        }
+    }
+
+    /// Long-press a season thumbnail — fetches that season's episode list
+    /// fresh (it may not be the currently-loaded one) then marks it all
+    /// watched or resets it via ProgressManager.
+    private func markSeason(_ season: TMDBSeason, showId: Int, watched: Bool) async {
+        guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: showId, seasonNumber: season.seasonNumber) else {
+            return
+        }
+        if watched {
+            ProgressManager.shared.markSeasonAsWatched(showId: showId, showTitle: item.title, seasonNumber: season.seasonNumber, episodes: detail.episodes)
+        } else {
+            ProgressManager.shared.resetSeasonProgress(showId: showId, seasonNumber: season.seasonNumber, episodes: detail.episodes)
         }
     }
 

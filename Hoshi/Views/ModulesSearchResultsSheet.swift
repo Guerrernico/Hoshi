@@ -54,6 +54,9 @@ final class ModulesSearchResultsViewModel: ObservableObject {
     @Published var selectedSeasonIndex = 0
     @Published var pendingEpisodes: [EpisodeLink] = []
 
+    @Published var showingTitleEditor = false
+    @Published var customSearchTitle = ""
+
     var pendingSubtitles: [String]?
     var pendingService: Service?
     var pendingJSController: JSController?
@@ -171,6 +174,22 @@ struct ModulesSearchResultsSheet: View {
                 Text("Scegli un episodio:")
             }
         }
+        .alert("Modifica titolo di ricerca", isPresented: $viewModel.showingTitleEditor) {
+            TextField("Inserisci il titolo di ricerca", text: $viewModel.customSearchTitle)
+
+            Button("Cerca") {
+                if !viewModel.customSearchTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    performCustomSearch(with: viewModel.customSearchTitle)
+                    viewModel.showingTitleEditor = false
+                }
+            }
+
+            Button("Annulla", role: .cancel) {
+                viewModel.customSearchTitle = ""
+            }
+        } message: {
+            Text("Inserisci un nuovo titolo per cercare gli episodi")
+        }
         .alert("Errore riproduzione", isPresented: $viewModel.showingStreamError) {
             Button("OK", role: .cancel) { viewModel.streamError = nil }
         } message: {
@@ -188,11 +207,28 @@ struct ModulesSearchResultsSheet: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
 
-                Text(displayTitle)
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.primary)
+                Button {
+                    viewModel.customSearchTitle = displayTitle
+                    viewModel.showingTitleEditor = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(displayTitle)
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.primary)
+
+                        Spacer()
+
+                        Image(systemName: "pencil.circle")
+                            .font(.subheadline)
+                            .foregroundColor(HoshiPalette.uiAccent)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(Color.gray.opacity(0.2))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
 
                 if !isMovie {
                     Text(selectedEpisode.map { "Episodio selezionato: S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "Episodio selezionato: nessuno")
@@ -541,6 +577,41 @@ struct ModulesSearchResultsSheet: View {
                     } else {
                         Task { @MainActor in self.viewModel.isSearching = false }
                     }
+                }
+            )
+        }
+    }
+
+    /// Re-runs the search with a manually-edited title instead of the TMDB
+    /// one — useful when a module's own catalog uses a different title
+    /// (a romanized/alternate name, a different regional release name, etc).
+    private func performCustomSearch(with customTitle: String) {
+        let activeServices = serviceManager.activeServices
+        guard !activeServices.isEmpty else { return }
+
+        viewModel.isSearching = true
+        viewModel.searchedServices.removeAll()
+        viewModel.failedServices.removeAll()
+        viewModel.totalServicesCount = activeServices.count
+
+        let searchQuery = customTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        Task {
+            await serviceManager.searchInActiveServicesProgressively(
+                query: searchQuery,
+                onResult: { service, results in
+                    Task { @MainActor in
+                        self.viewModel.moduleResults[service.id] = results ?? []
+                        self.viewModel.searchedServices.insert(service.id)
+                        if results == nil {
+                            self.viewModel.failedServices.insert(service.id)
+                        } else {
+                            self.viewModel.failedServices.remove(service.id)
+                        }
+                    }
+                },
+                onComplete: {
+                    Task { @MainActor in self.viewModel.isSearching = false }
                 }
             )
         }

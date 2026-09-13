@@ -35,6 +35,8 @@ struct DiscoverView: View {
     @State private var isLoadingBrowse = true
     @State private var browseErrorMessage: String?
     @State private var selectedItem: MediaCardItem?
+    @State private var continueWatchingItems: [ContinueWatchingItem] = []
+    @State private var continueWatchingTarget: ContinueWatchingSection.SearchTarget?
 
     @State private var isLoadingRandom = false
     @State private var randomErrorMessage: String?
@@ -88,9 +90,13 @@ struct DiscoverView: View {
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
-            .hoshiLeadingPlaceholderButton()
+            .hoshiSwitchToMangaButton()
             .hoshiModulesToolbarButton()
             .task { await loadBrowseContentIfNeeded() }
+            .onAppear { refreshContinueWatching() }
+            .onReceive(NotificationCenter.default.publisher(for: .progressDataDidUpdate)) { _ in
+                refreshContinueWatching()
+            }
             .navigationDestination(isPresented: isShowingDetail) {
                 if let selectedItem {
                     MediaDetailView(item: selectedItem)
@@ -98,6 +104,15 @@ struct DiscoverView: View {
             }
             .sheet(isPresented: $showingFilters) {
                 SearchFiltersView(filters: $filters)
+            }
+            .sheet(item: $continueWatchingTarget) { target in
+                ModulesSearchResultsSheet(
+                    mediaTitle: target.mediaTitle,
+                    originalTitle: nil,
+                    isMovie: target.isMovie,
+                    selectedEpisode: target.selectedEpisode,
+                    tmdbId: target.tmdbId
+                )
             }
             .alert("Nessun titolo trovato", isPresented: isShowingRandomError) {
                 Button("OK", role: .cancel) {}
@@ -313,6 +328,9 @@ struct DiscoverView: View {
                 .padding(.top, 40)
         } else {
             VStack(spacing: 28) {
+                if !continueWatchingItems.isEmpty {
+                    ContinueWatchingSection(items: continueWatchingItems) { continueWatchingTarget = $0 }
+                }
                 MediaRow(title: "Ultime uscite al cinema", items: nowPlayingMovies) { selectedItem = $0 }
                 MediaRow(title: "Anime popolari", items: popularAnime) { selectedItem = $0 }
                 MediaRow(title: "Film popolari", items: popularMovies) { selectedItem = $0 }
@@ -372,6 +390,10 @@ struct DiscoverView: View {
 
     private func clearRecentSearches() {
         recentSearchesData = Data()
+    }
+
+    private func refreshContinueWatching() {
+        continueWatchingItems = ProgressManager.shared.getContinueWatchingItems()
     }
 
     private func loadBrowseContentIfNeeded() async {

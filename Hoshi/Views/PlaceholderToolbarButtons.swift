@@ -5,21 +5,6 @@
 
 import SwiftUI
 
-/// A generic icon button used for the not-yet-wired-up toolbar actions.
-struct PlaceholderIconButton: View {
-    let systemImage: String
-    let accessibilityLabel: String
-    var action: () -> Void = {}
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .foregroundStyle(.white)
-        }
-        .accessibilityLabel(accessibilityLabel)
-    }
-}
-
 /// Top-right button shown only on Scopri. Opens module management — the
 /// only place in the app to install/activate the modules the playback
 /// picker sheet searches.
@@ -40,16 +25,44 @@ private struct ModulesToolbarButton: View {
     }
 }
 
+/// Top-left button on every tab, in both sections — switches AppMode's
+/// section to whichever one this instance points at. It naturally
+/// disappears wherever a screen hides its own navigation bar (MediaDetailView,
+/// the video player), since it's the same toolbar being hidden.
+private struct AppSectionSwitchButton: View {
+    @ObservedObject private var appMode = AppModeManager.shared
+    let systemImage: String
+    let targetSection: AppSection
+    let accessibilityLabel: String
+
+    var body: some View {
+        Button {
+            appMode.section = targetSection
+        } label: {
+            Image(systemName: systemImage)
+                .foregroundStyle(.white)
+        }
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
 extension View {
-    /// Top-left button shown on every tab (Scopri, Anime, Film e Serie TV).
-    /// It naturally disappears wherever a screen hides its own navigation
-    /// bar — MediaDetailView and the video player both do — since it's the
-    /// same toolbar being hidden. Wire up its action once the feature
-    /// behind it exists.
-    func hoshiLeadingPlaceholderButton() -> some View {
+    /// Shown on every Anime/Film tab (Scopri, Anime, Film e Serie TV) —
+    /// switches to the Manga/Comics section.
+    func hoshiSwitchToMangaButton() -> some View {
         toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                PlaceholderIconButton(systemImage: "person.crop.circle", accessibilityLabel: "Profilo")
+                AppSectionSwitchButton(systemImage: "book.closed", targetSection: .mangaAndComics, accessibilityLabel: "Manga e Fumetti")
+            }
+        }
+    }
+
+    /// Shown on every Manga/Comics tab (Scopri, Manga, Comics) — switches
+    /// back to the Anime/Film section.
+    func hoshiSwitchToAnimeButton() -> some View {
+        toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                AppSectionSwitchButton(systemImage: "film", targetSection: .animeAndMovies, accessibilityLabel: "Anime e Film")
             }
         }
     }
