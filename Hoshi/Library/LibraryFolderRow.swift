@@ -17,7 +17,9 @@ struct LibraryFolderRow: View {
 
     private let posterWidth: CGFloat = 96
     private let posterHeight: CGFloat = 144
-    private let revealWidth: CGFloat = 30
+    /// Each subsequent poster shows 2/3 of itself, with only the remaining
+    /// 1/3 covered by the one in front of it — matching the reference photo.
+    private let revealWidth: CGFloat = 64
     private let badgeWidth: CGFloat = 56
     private let maxVisible = 5
 

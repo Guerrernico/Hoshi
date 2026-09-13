@@ -151,7 +151,7 @@ struct LibraryFolderDetailView: View {
             NavigationLink {
                 LibraryFolderDetailView(folderId: sub.id)
             } label: {
-                LibrarySubfolderRow(subfolder: sub)
+                LibraryFolderRow(folder: sub)
             }
             .listRowBackground(Color.clear)
             .contextMenu {

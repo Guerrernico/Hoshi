@@ -122,35 +122,3 @@ struct LibraryEntryRow: View {
         return "Nuovo episodio tra \(days) giorni"
     }
 }
-
-/// The list row for a subfolder inside a folder — no episode/genre data,
-/// just its name and how many titles it holds.
-struct LibrarySubfolderRow: View {
-    let subfolder: LibraryFolder
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 70, height: 105)
-                .overlay(
-                    Image(systemName: "folder.fill")
-                        .font(.system(size: 28))
-                        .foregroundStyle(.white.opacity(0.6))
-                )
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(subfolder.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-
-                Text("\(subfolder.items.count) titoli")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 4)
-    }
-}
