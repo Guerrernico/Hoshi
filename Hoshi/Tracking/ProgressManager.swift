@@ -504,10 +504,10 @@ enum MediaInfo {
 extension Notification.Name {
     static let progressDataDidUpdate = Notification.Name("progressDataDidUpdate")
 
-    /// Posted by HoshiPlayer when it's dismissed, so a detail screen showing
-    /// a progress bar can refresh right away instead of waiting for its next
-    /// full appearance. LunaNew only posts the equivalent from its mpv
-    /// player, not the AVPlayer one Hoshi is based on — added here since
+    /// Posted by HoshiVideoPlayerView when it's dismissed, so a detail screen
+    /// showing a progress bar can refresh right away instead of waiting for
+    /// its next full appearance. LunaNew only posts the equivalent from its
+    /// mpv player, not the AVPlayer one Hoshi is based on — added here since
     /// Hoshi has no other player to post it.
     static let playerDidClose = Notification.Name("playerDidClose")
 }

@@ -141,6 +141,26 @@ final class TMDBService {
         return URL(string: "\(Self.logoImageBaseURL)\(filePath)")
     }
 
+    /// Looks up a movie's IMDB id — used only by SkipTimestampsService's
+    /// "introdb.app" fallback (its other, primary source accepts a TMDB id
+    /// directly and needs no lookup at all).
+    func imdbId(movieId: Int) async -> String? {
+        struct ExternalIdsResponse: Decodable { let imdb_id: String? }
+        guard let response: ExternalIdsResponse = try? await fetchJSON(path: "/movie/\(movieId)/external_ids") else {
+            return nil
+        }
+        return response.imdb_id
+    }
+
+    /// Looks up a TV show's IMDB id — same purpose as `imdbId(movieId:)` above.
+    func imdbId(tvId: Int) async -> String? {
+        struct ExternalIdsResponse: Decodable { let imdb_id: String? }
+        guard let response: ExternalIdsResponse = try? await fetchJSON(path: "/tv/\(tvId)/external_ids") else {
+            return nil
+        }
+        return response.imdb_id
+    }
+
     func searchMulti(query: String) async throws -> [MediaCardItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }

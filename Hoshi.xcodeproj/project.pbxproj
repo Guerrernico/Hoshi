@@ -46,8 +46,26 @@
 		AA0000000000000000000093 /* ServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000094 /* ServiceManager.swift */; };
 		AA0000000000000000000095 /* FeaturedModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000096 /* FeaturedModules.swift */; };
 		AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000099 /* ServiceModels.xcdatamodeld */; };
-		AA0000000000000000000101 /* HoshiPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000102 /* HoshiPlayer.swift */; };
 		AA0000000000000000000104 /* ModulesManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000105 /* ModulesManagementView.swift */; };
+		AA0000000000000000000132 /* PlayerModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000133 /* PlayerModels.swift */; };
+		AA0000000000000000000134 /* VTTSubtitlesLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000135 /* VTTSubtitlesLoader.swift */; };
+		AA0000000000000000000136 /* SubtitleSettingsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000137 /* SubtitleSettingsManager.swift */; };
+		AA0000000000000000000138 /* SkipTimestampsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000139 /* SkipTimestampsService.swift */; };
+		AA0000000000000000000140 /* PlayerTimeFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000141 /* PlayerTimeFormat.swift */; };
+		AA0000000000000000000142 /* PlayerGlassChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000143 /* PlayerGlassChrome.swift */; };
+		AA0000000000000000000144 /* RemoteCommandCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000145 /* RemoteCommandCoordinator.swift */; };
+		AA0000000000000000000146 /* PlayerMenuButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000147 /* PlayerMenuButton.swift */; };
+		AA0000000000000000000148 /* AirPlayButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000149 /* AirPlayButton.swift */; };
+		AA0000000000000000000150 /* PlayerTopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000151 /* PlayerTopBar.swift */; };
+		AA0000000000000000000152 /* PlayerCenterControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000153 /* PlayerCenterControls.swift */; };
+		AA0000000000000000000154 /* PlayerDoubleTapSeek.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000155 /* PlayerDoubleTapSeek.swift */; };
+		AA0000000000000000000156 /* PlayerProgressSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000157 /* PlayerProgressSlider.swift */; };
+		AA0000000000000000000158 /* PlayerSkipButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000159 /* PlayerSkipButton.swift */; };
+		AA0000000000000000000160 /* PlayerSubtitleOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000161 /* PlayerSubtitleOverlay.swift */; };
+		AA0000000000000000000162 /* PlayerSubtitleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000163 /* PlayerSubtitleSettingsView.swift */; };
+		AA0000000000000000000164 /* PlayerBottomBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000165 /* PlayerBottomBar.swift */; };
+		AA0000000000000000000166 /* VideoLayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000167 /* VideoLayerView.swift */; };
+		AA0000000000000000000168 /* HoshiVideoPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000169 /* HoshiVideoPlayerView.swift */; };
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
@@ -103,8 +121,26 @@
 		AA0000000000000000000094 /* ServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000096 /* FeaturedModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedModules.swift; sourceTree = "<group>"; };
 		AA0000000000000000000098 /* ServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = ServiceModels.xcdatamodel; sourceTree = "<group>"; };
-		AA0000000000000000000102 /* HoshiPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoshiPlayer.swift; sourceTree = "<group>"; };
 		AA0000000000000000000105 /* ModulesManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesManagementView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000133 /* PlayerModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerModels.swift; sourceTree = "<group>"; };
+		AA0000000000000000000135 /* VTTSubtitlesLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VTTSubtitlesLoader.swift; sourceTree = "<group>"; };
+		AA0000000000000000000137 /* SubtitleSettingsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleSettingsManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000139 /* SkipTimestampsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkipTimestampsService.swift; sourceTree = "<group>"; };
+		AA0000000000000000000141 /* PlayerTimeFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerTimeFormat.swift; sourceTree = "<group>"; };
+		AA0000000000000000000143 /* PlayerGlassChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerGlassChrome.swift; sourceTree = "<group>"; };
+		AA0000000000000000000145 /* RemoteCommandCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCommandCoordinator.swift; sourceTree = "<group>"; };
+		AA0000000000000000000147 /* PlayerMenuButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerMenuButton.swift; sourceTree = "<group>"; };
+		AA0000000000000000000149 /* AirPlayButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayButton.swift; sourceTree = "<group>"; };
+		AA0000000000000000000151 /* PlayerTopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerTopBar.swift; sourceTree = "<group>"; };
+		AA0000000000000000000153 /* PlayerCenterControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerCenterControls.swift; sourceTree = "<group>"; };
+		AA0000000000000000000155 /* PlayerDoubleTapSeek.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerDoubleTapSeek.swift; sourceTree = "<group>"; };
+		AA0000000000000000000157 /* PlayerProgressSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProgressSlider.swift; sourceTree = "<group>"; };
+		AA0000000000000000000159 /* PlayerSkipButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSkipButton.swift; sourceTree = "<group>"; };
+		AA0000000000000000000161 /* PlayerSubtitleOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSubtitleOverlay.swift; sourceTree = "<group>"; };
+		AA0000000000000000000163 /* PlayerSubtitleSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSubtitleSettingsView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000165 /* PlayerBottomBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerBottomBar.swift; sourceTree = "<group>"; };
+		AA0000000000000000000167 /* VideoLayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLayerView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000169 /* HoshiVideoPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoshiVideoPlayerView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000111 /* DownloadedEpisodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedEpisodesView.swift; sourceTree = "<group>"; };
@@ -245,7 +281,25 @@
 		AA0000000000000000000103 /* Player */ = {
 			isa = PBXGroup;
 			children = (
-				AA0000000000000000000102 /* HoshiPlayer.swift */,
+				AA0000000000000000000133 /* PlayerModels.swift */,
+				AA0000000000000000000135 /* VTTSubtitlesLoader.swift */,
+				AA0000000000000000000137 /* SubtitleSettingsManager.swift */,
+				AA0000000000000000000139 /* SkipTimestampsService.swift */,
+				AA0000000000000000000141 /* PlayerTimeFormat.swift */,
+				AA0000000000000000000143 /* PlayerGlassChrome.swift */,
+				AA0000000000000000000145 /* RemoteCommandCoordinator.swift */,
+				AA0000000000000000000147 /* PlayerMenuButton.swift */,
+				AA0000000000000000000149 /* AirPlayButton.swift */,
+				AA0000000000000000000151 /* PlayerTopBar.swift */,
+				AA0000000000000000000153 /* PlayerCenterControls.swift */,
+				AA0000000000000000000155 /* PlayerDoubleTapSeek.swift */,
+				AA0000000000000000000157 /* PlayerProgressSlider.swift */,
+				AA0000000000000000000159 /* PlayerSkipButton.swift */,
+				AA0000000000000000000161 /* PlayerSubtitleOverlay.swift */,
+				AA0000000000000000000163 /* PlayerSubtitleSettingsView.swift */,
+				AA0000000000000000000165 /* PlayerBottomBar.swift */,
+				AA0000000000000000000167 /* VideoLayerView.swift */,
+				AA0000000000000000000169 /* HoshiVideoPlayerView.swift */,
 			);
 			path = Player;
 			sourceTree = "<group>";
@@ -397,8 +451,26 @@
 				AA0000000000000000000093 /* ServiceManager.swift in Sources */,
 				AA0000000000000000000095 /* FeaturedModules.swift in Sources */,
 				AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */,
-				AA0000000000000000000101 /* HoshiPlayer.swift in Sources */,
 				AA0000000000000000000104 /* ModulesManagementView.swift in Sources */,
+				AA0000000000000000000132 /* PlayerModels.swift in Sources */,
+				AA0000000000000000000134 /* VTTSubtitlesLoader.swift in Sources */,
+				AA0000000000000000000136 /* SubtitleSettingsManager.swift in Sources */,
+				AA0000000000000000000138 /* SkipTimestampsService.swift in Sources */,
+				AA0000000000000000000140 /* PlayerTimeFormat.swift in Sources */,
+				AA0000000000000000000142 /* PlayerGlassChrome.swift in Sources */,
+				AA0000000000000000000144 /* RemoteCommandCoordinator.swift in Sources */,
+				AA0000000000000000000146 /* PlayerMenuButton.swift in Sources */,
+				AA0000000000000000000148 /* AirPlayButton.swift in Sources */,
+				AA0000000000000000000150 /* PlayerTopBar.swift in Sources */,
+				AA0000000000000000000152 /* PlayerCenterControls.swift in Sources */,
+				AA0000000000000000000154 /* PlayerDoubleTapSeek.swift in Sources */,
+				AA0000000000000000000156 /* PlayerProgressSlider.swift in Sources */,
+				AA0000000000000000000158 /* PlayerSkipButton.swift in Sources */,
+				AA0000000000000000000160 /* PlayerSubtitleOverlay.swift in Sources */,
+				AA0000000000000000000162 /* PlayerSubtitleSettingsView.swift in Sources */,
+				AA0000000000000000000164 /* PlayerBottomBar.swift in Sources */,
+				AA0000000000000000000166 /* VideoLayerView.swift in Sources */,
+				AA0000000000000000000168 /* HoshiVideoPlayerView.swift in Sources */,
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,

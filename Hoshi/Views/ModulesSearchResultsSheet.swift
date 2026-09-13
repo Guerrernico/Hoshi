@@ -9,15 +9,12 @@
 //
 //  Differences from LunaNew: KFImage → AsyncImage, .adaptiveConfirmationDialog
 //  → .confirmationDialog, .applyLiquidGlassBackground → .ultraThinMaterial,
-//  and the final playback step always uses HoshiPlayer (AVPlayerViewController)
-//  instead of branching between that and LunaNew's mpv engine or an external
-//  player — see the AVPlayer-only decision made when this feature started.
-//  No progress-tracking/resume, since Hoshi has no library/progress system.
+//  and the final playback step opens Hoshi's own HoshiVideoPlayerView (see
+//  Hoshi/Player/) — a custom SwiftUI player ported from Shirox's — instead
+//  of LunaNew's mpv engine or an external player.
 //
 
 import SwiftUI
-import AVKit
-import UIKit
 
 struct StreamOption: Identifiable {
     let id = UUID()
@@ -60,6 +57,9 @@ final class ModulesSearchResultsViewModel: ObservableObject {
     var pendingSubtitles: [String]?
     var pendingService: Service?
     var pendingJSController: JSController?
+    /// The href that produced `streamOptions`, so picking one from the server menu can
+    /// still record which module page it came from (for the player's "refetch" recovery).
+    var pendingHref: String = ""
 
     func resetPickerState() {
         availableSeasons = []
@@ -88,6 +88,21 @@ struct ModulesSearchResultsSheet: View {
     @StateObject private var viewModel = ModulesSearchResultsViewModel()
     @StateObject private var serviceManager = ServiceManager.shared
     @StateObject private var algorithmManager = AlgorithmManager.shared
+
+    /// Drives the fullScreenCover that presents HoshiVideoPlayerView. Only ever set once per
+    /// playback attempt — the player then owns episode-to-episode advancement internally via
+    /// `resolveStream`, so this never gets reassigned mid-playback (that would tear the whole
+    /// player down and rebuild it, per SwiftUI's `.fullScreenCover(item:)` semantics).
+    @State private var activePlayback: HoshiPlaybackRequest?
+
+    /// Kept around so `resolveStream` can fetch the next episode (or refetch the current one)
+    /// from the very same module session, without re-searching from scratch.
+    @State private var moduleJSController: JSController?
+    @State private var moduleService: Service?
+    @State private var moduleSeasons: [[EpisodeLink]] = []
+    @State private var moduleCurrentHref: String = ""
+    @State private var moduleSeasonNumber: Int = 1
+    @State private var moduleEpisodeNumber: Int = 1
 
     private var displayTitle: String {
         if let episode = selectedEpisode {
@@ -196,6 +211,9 @@ struct ModulesSearchResultsSheet: View {
             if let error = viewModel.streamError {
                 Text(error)
             }
+        }
+        .fullScreenCover(item: $activePlayback) { request in
+            HoshiVideoPlayerView(request: request, onStreamLoad: resolveStream)
         }
     }
 
@@ -482,7 +500,7 @@ struct ModulesSearchResultsSheet: View {
         ForEach(viewModel.streamOptions) { option in
             Button(option.name) {
                 if let service = viewModel.pendingService {
-                    playStreamURL(option.url, service: service, headers: option.headers)
+                    playStreamURL(option, service: service, allOptions: viewModel.streamOptions, href: viewModel.pendingHref)
                 }
             }
         }
@@ -690,7 +708,7 @@ struct ModulesSearchResultsSheet: View {
             Task { @MainActor in
                 let (streams, subtitles, sources) = streamResult
                 self.viewModel.streamFetchProgress = "Elaborazione dati stream..."
-                self.processStreamResult(streams: streams, subtitles: subtitles, sources: sources, service: service)
+                self.processStreamResult(streams: streams, subtitles: subtitles, sources: sources, service: service, href: episodeHref)
                 self.viewModel.resetPickerState()
             }
         }
@@ -731,6 +749,8 @@ struct ModulesSearchResultsSheet: View {
     @MainActor
     private func handleEpisodesFetched(_ episodes: [EpisodeLink], result: SearchItem, service: Service, jsController: JSController) {
         viewModel.streamFetchProgress = "Trovat\(episodes.count == 1 ? "o" : "i") \(episodes.count) episod\(episodes.count == 1 ? "io" : "i")"
+        moduleJSController = jsController
+        moduleService = service
 
         if episodes.isEmpty {
             viewModel.isFetchingStreams = false
@@ -755,6 +775,7 @@ struct ModulesSearchResultsSheet: View {
 
         viewModel.streamFetchProgress = "Ricerca episodio S\(selectedEp.seasonNumber)E\(selectedEp.episodeNumber)..."
         let seasons = parseSeasons(from: episodes)
+        moduleSeasons = seasons
         let targetSeasonIndex = selectedEp.seasonNumber - 1
         let targetEpisodeNumber = selectedEp.episodeNumber
 
@@ -828,30 +849,34 @@ struct ModulesSearchResultsSheet: View {
         jsController.fetchStreamUrlJS(episodeUrl: href, softsub: softsub, module: service) { streamResult in
             Task { @MainActor in
                 let (streams, subtitles, sources) = streamResult
-                self.processStreamResult(streams: streams, subtitles: subtitles, sources: sources, service: service)
+                self.processStreamResult(streams: streams, subtitles: subtitles, sources: sources, service: service, href: href)
             }
         }
     }
 
     @MainActor
-    private func processStreamResult(streams: [String]?, subtitles: [String]?, sources: [[String: Any]]?, service: Service) {
+    private func processStreamResult(streams: [String]?, subtitles: [String]?, sources: [[String: Any]]?, service: Service, href: String) {
         viewModel.streamFetchProgress = "Elaborazione dati stream..."
+        // Stored unconditionally (not just on the multi-option path) so playStreamURL can
+        // read it back regardless of which branch below calls it.
+        viewModel.pendingSubtitles = subtitles
 
         let availableStreams = parseStreamOptions(streams: streams, sources: sources)
 
         if availableStreams.count > 1 {
             viewModel.streamOptions = availableStreams
-            viewModel.pendingSubtitles = subtitles
             viewModel.pendingService = service
+            viewModel.pendingHref = href
             viewModel.isFetchingStreams = false
             viewModel.showingStreamMenu = true
             return
         }
 
         if let firstStream = availableStreams.first {
-            playStreamURL(firstStream.url, service: service, headers: firstStream.headers)
+            playStreamURL(firstStream, service: service, allOptions: availableStreams, href: href)
         } else if let streamURL = extractSingleStreamURL(streams: streams, sources: sources) {
-            playStreamURL(streamURL.url, service: service, headers: streamURL.headers)
+            let single = StreamOption(name: mediaTitle, url: streamURL.url, headers: streamURL.headers, subtitle: nil)
+            playStreamURL(single, service: service, allOptions: [], href: href)
         } else {
             viewModel.isFetchingStreams = false
             viewModel.streamError = "Impossibile ottenere un URL di streaming valido. La fonte potrebbe essere temporaneamente non disponibile."
@@ -956,57 +981,164 @@ struct ModulesSearchResultsSheet: View {
         return nil
     }
 
+    /// Builds the header set every stream (chosen or alternate) plays with: the module's own
+    /// Origin/Referer/User-Agent, overridden by whatever the module itself supplied.
+    private func finalizedHeaders(custom: [String: String]?, service: Service) -> [String: String] {
+        let serviceURL = service.metadata.baseUrl
+        var headers: [String: String] = [
+            "Origin": serviceURL,
+            "Referer": serviceURL,
+            "User-Agent": URLSession.randomUserAgent
+        ]
+        if let custom {
+            for (k, v) in custom { headers[k] = v }
+        }
+        return headers
+    }
+
+    /// Turns a resolved stream (plus every alternate server known for it) into what
+    /// HoshiVideoPlayerView needs to start playing — headers finalized, subtitle tracks
+    /// parsed, and every alternate ready for the bottom bar's "Fonte" menu.
+    private func buildPlaybackRequest(
+        chosen: StreamOption,
+        allOptions: [StreamOption],
+        subtitles: [String]?,
+        service: Service,
+        seasonNumber: Int?,
+        episodeNumber: Int?
+    ) -> HoshiPlaybackRequest? {
+        guard let chosenURL = URL(string: chosen.url) else { return nil }
+
+        let title = (seasonNumber != nil && episodeNumber != nil)
+            ? "\(mediaTitle) S\(seasonNumber!)E\(episodeNumber!)"
+            : mediaTitle
+
+        let sourceOptions = allOptions.isEmpty ? [chosen] : allOptions
+        let allStreams: [HoshiAlternateStream] = sourceOptions.compactMap { option in
+            guard let url = URL(string: option.url) else { return nil }
+            return HoshiAlternateStream(title: option.name, url: url, headers: finalizedHeaders(custom: option.headers, service: service))
+        }
+
+        var allSubs: [SubtitleTrack] = []
+        for (idx, subURLString) in (subtitles ?? []).enumerated() {
+            if let url = URL(string: subURLString) {
+                allSubs.append(SubtitleTrack(title: "Sottotitoli \(idx + 1)", url: url))
+            }
+        }
+
+        var request = HoshiPlaybackRequest(
+            title: title,
+            url: chosenURL,
+            headers: finalizedHeaders(custom: chosen.headers, service: service),
+            isMovie: isMovie,
+            tmdbId: tmdbId,
+            mediaTitle: mediaTitle,
+            seasonNumber: seasonNumber,
+            episodeNumber: episodeNumber
+        )
+        request.subtitle = chosen.subtitle.flatMap { URL(string: $0) }
+        request.allSubtitles = allSubs
+        request.allStreams = allStreams.isEmpty
+            ? [HoshiAlternateStream(title: title, url: chosenURL, headers: request.headers)]
+            : allStreams
+        return request
+    }
+
     @MainActor
-    private func playStreamURL(_ url: String, service: Service, headers: [String: String]?) {
+    private func playStreamURL(_ chosen: StreamOption, service: Service, allOptions: [StreamOption] = [], href: String) {
+        // Captured before resetStreamState() clears it — that call runs synchronously,
+        // before the Task below gets a chance to read it back.
+        let subtitles = viewModel.pendingSubtitles
         viewModel.resetStreamState()
 
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
 
-            guard let streamURL = URL(string: url) else {
-                viewModel.streamError = "URL di streaming non valido. La fonte ha restituito un URL malformato."
-                viewModel.showingStreamError = true
+            guard let request = self.buildPlaybackRequest(
+                chosen: chosen,
+                allOptions: allOptions,
+                subtitles: subtitles,
+                service: service,
+                seasonNumber: self.selectedEpisode?.seasonNumber,
+                episodeNumber: self.selectedEpisode?.episodeNumber
+            ) else {
+                self.viewModel.streamError = "URL di streaming non valido. La fonte ha restituito un URL malformato."
+                self.viewModel.showingStreamError = true
                 return
             }
 
-            let serviceURL = service.metadata.baseUrl
-            var finalHeaders: [String: String] = [
-                "Origin": serviceURL,
-                "Referer": serviceURL,
-                "User-Agent": URLSession.randomUserAgent
-            ]
+            self.moduleService = service
+            self.moduleCurrentHref = href
+            self.moduleSeasonNumber = self.selectedEpisode?.seasonNumber ?? 1
+            self.moduleEpisodeNumber = self.selectedEpisode?.episodeNumber ?? 1
 
-            if let custom = headers {
-                for (k, v) in custom {
-                    finalHeaders[k] = v
-                }
-                if finalHeaders["User-Agent"] == nil {
-                    finalHeaders["User-Agent"] = URLSession.randomUserAgent
-                }
-            }
+            self.activePlayback = request
+        }
+    }
 
-            let playerVC = HoshiPlayer()
-            let asset = AVURLAsset(url: streamURL, options: ["AVURLAssetHTTPHeaderFieldsKey": finalHeaders])
-            let item = AVPlayerItem(asset: asset)
-            playerVC.player = AVPlayer(playerItem: item)
+    /// Resolves the next episode (`.next`) or a fresh URL for what's currently playing
+    /// (`.refetchCurrent`), reusing the same module session `playContent` already opened —
+    /// no new module search, just another `fetchStreamUrlJS` call against a different href.
+    /// Passed to HoshiVideoPlayerView as its `onStreamLoad`.
+    @MainActor
+    private func resolveStream(_ direction: HoshiStreamLoadDirection) async -> HoshiPlaybackRequest? {
+        guard let jsController = moduleJSController, let service = moduleService else { return nil }
 
-            if isMovie {
-                playerVC.mediaInfo = .movie(id: tmdbId, title: mediaTitle)
-            } else if let episode = selectedEpisode {
-                playerVC.mediaInfo = .episode(showId: tmdbId, showTitle: mediaTitle, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber)
-            }
+        let targetHref: String
+        var targetSeason = moduleSeasonNumber
+        var targetEpisode = moduleEpisodeNumber
 
-            playerVC.modalPresentationStyle = .fullScreen
-
-            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-               let rootVC = windowScene.windows.first?.rootViewController {
-                rootVC.topmostViewController().present(playerVC, animated: true) {
-                    playerVC.player?.play()
-                }
+        switch direction {
+        case .refetchCurrent:
+            guard !moduleCurrentHref.isEmpty else { return nil }
+            targetHref = moduleCurrentHref
+        case .next:
+            guard !isMovie else { return nil }
+            if let href = findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber - 1, episodeNumber: moduleEpisodeNumber + 1) {
+                targetHref = href
+                targetEpisode = moduleEpisodeNumber + 1
+            } else if let href = findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber, episodeNumber: 1) {
+                targetHref = href
+                targetSeason = moduleSeasonNumber + 1
+                targetEpisode = 1
             } else {
-                Logger.shared.log("Failed to find root view controller to present player", type: "Error")
+                return nil
             }
         }
+
+        let softsub = service.metadata.softsub ?? false
+        let result: (streams: [String]?, subtitles: [String]?, sources: [[String: Any]]?) = await withCheckedContinuation { continuation in
+            jsController.fetchStreamUrlJS(episodeUrl: targetHref, softsub: softsub, module: service) { streamResult in
+                continuation.resume(returning: streamResult)
+            }
+        }
+
+        let options = parseStreamOptions(streams: result.streams, sources: result.sources)
+        let chosen: StreamOption
+        if let first = options.first {
+            chosen = first
+        } else if let single = extractSingleStreamURL(streams: result.streams, sources: result.sources) {
+            chosen = StreamOption(name: mediaTitle, url: single.url, headers: single.headers, subtitle: nil)
+        } else {
+            return nil
+        }
+
+        guard let request = buildPlaybackRequest(
+            chosen: chosen,
+            allOptions: options,
+            subtitles: result.subtitles,
+            service: service,
+            seasonNumber: targetSeason,
+            episodeNumber: targetEpisode
+        ) else {
+            return nil
+        }
+
+        moduleCurrentHref = targetHref
+        moduleSeasonNumber = targetSeason
+        moduleEpisodeNumber = targetEpisode
+
+        return request
     }
 }
 

@@ -1,0 +1,257 @@
+//
+//  VTTSubtitlesLoader.swift
+//  Hoshi
+//
+//  Ported verbatim from Shirox's Services/VTTSubtitlesLoader.swift — a
+//  dependency-free VTT/SRT parser. Hoshi had no subtitle rendering at all
+//  before this (module search results carried a subtitle URL that was
+//  fetched and then silently discarded — see ModulesSearchResultsSheet's
+//  old `pendingSubtitles`), so this is new functionality, not a reskin.
+//
+
+import Foundation
+
+// MARK: - SubtitleCue
+
+struct SubtitleCue: Identifiable {
+    let id = UUID()
+    let start: Double  // seconds
+    let end: Double    // seconds
+    let text: String   // plain text, HTML tags stripped
+}
+
+// MARK: - VTTSubtitlesLoader
+
+enum VTTSubtitlesLoader {
+
+    enum LoadError: Error, LocalizedError {
+        case invalidURL
+        case decodingFailed
+        case unknownFormat
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidURL:     return "L'URL dei sottotitoli non è valido."
+            case .decodingFailed: return "Impossibile decodificare i sottotitoli come UTF-8."
+            case .unknownFormat:  return "Formato sottotitoli non riconosciuto (atteso VTT o SRT)."
+            }
+        }
+    }
+
+    // MARK: Public entry points
+
+    static func load(from urlString: String, headers: [String: String] = [:]) async throws -> [SubtitleCue] {
+        guard let url = URL(string: urlString) else {
+            throw LoadError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.setValue(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+            forHTTPHeaderField: "User-Agent"
+        )
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        if let host = url.host {
+            request.setValue("https://\(host)/", forHTTPHeaderField: "Referer")
+        }
+        for (key, value) in headers {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+
+        let (data, _) = try await URLSession.shared.data(for: request)
+        return try parse(data: data)
+    }
+
+    /// Copies a user-picked subtitle file (from `.fileImporter`, a security-scoped URL that
+    /// stops being readable once the picker session ends) into the app's own Documents
+    /// directory, so `SubtitleTrack.url` stays valid for the rest of playback. Returns nil if
+    /// the file can't be read or copied.
+    static func importLocalSubtitle(from pickedURL: URL) -> SubtitleTrack? {
+        let didAccess = pickedURL.startAccessingSecurityScopedResource()
+        defer { if didAccess { pickedURL.stopAccessingSecurityScopedResource() } }
+
+        guard let data = try? Data(contentsOf: pickedURL) else { return nil }
+
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let subtitlesDir = documents.appendingPathComponent("ImportedSubtitles", isDirectory: true)
+        try? FileManager.default.createDirectory(at: subtitlesDir, withIntermediateDirectories: true)
+
+        let destination = subtitlesDir.appendingPathComponent(UUID().uuidString + "-" + pickedURL.lastPathComponent)
+        guard (try? data.write(to: destination)) != nil else { return nil }
+
+        return SubtitleTrack(title: pickedURL.deletingPathExtension().lastPathComponent, url: destination)
+    }
+
+    /// Parses subtitle content already read from disk (used for a locally-imported file).
+    static func parse(data: Data) throws -> [SubtitleCue] {
+        guard let content = String(data: data, encoding: .utf8) ??
+                            String(data: data, encoding: .isoLatin1) else {
+            throw LoadError.decodingFailed
+        }
+
+        let cues: [SubtitleCue]
+        if isVTT(content) {
+            cues = parseVTT(content)
+        } else if isSRT(content) {
+            cues = parseSRT(content)
+        } else {
+            throw LoadError.unknownFormat
+        }
+
+        return cues.sorted { $0.start < $1.start }
+    }
+
+    // MARK: Format detection
+
+    private static func isVTT(_ content: String) -> Bool {
+        let stripped = content.hasPrefix("\u{FEFF}") ? String(content.dropFirst()) : content
+        return stripped.hasPrefix("WEBVTT")
+    }
+
+    private static func isSRT(_ content: String) -> Bool {
+        let firstNonEmpty = content
+            .components(separatedBy: .newlines)
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let line = firstNonEmpty else { return false }
+        return Int(line.trimmingCharacters(in: .whitespaces)) != nil
+    }
+
+    // MARK: VTT parser
+
+    private static func parseVTT(_ content: String) -> [SubtitleCue] {
+        let normalised = content.replacingOccurrences(of: "\r\n", with: "\n")
+                                .replacingOccurrences(of: "\r", with: "\n")
+        let blocks = normalised.components(separatedBy: "\n\n")
+
+        var cues: [SubtitleCue] = []
+
+        for block in blocks {
+            let lines = block.components(separatedBy: "\n")
+                             .map { $0.trimmingCharacters(in: .whitespaces) }
+                             .filter { !$0.isEmpty }
+
+            guard let tsIndex = lines.firstIndex(where: { $0.contains("-->") }) else {
+                continue
+            }
+
+            let tsLine = lines[tsIndex]
+            guard let (start, end) = parseTimestampLine(tsLine) else {
+                continue
+            }
+
+            let textLines = lines[(tsIndex + 1)...]
+            let rawText = textLines.joined(separator: "\n")
+            let text = stripTags(rawText)
+            guard !text.isEmpty else { continue }
+
+            cues.append(SubtitleCue(start: start, end: end, text: text))
+        }
+
+        return cues
+    }
+
+    // MARK: SRT parser
+
+    private static func parseSRT(_ content: String) -> [SubtitleCue] {
+        let normalised = content.replacingOccurrences(of: "\r\n", with: "\n")
+                                .replacingOccurrences(of: "\r", with: "\n")
+        let blocks = normalised.components(separatedBy: "\n\n")
+
+        var cues: [SubtitleCue] = []
+
+        for block in blocks {
+            let lines = block.components(separatedBy: "\n")
+                             .map { $0.trimmingCharacters(in: .whitespaces) }
+                             .filter { !$0.isEmpty }
+
+            guard lines.count >= 3 else { continue }
+
+            let tsLine = lines[1]
+            guard let (start, end) = parseTimestampLine(tsLine) else { continue }
+
+            let textLines = lines[2...]
+            let rawText = textLines.joined(separator: "\n")
+            let text = stripTags(rawText)
+            guard !text.isEmpty else { continue }
+
+            cues.append(SubtitleCue(start: start, end: end, text: text))
+        }
+
+        return cues
+    }
+
+    // MARK: Timestamp helpers
+
+    private static func parseTimestampLine(_ line: String) -> (Double, Double)? {
+        let parts = line.components(separatedBy: "-->")
+        guard parts.count >= 2 else { return nil }
+
+        let startStr = parts[0].trimmingCharacters(in: .whitespaces)
+        let endStr = parts[1]
+            .trimmingCharacters(in: .whitespaces)
+            .components(separatedBy: .whitespaces)
+            .first(where: { !$0.isEmpty }) ?? ""
+
+        guard let start = parseTimestamp(startStr),
+              let end   = parseTimestamp(endStr) else {
+            return nil
+        }
+
+        return (start, end)
+    }
+
+    private static func parseTimestamp(_ s: String) -> Double? {
+        let normalised = s.replacingOccurrences(of: ",", with: ".")
+
+        let colonParts = normalised.components(separatedBy: ":")
+        switch colonParts.count {
+        case 3:
+            guard let hh = Double(colonParts[0]),
+                  let mm = Double(colonParts[1]),
+                  let ss = Double(colonParts[2]) else { return nil }
+            return hh * 3600 + mm * 60 + ss
+
+        case 2:
+            guard let mm = Double(colonParts[0]),
+                  let ss = Double(colonParts[1]) else { return nil }
+            return mm * 60 + ss
+
+        default:
+            return nil
+        }
+    }
+
+    // MARK: Tag stripping
+
+    private static func stripTags(_ input: String) -> String {
+        var result = input
+
+        result = removePattern(result, open: "{", close: "}")
+        result = removePattern(result, open: "<", close: ">")
+
+        result = result
+            .replacingOccurrences(of: "&amp;",  with: "&")
+            .replacingOccurrences(of: "&lt;",   with: "<")
+            .replacingOccurrences(of: "&gt;",   with: ">")
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&#39;",  with: "'")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func removePattern(_ input: String, open: Character, close: Character) -> String {
+        var result = ""
+        var depth = 0
+        for char in input {
+            if char == open {
+                depth += 1
+            } else if char == close {
+                if depth > 0 { depth -= 1 }
+            } else if depth == 0 {
+                result.append(char)
+            }
+        }
+        return result
+    }
+}
