@@ -59,6 +59,7 @@
 		AA0000000000000000000123 /* MangaDiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000124 /* MangaDiscoverView.swift */; };
 		AA0000000000000000000125 /* MangaLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000126 /* MangaLibraryView.swift */; };
 		AA0000000000000000000127 /* ComicsLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000128 /* ComicsLibraryView.swift */; };
+		AA0000000000000000000130 /* MangaModulesManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000131 /* MangaModulesManagementView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -115,6 +116,7 @@
 		AA0000000000000000000124 /* MangaDiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaDiscoverView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000126 /* MangaLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaLibraryView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000128 /* ComicsLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicsLibraryView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000131 /* MangaModulesManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaModulesManagementView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -263,6 +265,7 @@
 				AA0000000000000000000124 /* MangaDiscoverView.swift */,
 				AA0000000000000000000126 /* MangaLibraryView.swift */,
 				AA0000000000000000000128 /* ComicsLibraryView.swift */,
+				AA0000000000000000000131 /* MangaModulesManagementView.swift */,
 			);
 			path = Manga;
 			sourceTree = "<group>";
@@ -407,6 +410,7 @@
 				AA0000000000000000000123 /* MangaDiscoverView.swift in Sources */,
 				AA0000000000000000000125 /* MangaLibraryView.swift in Sources */,
 				AA0000000000000000000127 /* ComicsLibraryView.swift in Sources */,
+				AA0000000000000000000130 /* MangaModulesManagementView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

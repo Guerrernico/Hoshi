@@ -23,6 +23,7 @@ struct MangaDiscoverView: View {
             }
             .navigationTitle("Scopri")
             .hoshiSwitchToAnimeButton()
+            .hoshiMangaModulesToolbarButton()
         }
         .tint(.white)
     }

@@ -129,17 +129,22 @@ struct EpisodeRow: View {
                 }
             }
 
-            if isWatched {
-                Button {
-                    resetProgress()
-                } label: {
-                    Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
-                }
-            } else {
+            if !isWatched {
                 Button {
                     markAsCompleted()
                 } label: {
                     Label("Segna come Completato", systemImage: "checkmark.circle")
+                }
+            }
+
+            // Shown whenever the episode has been opened at all — not just
+            // once it's fully watched — so progress made partway through
+            // can still be reset.
+            if episodeProgress > 0 {
+                Button(role: .destructive) {
+                    resetProgress()
+                } label: {
+                    Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
                 }
             }
         }
