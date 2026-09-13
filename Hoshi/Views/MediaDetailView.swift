@@ -10,8 +10,10 @@
 //  and for shows a season selector plus the episode list.
 //
 //  "Riproduci" and tapping an episode both open ModulesSearchResultsSheet,
-//  same as LunaNew. Bookmark/add-to-collection are still inert placeholders
-//  — Hoshi has no library system yet for them to act on.
+//  same as LunaNew. The "+" button opens AddToLibrarySheet (see Hoshi/Library/)
+//  to save this title into the library, mirroring LunaNew's own
+//  AddToCollectionView; the separate bookmark icon next to it is still an
+//  inert placeholder — it wasn't part of what was asked for this pass.
 //
 
 import SwiftUI
@@ -49,6 +51,7 @@ struct MediaDetailView: View {
     @State private var moduleSearchContext: ModuleSearchContext?
     @State private var isResolvingPlayback = false
     @State private var movieProgress: Double = 0.0
+    @State private var showingAddToLibrary = false
 
     private let headerHeight: CGFloat = 550
 
@@ -313,14 +316,26 @@ struct MediaDetailView: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
 
-            Image(systemName: "plus")
-                .font(.title2)
-                .frame(width: 42, height: 42)
-                .hoshiFrostedBackground()
-                .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            Button {
+                showingAddToLibrary = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title2)
+                    .frame(width: 42, height: 42)
+                    .hoshiFrostedBackground()
+                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
         }
         .padding(.horizontal)
+        .sheet(isPresented: $showingAddToLibrary) {
+            AddToLibrarySheet(item: LibraryItem(
+                id: item.id,
+                title: item.title,
+                posterPath: item.posterPath,
+                isMovie: item.mediaType == .movie
+            ))
+        }
     }
 
     /// Same idea as LunaNew's own movie progress bar under the play button:

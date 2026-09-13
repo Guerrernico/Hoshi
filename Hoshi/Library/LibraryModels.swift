@@ -1,0 +1,63 @@
+//
+//  LibraryModels.swift
+//  Hoshi
+//
+//  Adapted from LunaNew's Models/Library/{LibraryItem,LibraryCollection}.swift
+//  — trimmed to plain value types (no ObservableObject-per-folder nesting)
+//  to match how Hoshi's own ProgressManager models its data, and to two
+//  fixed "root" destinations (Anime / Film e Serie TV) instead of LunaNew's
+//  single unified library, since Hoshi already splits those into two
+//  separate tabs and the user wants root saves to stay separated while
+//  folders stay shared between both.
+//
+
+import Foundation
+
+/// One saved title. Deliberately its own small struct rather than embedding
+/// `MediaCardItem` (which isn't `Codable`) — only what's needed to show a
+/// poster and reopen `MediaDetailView` is kept; everything else is re-fetched
+/// from TMDB by id, same as `ContinueWatchingRow` already does.
+struct LibraryItem: Codable, Identifiable, Equatable {
+    let id: Int
+    let title: String
+    let posterPath: String?
+    let isMovie: Bool
+    var dateAdded: Date = Date()
+}
+
+/// A user-created folder. `subfolders` is only ever populated one level deep
+/// — a subfolder's own `subfolders` stays empty, enforced by `LibraryManager`
+/// only ever creating a subfolder under a top-level folder.
+struct LibraryFolder: Codable, Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var items: [LibraryItem] = []
+    var subfolders: [LibraryFolder] = []
+    var dateAdded: Date = Date()
+
+    init(id: UUID = UUID(), name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    /// This folder's own items plus every subfolder's items pooled together —
+    /// what the fanned-stack preview and "open folder" grid both show.
+    var allItems: [LibraryItem] {
+        items + subfolders.flatMap { $0.items }
+    }
+}
+
+struct LibraryData: Codable {
+    var animeItems: [LibraryItem] = []
+    var movieItems: [LibraryItem] = []
+    /// Shared between the Anime and Film e Serie TV tabs — a folder can mix
+    /// both kinds of item, unlike the two root lists above.
+    var folders: [LibraryFolder] = []
+}
+
+/// Where a title can be saved to from `AddToLibrarySheet`.
+enum LibraryDestination: Hashable {
+    case animeRoot
+    case movieRoot
+    case folder(UUID)
+}
