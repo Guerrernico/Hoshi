@@ -23,13 +23,22 @@
 //  always run since Hoshi has no equivalent settings screen to host a
 //  toggle in and this wasn't asked for.
 //
+//  The mask geometry (origin + container size) is resolved ONCE by RootView,
+//  in plain values, and handed down here — not re-derived per animation frame
+//  via a `GeometryReader` nested inside `.mask()`. That nesting (a
+//  GeometryReader whose named-coordinate-space lookup has to be re-run on
+//  every one of the ~50 frames of an 0.82s transition) is what was locking
+//  the whole app up on tap: the mask's own layout pass depends on the very
+//  ancestor that's mid-transition, and iOS's geometry solver never converges.
+//  Passing already-resolved CGPoint/CGSize values sidesteps that entirely.
+//
 
 import SwiftUI
 
 // MARK: - Tap-origin capture
 
 /// Reports the tapped switch button's own frame (read via `.background(GeometryReader)`
-/// on the button) up to RootView, in the shared `AppModeManager.transitionCoordinateSpace`.
+/// on the button, in `.global` coordinates) up to RootView.
 struct AppModeSwitchOriginPreferenceKey: PreferenceKey {
     static var defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
@@ -38,64 +47,70 @@ struct AppModeSwitchOriginPreferenceKey: PreferenceKey {
     }
 }
 
+/// RootView's own frame, in `.global` coordinates — captured once by a
+/// GeometryReader that sits outside the transitioning content (so it's cheap
+/// and stable), used to turn the switch button's global position into a
+/// point relative to RootView for the wave masks below.
+struct AppModeRootFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
+}
+
 // MARK: - Wave mask modifiers
 
 private struct AppModeWaveRevealModifier: ViewModifier, Animatable {
     var progress: CGFloat
-    let origin: CGPoint?
+    let origin: CGPoint
+    let containerSize: CGSize
     var animatableData: CGFloat {
         get { progress }
         set { progress = newValue }
     }
 
     func body(content: Content) -> some View {
-        content.mask {
-            GeometryReader { proxy in
-                let rootFrame = proxy.frame(in: .named(AppModeManager.transitionCoordinateSpace))
-                let resolvedOrigin = origin.map {
-                    CGPoint(x: $0.x - rootFrame.minX, y: $0.y - rootFrame.minY)
-                } ?? CGPoint(x: 40, y: 60)
-                let radius = waveCoverageRadius(from: resolvedOrigin, in: proxy.size)
-                let diameter = max(4, radius * 2 * min(max(progress, 0), 1))
+        let radius = waveCoverageRadius(from: origin, in: containerSize)
+        let diameter = max(4, radius * 2 * min(max(progress, 0), 1))
 
-                Circle()
-                    .frame(width: diameter, height: diameter)
-                    .position(resolvedOrigin)
-            }
-            .ignoresSafeArea()
-        }
+        content.mask(
+            Color.clear
+                .frame(width: containerSize.width, height: containerSize.height)
+                .overlay(
+                    Circle()
+                        .frame(width: diameter, height: diameter)
+                        .position(origin)
+                )
+                .ignoresSafeArea()
+        )
     }
 }
 
 private struct AppModeWaveCutoutModifier: ViewModifier, Animatable {
     var progress: CGFloat
-    let origin: CGPoint?
+    let origin: CGPoint
+    let containerSize: CGSize
     var animatableData: CGFloat {
         get { progress }
         set { progress = newValue }
     }
 
     func body(content: Content) -> some View {
-        content.mask {
-            GeometryReader { proxy in
-                let rootFrame = proxy.frame(in: .named(AppModeManager.transitionCoordinateSpace))
-                let resolvedOrigin = origin.map {
-                    CGPoint(x: $0.x - rootFrame.minX, y: $0.y - rootFrame.minY)
-                } ?? CGPoint(x: 40, y: 60)
-                let radius = waveCoverageRadius(from: resolvedOrigin, in: proxy.size)
-                let diameter = radius * 2 * min(max(progress, 0), 1)
+        let radius = waveCoverageRadius(from: origin, in: containerSize)
+        let diameter = radius * 2 * min(max(progress, 0), 1)
 
-                ZStack {
-                    Rectangle()
-                    Circle()
-                        .frame(width: diameter, height: diameter)
-                        .position(resolvedOrigin)
-                        .blendMode(.destinationOut)
-                }
-                .compositingGroup()
+        content.mask(
+            ZStack {
+                Rectangle()
+                Circle()
+                    .frame(width: diameter, height: diameter)
+                    .position(origin)
+                    .blendMode(.destinationOut)
             }
+            .frame(width: containerSize.width, height: containerSize.height)
+            .compositingGroup()
             .ignoresSafeArea()
-        }
+        )
     }
 }
 
@@ -126,15 +141,17 @@ private func waveCoverageRadius(from origin: CGPoint, in size: CGSize) -> CGFloa
 extension AnyTransition {
     /// Applied to MangaComicsRootView: grows a circular reveal from `origin`
     /// on insertion, erases a circular cutout from `origin` on removal.
-    static func hoshiModeWave(origin: CGPoint?) -> AnyTransition {
+    /// `origin` and `containerSize` must already be resolved to RootView's
+    /// own coordinate space — see the note at the top of this file.
+    static func hoshiModeWave(origin: CGPoint, containerSize: CGSize) -> AnyTransition {
         .asymmetric(
             insertion: .modifier(
-                active: AppModeWaveRevealModifier(progress: 0, origin: origin),
-                identity: AppModeWaveRevealModifier(progress: 1, origin: origin)
+                active: AppModeWaveRevealModifier(progress: 0, origin: origin, containerSize: containerSize),
+                identity: AppModeWaveRevealModifier(progress: 1, origin: origin, containerSize: containerSize)
             ),
             removal: .modifier(
-                active: AppModeWaveCutoutModifier(progress: 1, origin: origin),
-                identity: AppModeWaveCutoutModifier(progress: 0, origin: origin)
+                active: AppModeWaveCutoutModifier(progress: 1, origin: origin, containerSize: containerSize),
+                identity: AppModeWaveCutoutModifier(progress: 0, origin: origin, containerSize: containerSize)
             )
         )
     }
@@ -153,6 +170,11 @@ extension AnyTransition {
 
 struct AppModeSwitchBurstOverlay: View {
     let burst: AppModeSwitchBurst
+    /// RootView's own frame's size, resolved once (not via a GeometryReader
+    /// nested in here) — see the note at the top of this file.
+    let containerSize: CGSize
+    /// The tap point, already relative to RootView's own frame.
+    let origin: CGPoint
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var waveScale: CGFloat = 0.025
@@ -178,44 +200,43 @@ struct AppModeSwitchBurstOverlay: View {
             : Color(red: 0.06, green: 0.13, blue: 0.18)
     }
 
+    private var diameter: CGFloat {
+        waveCoverageRadius(from: origin, in: containerSize) * 2
+    }
+
     var body: some View {
-        GeometryReader { proxy in
-            let origin = resolvedOrigin(in: proxy)
-            let diameter = coverageDiameter(from: origin, in: proxy.size)
-
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                primaryColor.opacity(0.76),
-                                secondaryColor.opacity(0.66),
-                                shadowColor.opacity(0.56)
-                            ],
-                            center: .center, startRadius: 0, endRadius: diameter * 0.5
-                        )
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            primaryColor.opacity(0.76),
+                            secondaryColor.opacity(0.66),
+                            shadowColor.opacity(0.56)
+                        ],
+                        center: .center, startRadius: 0, endRadius: diameter * 0.5
                     )
-                    .frame(width: diameter, height: diameter)
-                    .scaleEffect(waveScale)
-                    .opacity(waveOpacity)
-                    .position(origin)
+                )
+                .frame(width: diameter, height: diameter)
+                .scaleEffect(waveScale)
+                .opacity(waveOpacity)
+                .position(origin)
 
-                waveRing(scale: waveScale, opacity: leadingRingOpacity, diameter: diameter, lineWidth: 14)
-                    .position(origin)
+            waveRing(scale: waveScale, opacity: leadingRingOpacity, diameter: diameter, lineWidth: 14)
+                .position(origin)
 
-                waveRing(scale: trailingRingScale, opacity: trailingRingOpacity, diameter: diameter, lineWidth: 5)
-                    .position(origin)
+            waveRing(scale: trailingRingScale, opacity: trailingRingOpacity, diameter: diameter, lineWidth: 5)
+                .position(origin)
 
-                ForEach(0..<10, id: \.self) { index in
-                    AppModeSwitchWavelet(
-                        index: index, progress: waveletProgress, coverage: diameter * 0.5,
-                        primaryColor: primaryColor, secondaryColor: secondaryColor
-                    )
-                    .position(origin)
-                }
+            ForEach(0..<10, id: \.self) { index in
+                AppModeSwitchWavelet(
+                    index: index, progress: waveletProgress, coverage: diameter * 0.5,
+                    primaryColor: primaryColor, secondaryColor: secondaryColor
+                )
+                .position(origin)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
         }
+        .frame(width: containerSize.width, height: containerSize.height)
         .ignoresSafeArea()
         .onAppear(perform: animate)
     }
@@ -232,21 +253,6 @@ struct AppModeSwitchBurstOverlay: View {
             .frame(width: diameter, height: diameter)
             .scaleEffect(scale)
             .opacity(opacity)
-    }
-
-    private func resolvedOrigin(in proxy: GeometryProxy) -> CGPoint {
-        let fallback = CGPoint(x: 40, y: 60)
-        let rootFrame = proxy.frame(in: .named(AppModeManager.transitionCoordinateSpace))
-        guard let origin = burst.origin,
-              origin.x >= rootFrame.minX, origin.x <= rootFrame.maxX,
-              origin.y >= rootFrame.minY, origin.y <= rootFrame.maxY else {
-            return fallback
-        }
-        return CGPoint(x: origin.x - rootFrame.minX, y: origin.y - rootFrame.minY)
-    }
-
-    private func coverageDiameter(from origin: CGPoint, in size: CGSize) -> CGFloat {
-        (waveCoverageRadius(from: origin, in: size)) * 2
     }
 
     private func animate() {

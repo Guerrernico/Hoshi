@@ -24,27 +24,28 @@ enum AppSection {
 }
 
 /// One play of the switch animation — a growing/shrinking circle plus a
-/// particle burst, both centered on wherever the switch button was tapped.
+/// particle burst, both centered on wherever the switch button was tapped
+/// (RootView resolves that point from `switchOrigin` at render time, not
+/// from a snapshot stored here).
 struct AppModeSwitchBurst: Identifiable, Equatable {
     let id = UUID()
     let toManga: Bool
-    let origin: CGPoint?
 }
 
 @MainActor
 final class AppModeManager: ObservableObject {
     static let shared = AppModeManager()
 
-    /// Shared coordinate space name both switch buttons and the transition's
-    /// mask modifiers resolve the tap point against — set via
-    /// `.coordinateSpace(name:)` on RootView's root container.
-    static let transitionCoordinateSpace = "HoshiAppModeSwitchRoot"
-
     /// Same easing Eclipse-main uses for its own mode switch — a slight
     /// overshoot-free ease-out that reads as a quick, deliberate wipe.
     static let switchAnimation = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.82)
 
     @Published var section: AppSection = .animeAndMovies
+    /// The switch button's last-known center, in `.global` coordinates. Global
+    /// (not a custom named coordinate space) is what lets this be captured
+    /// reliably from inside a `ToolbarItem` — that content is hosted by
+    /// UIKit's navigation bar, a separate hierarchy a named space declared on
+    /// RootView can't be resolved across.
     @Published private(set) var switchOrigin: CGPoint?
     @Published private(set) var activeBurst: AppModeSwitchBurst?
 
@@ -64,7 +65,7 @@ final class AppModeManager: ObservableObject {
     func switchTo(_ target: AppSection) {
         guard section != target else { return }
 
-        let burst = AppModeSwitchBurst(toManga: target == .mangaAndComics, origin: switchOrigin)
+        let burst = AppModeSwitchBurst(toManga: target == .mangaAndComics)
         activeBurst = burst
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.96) { [weak self] in
             if self?.activeBurst?.id == burst.id {

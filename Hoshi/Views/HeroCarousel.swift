@@ -53,7 +53,6 @@ struct HeroCarousel: View {
             HeroCard(item: items[currentIndex], cardHeight: stretchedHeight)
                 .id(items[currentIndex].id)
                 .transition(.opacity)
-                .animation(.easeInOut(duration: 3.0), value: currentIndex)
                 .frame(height: stretchedHeight)
                 .offset(y: stretchOffset)
                 .contentShape(Rectangle())
@@ -96,9 +95,19 @@ struct HeroCarousel: View {
             }
     }
 
+    /// Crossfade duration for the hero swap — a slow, deliberate dissolve
+    /// rather than a quick cut, per how this carousel is meant to read.
+    private static let crossfadeDuration = 1.75
+
     private func advance(_ direction: Int) {
         guard !items.isEmpty else { return }
-        currentIndex = (currentIndex + direction + items.count) % items.count
+        // The transition only actually crossfades when the identity change it
+        // causes (`.id(items[currentIndex].id)` above) happens inside an
+        // explicit `withAnimation` — an implicit `.animation(_:value:)` on the
+        // same view is not reliably honored for insertion/removal transitions.
+        withAnimation(.easeInOut(duration: Self.crossfadeDuration)) {
+            currentIndex = (currentIndex + direction + items.count) % items.count
+        }
         scheduleAutoAdvance()
     }
 

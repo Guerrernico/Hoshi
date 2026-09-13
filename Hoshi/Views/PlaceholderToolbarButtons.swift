@@ -45,9 +45,14 @@ private struct AppSectionSwitchButton: View {
                 .foregroundStyle(.white)
                 .background(
                     GeometryReader { proxy in
+                        // `.global`, not a custom named space: this button lives
+                        // inside a ToolbarItem, hosted by UIKit's navigation bar —
+                        // a named coordinate space declared on RootView's body
+                        // can't be resolved across that boundary. `.global` always
+                        // resolves, everywhere.
                         Color.clear.preference(
                             key: AppModeSwitchOriginPreferenceKey.self,
-                            value: proxy.frame(in: .named(AppModeManager.transitionCoordinateSpace))
+                            value: proxy.frame(in: .global)
                         )
                     }
                 )
