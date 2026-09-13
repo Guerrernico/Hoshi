@@ -59,13 +59,17 @@ struct LibraryFolderRow: View {
                 if visibleItems.isEmpty {
                     emptyPreview
                 } else {
-                    ForEach(Array(visibleItems.enumerated()).reversed(), id: \.element.id) { index, item in
-                        posterCard(for: item)
-                            .offset(x: CGFloat(index) * revealWidth)
-                    }
+                    // Drawn first (bottom of the stack) so the last real poster —
+                    // like every poster before it covering the one after it —
+                    // sits on top of the badge's leading edge instead of the
+                    // badge covering the poster.
                     if remainingCount > 0 {
                         remainingBadge
                             .offset(x: CGFloat(visibleItems.count) * revealWidth)
+                    }
+                    ForEach(Array(visibleItems.enumerated()).reversed(), id: \.element.id) { index, item in
+                        posterCard(for: item)
+                            .offset(x: CGFloat(index) * revealWidth)
                     }
                 }
             }

@@ -171,13 +171,16 @@ struct LibrarySubfolderRow: View {
                     .frame(width: posterWidth, height: posterHeight)
                     .overlay(Image(systemName: "folder").foregroundStyle(.white.opacity(0.4)))
             } else {
-                ForEach(Array(visibleItems.enumerated()).reversed(), id: \.element.id) { index, item in
-                    posterCard(for: item)
-                        .offset(x: CGFloat(index) * revealWidth)
-                }
+                // Drawn first (bottom of the stack) so the last real poster sits
+                // on top of the badge's leading edge instead of the other way
+                // round — same fix as LibraryFolderRow.
                 if remainingCount > 0 {
                     remainingBadge
                         .offset(x: CGFloat(visibleItems.count) * revealWidth)
+                }
+                ForEach(Array(visibleItems.enumerated()).reversed(), id: \.element.id) { index, item in
+                    posterCard(for: item)
+                        .offset(x: CGFloat(index) * revealWidth)
                 }
             }
 
