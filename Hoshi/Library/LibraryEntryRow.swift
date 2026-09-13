@@ -137,7 +137,8 @@ struct LibrarySubfolderRow: View {
     private let posterWidth: CGFloat = 70
     private let posterHeight: CGFloat = 105
     private let revealWidth: CGFloat = 47
-    private let badgeWidth: CGFloat = 40
+    /// Same width as a real poster and fully uncovered, matching LibraryFolderRow.
+    private var badgeWidth: CGFloat { posterWidth }
     private let maxVisible = 4
 
     private var allItemsNewestFirst: [LibraryItem] {

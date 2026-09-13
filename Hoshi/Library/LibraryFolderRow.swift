@@ -20,7 +20,10 @@ struct LibraryFolderRow: View {
     /// Each subsequent poster shows 2/3 of itself, with only the remaining
     /// 1/3 covered by the one in front of it — matching the reference photo.
     private let revealWidth: CGFloat = 64
-    private let badgeWidth: CGFloat = 56
+    /// Same width as a real poster and fully uncovered — the "+N" slot
+    /// should read as its own card, not a narrow strip squeezed in after
+    /// the others.
+    private var badgeWidth: CGFloat { posterWidth }
     private let maxVisible = 4
 
     private var allItemsNewestFirst: [LibraryItem] {
