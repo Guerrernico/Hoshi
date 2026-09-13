@@ -33,7 +33,7 @@ public struct ServiceMetadata: Codable, Hashable {
     }
 }
 
-public struct Service: Identifiable, Hashable {
+public struct Service: Identifiable, Hashable, Codable {
     public let id: UUID
     let metadata: ServiceMetadata
     let jsScript: String

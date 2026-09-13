@@ -78,6 +78,7 @@
 		AA0000000000000000000189 /* DownloadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000190 /* DownloadModels.swift */; };
 		AA0000000000000000000191 /* HLSDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000192 /* HLSDownloader.swift */; };
 		AA0000000000000000000193 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000194 /* DownloadManager.swift */; };
+		AA0000000000000000000196 /* BackupManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000197 /* BackupManager.swift */; };
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
@@ -165,6 +166,7 @@
 		AA0000000000000000000190 /* DownloadModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000192 /* HLSDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HLSDownloader.swift; sourceTree = "<group>"; };
 		AA0000000000000000000194 /* DownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000197 /* BackupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000111 /* DownloadedEpisodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedEpisodesView.swift; sourceTree = "<group>"; };
@@ -216,6 +218,7 @@
 				AA0000000000000000000129 /* Manga */,
 				AA0000000000000000000180 /* Library */,
 				AA0000000000000000000195 /* Downloads */,
+				AA0000000000000000000198 /* Backup */,
 				AA0000000000000000000016 /* Assets.xcassets */,
 			);
 			path = Hoshi;
@@ -374,6 +377,14 @@
 				AA0000000000000000000194 /* DownloadManager.swift */,
 			);
 			path = Downloads;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000198 /* Backup */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000197 /* BackupManager.swift */,
+			);
+			path = Backup;
 			sourceTree = "<group>";
 		};
 		AA0000000000000000000022 /* Products */ = {
@@ -535,6 +546,7 @@
 				AA0000000000000000000189 /* DownloadModels.swift in Sources */,
 				AA0000000000000000000191 /* HLSDownloader.swift in Sources */,
 				AA0000000000000000000193 /* DownloadManager.swift in Sources */,
+				AA0000000000000000000196 /* BackupManager.swift in Sources */,
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,

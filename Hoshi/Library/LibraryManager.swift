@@ -42,6 +42,13 @@ final class LibraryManager: ObservableObject {
         }
     }
 
+    /// Wholesale-replaces the library — used only by the backup feature's
+    /// restore path (see Hoshi/Backup/BackupManager.swift).
+    func restore(_ newData: LibraryData) {
+        data = newData
+        save()
+    }
+
     // MARK: - Root items (Anime / Film e Serie TV)
 
     func isSaved(tmdbId: Int, in destination: LibraryDestination) -> Bool {

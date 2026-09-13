@@ -17,6 +17,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ModulesManagementView: View {
     @StateObject private var serviceManager = ServiceManager.shared
@@ -25,6 +26,18 @@ struct ModulesManagementView: View {
 
     @State private var showingAddModuleAlert = false
     @State private var moduleURLText = ""
+
+    // MARK: - Backup
+
+    /// Refreshed once when the screen appears (not a plain computed
+    /// property) so opening/updating a module while this screen is open
+    /// doesn't keep rewriting a temp file on every SwiftUI re-render.
+    @State private var backupExportURL: URL?
+    @State private var showingBackupImporter = false
+    @State private var pendingBackupImportURL: URL?
+    @State private var showingBackupImportConfirmation = false
+    @State private var showingBackupAlert = false
+    @State private var backupAlertMessage = ""
 
     var body: some View {
         NavigationStack {
@@ -73,6 +86,11 @@ struct ModulesManagementView: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    if editMode?.wrappedValue != .active {
+                        backupMenu
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         withAnimation {
                             editMode?.wrappedValue = (editMode?.wrappedValue == .active) ? .inactive : .active
@@ -85,6 +103,32 @@ struct ModulesManagementView: View {
             }
         }
         .tint(.white)
+        .task { backupExportURL = try? BackupManager.exportToTemporaryFile() }
+        .fileImporter(isPresented: $showingBackupImporter, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                pendingBackupImportURL = url
+                showingBackupImportConfirmation = true
+            case .failure(let error):
+                backupAlertMessage = "Impossibile leggere il file: \(error.localizedDescription)"
+                showingBackupAlert = true
+            }
+        }
+        .confirmationDialog(
+            "Importare questo backup?",
+            isPresented: $showingBackupImportConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Importa e Sostituisci", role: .destructive) { performBackupImport() }
+            Button("Annulla", role: .cancel) { pendingBackupImportURL = nil }
+        } message: {
+            Text("La libreria e i progressi attuali verranno sostituiti con quelli del backup. I moduli nel backup verranno aggiunti o aggiornati, senza rimuovere quelli già installati.")
+        }
+        .alert("Backup", isPresented: $showingBackupAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(backupAlertMessage)
+        }
         .alert("Aggiungi modulo", isPresented: $showingAddModuleAlert) {
             TextField("", text: $moduleURLText, prompt: Text("https://esempio.it/modulo.json").foregroundColor(.gray))
                 .autocorrectionDisabled()
@@ -98,6 +142,45 @@ struct ModulesManagementView: View {
         } message: {
             Text("Inserisci l'URL del file JSON del modulo.")
         }
+    }
+
+    /// Exports/imports library + watch progress + installed modules as one
+    /// JSON file — grouped here rather than as its own toolbar icon, since
+    /// this is the one screen already dedicated to "the stuff that makes
+    /// Hoshi yours" rather than raw media (see BackupManager.swift).
+    @ViewBuilder
+    private var backupMenu: some View {
+        Menu {
+            if let backupExportURL {
+                ShareLink(item: backupExportURL) {
+                    Label("Esporta Backup", systemImage: "square.and.arrow.up")
+                }
+            }
+            Button {
+                showingBackupImporter = true
+            } label: {
+                Label("Importa Backup", systemImage: "square.and.arrow.down")
+            }
+        } label: {
+            Image(systemName: "externaldrive")
+                .foregroundStyle(.white)
+        }
+    }
+
+    private func performBackupImport() {
+        guard let url = pendingBackupImportURL else { return }
+        pendingBackupImportURL = nil
+
+        let didStartAccess = url.startAccessingSecurityScopedResource()
+        defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
+
+        do {
+            try BackupManager.importBackup(from: url)
+            backupAlertMessage = "Backup importato con successo."
+        } catch {
+            backupAlertMessage = "Impossibile importare il backup: \(error.localizedDescription)"
+        }
+        showingBackupAlert = true
     }
 
     private var downloadOverlay: some View {

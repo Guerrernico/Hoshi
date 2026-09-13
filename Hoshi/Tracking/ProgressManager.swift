@@ -153,6 +153,25 @@ final class ProgressManager: @unchecked Sendable {
         }
     }
 
+    /// A copy of everything currently tracked — used only by the backup
+    /// feature (see Hoshi/Backup/BackupManager.swift) to bundle progress
+    /// alongside the library and installed modules.
+    func snapshot() -> ProgressData {
+        var result = ProgressData()
+        accessQueue.sync { result = self.progressData }
+        return result
+    }
+
+    /// Wholesale-replaces all tracked progress — used only by the backup
+    /// feature's restore path. Saves immediately rather than debounced,
+    /// since this is a one-off user action, not a hot per-second playback tick.
+    func restore(_ data: ProgressData) {
+        accessQueue.async(flags: .barrier) { [weak self] in
+            self?.progressData = data
+        }
+        saveProgressData()
+    }
+
     // MARK: - Movie Progress
 
     func updateMovieProgress(movieId: Int, title: String, currentTime: Double, totalDuration: Double) {
