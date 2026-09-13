@@ -222,7 +222,7 @@ struct HoshiVideoPlayerView: View {
             if isPlaying {
                 try? AVAudioSession.sharedInstance().setActive(true, options: .notifyOthersOnDeactivation)
                 player.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600),
-                            toleranceBefore: .zero, toleranceAfter: .zero)
+                            toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
                 player.rate = Float(playbackSpeed)
                 cancelStallWatchdog(resetAttempts: false)
                 startStallWatchdog()
@@ -237,7 +237,7 @@ struct HoshiVideoPlayerView: View {
             scheduleHide()
         }
         .statusBarHidden(true)
-        .persistentSystemOverlaysHidden()
+        .persistentSystemOverlays(.hidden)
         .onChange(of: videoReady) { ready in
             if ready {
                 setControlsVisible(true)
@@ -679,7 +679,7 @@ struct HoshiVideoPlayerView: View {
                     skippedSegments.insert(type)
                     activeSkipSegment = nil
                     p?.seek(to: CMTime(seconds: seg.endMs / 1000, preferredTimescale: 600),
-                            toleranceBefore: .zero, toleranceAfter: .zero)
+                            toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
                 } else {
                     activeSkipSegment = newActive
                 }
@@ -842,7 +842,7 @@ struct HoshiVideoPlayerView: View {
     private func seekTo(_ time: Double) {
         isScrubbing = true
         currentTime = time
-        player?.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+        player?.seek(to: CMTime(seconds: time, preferredTimescale: 600)) { _ in }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
             endSeekWindow()
@@ -916,7 +916,7 @@ struct HoshiVideoPlayerView: View {
         skippedSegments.insert(type)
         activeSkipSegment = nil
         player?.seek(to: CMTime(seconds: seg.endMs / 1000, preferredTimescale: 600),
-                     toleranceBefore: .zero, toleranceAfter: .zero)
+                     toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
     }
 
     // MARK: - Next episode
@@ -1009,7 +1009,7 @@ struct HoshiVideoPlayerView: View {
             try? await Task.sleep(nanoseconds: 150_000_000)
             if Task.isCancelled { return }
             if player?.currentItem?.status == .readyToPlay {
-                player?.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                player?.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
                 if wasPlaying {
                     player?.playImmediately(atRate: Float(playbackSpeed))
                 } else {
