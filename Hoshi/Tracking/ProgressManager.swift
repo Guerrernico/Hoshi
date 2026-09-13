@@ -164,6 +164,14 @@ final class ProgressManager: @unchecked Sendable {
         accessQueue.async(flags: .barrier) { [weak self] in
             guard let self = self else { return }
             var entry = self.progressData.findMovie(id: movieId) ?? MovieProgressEntry(id: movieId, title: title)
+
+            // Rewatching an already-completed movie starts a fresh AVPlayerItem at 0 —
+            // without this, the very first tick after pressing play would silently
+            // overwrite the stored 100% progress with wherever playback actually is,
+            // reading as "reset" even though the user only meant to watch it again.
+            // It stays "watched" until explicitly reset via resetMovieProgress.
+            guard !entry.isWatched else { return }
+
             entry.currentTime = currentTime
             entry.totalDuration = totalDuration
             entry.lastUpdated = Date()
@@ -244,6 +252,11 @@ final class ProgressManager: @unchecked Sendable {
             guard let self = self else { return }
             var entry = self.progressData.findEpisode(showId: showId, season: seasonNumber, episode: episodeNumber)
                 ?? EpisodeProgressEntry(showId: showId, seasonNumber: seasonNumber, episodeNumber: episodeNumber)
+
+            // Same reasoning as updateMovieProgress: rewatching an already-completed
+            // episode starts at 0, and without this guard the first tick would
+            // overwrite its stored 100% progress — it stays "watched" until reset.
+            guard !entry.isWatched else { return }
 
             if let showTitle, !showTitle.isEmpty {
                 entry.showTitle = showTitle

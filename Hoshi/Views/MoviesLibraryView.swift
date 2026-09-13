@@ -8,13 +8,21 @@ import SwiftUI
 struct MoviesLibraryView: View {
     @ObservedObject private var libraryManager = LibraryManager.shared
     @State private var selectedItem: MediaCardItem?
+    @State private var showingCreateFolder = false
+    @State private var newFolderName = ""
+    @State private var renamingFolderId: UUID?
+    @State private var renameText = ""
 
     private var rootItems: [LibraryItem] {
         libraryManager.data.movieItems.sorted { $0.dateAdded > $1.dateAdded }
     }
 
+    private var folders: [LibraryFolder] {
+        libraryManager.data.movieFolders
+    }
+
     private var isEmpty: Bool {
-        rootItems.isEmpty && libraryManager.data.folders.isEmpty
+        rootItems.isEmpty && folders.isEmpty
     }
 
     var body: some View {
@@ -34,7 +42,7 @@ struct MoviesLibraryView: View {
                             if !rootItems.isEmpty {
                                 rootItemsSection
                             }
-                            ForEach(libraryManager.data.folders) { folder in
+                            ForEach(folders) { folder in
                                 NavigationLink {
                                     LibraryFolderDetailView(folderId: folder.id)
                                 } label: {
@@ -42,6 +50,19 @@ struct MoviesLibraryView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .padding(.horizontal)
+                                .contextMenu {
+                                    Button {
+                                        renameText = folder.name
+                                        renamingFolderId = folder.id
+                                    } label: {
+                                        Label("Rinomina", systemImage: "pencil")
+                                    }
+                                    Button(role: .destructive) {
+                                        libraryManager.deleteFolder(id: folder.id)
+                                    } label: {
+                                        Label("Elimina", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                         .padding(.vertical)
@@ -51,6 +72,15 @@ struct MoviesLibraryView: View {
             .navigationTitle("Film e Serie TV")
             .hoshiSwitchToMangaButton()
             .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showingCreateFolder = true
+                    } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Nuova cartella")
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     NavigationLink {
                         DownloadedEpisodesView(kind: .moviesAndShows)
@@ -68,6 +98,29 @@ struct MoviesLibraryView: View {
             }
         }
         .tint(.white)
+        .alert("Nuova cartella", isPresented: $showingCreateFolder) {
+            TextField("Nome cartella", text: $newFolderName)
+            Button("Crea") {
+                libraryManager.createFolder(name: newFolderName, kind: .movie)
+                newFolderName = ""
+            }
+            Button("Annulla", role: .cancel) { newFolderName = "" }
+        }
+        .alert(
+            "Rinomina cartella",
+            isPresented: Binding(
+                get: { renamingFolderId != nil },
+                set: { if !$0 { renamingFolderId = nil } }
+            )
+        ) {
+            TextField("Nome cartella", text: $renameText)
+            Button("Salva") {
+                if let id = renamingFolderId {
+                    libraryManager.rename(folderId: id, to: renameText)
+                }
+            }
+            Button("Annulla", role: .cancel) {}
+        }
     }
 
     private var isShowingDetail: Binding<Bool> {

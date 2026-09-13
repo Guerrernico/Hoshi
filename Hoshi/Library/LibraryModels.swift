@@ -4,11 +4,9 @@
 //
 //  Adapted from LunaNew's Models/Library/{LibraryItem,LibraryCollection}.swift
 //  — trimmed to plain value types (no ObservableObject-per-folder nesting)
-//  to match how Hoshi's own ProgressManager models its data, and to two
-//  fixed "root" destinations (Anime / Film e Serie TV) instead of LunaNew's
-//  single unified library, since Hoshi already splits those into two
-//  separate tabs and the user wants root saves to stay separated while
-//  folders stay shared between both.
+//  to match how Hoshi's own ProgressManager models its data. Folders are
+//  fully separate per library (an Anime folder never shows up in Film e
+//  Serie TV and vice versa), matching the two-tab split Hoshi already has.
 //
 
 import Foundation
@@ -50,9 +48,16 @@ struct LibraryFolder: Codable, Identifiable, Equatable {
 struct LibraryData: Codable {
     var animeItems: [LibraryItem] = []
     var movieItems: [LibraryItem] = []
-    /// Shared between the Anime and Film e Serie TV tabs — a folder can mix
-    /// both kinds of item, unlike the two root lists above.
-    var folders: [LibraryFolder] = []
+    /// Only ever shown on the Anime tab.
+    var animeFolders: [LibraryFolder] = []
+    /// Only ever shown on the Film e Serie TV tab.
+    var movieFolders: [LibraryFolder] = []
+}
+
+/// Which library a folder belongs to — a folder always lives in exactly one.
+enum LibraryKind {
+    case anime
+    case movie
 }
 
 /// Where a title can be saved to from `AddToLibrarySheet`.

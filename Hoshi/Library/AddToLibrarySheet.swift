@@ -3,12 +3,13 @@
 //  Hoshi
 //
 //  Adapted from LunaNew's AddToCollectionView — the sheet MediaDetailView's
-//  "+" button opens. Two differences from LunaNew, both per the user's own
-//  spec: two fixed root destinations at the top ("Libreria Anime" / "Libreria
-//  Film e Serie TV", picked manually rather than inferred from media type,
-//  since a TV show detail screen can't tell an anime from a regular show on
-//  its own), and no default "Bookmarks" collection — folders are opt-in and
-//  shared between both root libraries.
+//  "+" button opens. Differences from LunaNew, both per the user's own
+//  spec: two fixed root destinations ("Libreria Anime" / "Libreria Film e
+//  Serie TV", picked manually rather than inferred from media type, since a
+//  detail screen can't tell an anime from a regular show on its own), each
+//  with its own separate folder list — a folder created under Anime never
+//  shows up under Film e Serie TV and vice versa — and no default
+//  "Bookmarks" collection.
 //
 
 import SwiftUI
@@ -20,7 +21,7 @@ struct AddToLibrarySheet: View {
     @ObservedObject private var libraryManager = LibraryManager.shared
 
     @State private var expandedFolders: Set<UUID> = []
-    @State private var showingCreateFolder = false
+    @State private var creatingFolderKind: LibraryKind?
     @State private var creatingSubfolderFor: UUID?
     @State private var newFolderName = ""
 
@@ -30,30 +31,22 @@ struct AddToLibrarySheet: View {
                 HoshiBackground()
 
                 List {
-                    Section {
-                        destinationRow(title: "Libreria Anime", systemImage: "sparkles", destination: .animeRoot)
-                        destinationRow(title: "Libreria Film e Serie TV", systemImage: "film.stack", destination: .movieRoot)
-                    }
-                    .listRowBackground(Color.white.opacity(0.06))
-
-                    Section("Cartelle") {
-                        if libraryManager.data.folders.isEmpty {
-                            Text("Nessuna cartella creata")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(libraryManager.data.folders) { folder in
-                                folderBlock(folder)
-                            }
-                        }
-
-                        Button {
-                            showingCreateFolder = true
-                        } label: {
-                            Label("Crea nuova cartella", systemImage: "folder.badge.plus")
-                        }
-                    }
-                    .listRowBackground(Color.white.opacity(0.06))
+                    librarySection(
+                        title: "Libreria Anime",
+                        rootTitle: "Libreria Anime",
+                        rootSystemImage: "sparkles",
+                        rootDestination: .animeRoot,
+                        folders: libraryManager.data.animeFolders,
+                        kind: .anime
+                    )
+                    librarySection(
+                        title: "Libreria Film e Serie TV",
+                        rootTitle: "Libreria Film e Serie TV",
+                        rootSystemImage: "film.stack",
+                        rootDestination: .movieRoot,
+                        folders: libraryManager.data.movieFolders,
+                        kind: .movie
+                    )
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -68,10 +61,18 @@ struct AddToLibrarySheet: View {
             }
         }
         .tint(.white)
-        .alert("Nuova cartella", isPresented: $showingCreateFolder) {
+        .alert(
+            "Nuova cartella",
+            isPresented: Binding(
+                get: { creatingFolderKind != nil },
+                set: { if !$0 { creatingFolderKind = nil } }
+            )
+        ) {
             TextField("Nome cartella", text: $newFolderName)
             Button("Crea") {
-                libraryManager.createFolder(name: newFolderName)
+                if let kind = creatingFolderKind {
+                    libraryManager.createFolder(name: newFolderName, kind: kind)
+                }
                 newFolderName = ""
             }
             Button("Annulla", role: .cancel) { newFolderName = "" }
@@ -97,6 +98,31 @@ struct AddToLibrarySheet: View {
         } message: {
             Text("Scegli un nome per la nuova sottocartella")
         }
+    }
+
+    @ViewBuilder
+    private func librarySection(
+        title: String,
+        rootTitle: String,
+        rootSystemImage: String,
+        rootDestination: LibraryDestination,
+        folders: [LibraryFolder],
+        kind: LibraryKind
+    ) -> some View {
+        Section(title) {
+            destinationRow(title: rootTitle, systemImage: rootSystemImage, destination: rootDestination)
+
+            ForEach(folders) { folder in
+                folderBlock(folder)
+            }
+
+            Button {
+                creatingFolderKind = kind
+            } label: {
+                Label("Crea nuova cartella", systemImage: "folder.badge.plus")
+            }
+        }
+        .listRowBackground(Color.white.opacity(0.06))
     }
 
     @ViewBuilder
@@ -142,16 +168,13 @@ struct AddToLibrarySheet: View {
             }
             .buttonStyle(.plain)
 
-            Menu {
-                Button {
-                    creatingSubfolderFor = folder.id
-                } label: {
-                    Label("Nuova sottocartella", systemImage: "folder.badge.plus")
-                }
+            Button {
+                creatingSubfolderFor = folder.id
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "folder.badge.plus")
                     .foregroundStyle(.secondary)
             }
+            .buttonStyle(.plain)
 
             if !folder.subfolders.isEmpty {
                 Button {

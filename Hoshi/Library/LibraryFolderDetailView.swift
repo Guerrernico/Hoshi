@@ -4,8 +4,11 @@
 //
 //  Adapted from LunaNew's CollectionDetailView — the full grid a folder
 //  opens into. Subfolders are only ever one level deep (LibraryManager
-//  enforces that), so "Nuova sottocartella" only appears for a top-level
-//  folder, never while already inside one.
+//  enforces that), so "Nuova sottocartella" only appears while inside a
+//  top-level folder, never while already inside a subfolder. Renaming or
+//  deleting a folder/subfolder itself happens from a long-press context
+//  menu on its row/cell wherever it's listed (here, or back in the library
+//  screen) — not from inside the folder's own page.
 //
 
 import SwiftUI
@@ -19,13 +22,13 @@ struct LibraryFolderDetailView: View {
     @State private var selectedItem: MediaCardItem?
     @State private var showingCreateSubfolder = false
     @State private var newFolderName = ""
-    @State private var renamingFolder = false
+    @State private var renamingSubfolderId: UUID?
     @State private var renameText = ""
 
     private let gridColumns = [GridItem(.adaptive(minimum: 120), spacing: 16)]
 
     private var folder: LibraryFolder? { libraryManager.folder(id: folderId) }
-    private var isTopLevel: Bool { libraryManager.data.folders.contains { $0.id == folderId } }
+    private var isTopLevel: Bool { libraryManager.isTopLevelFolder(id: folderId) }
 
     var body: some View {
         ZStack {
@@ -49,10 +52,16 @@ struct LibraryFolderDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .contextMenu {
+                                    Button {
+                                        renameText = sub.name
+                                        renamingSubfolderId = sub.id
+                                    } label: {
+                                        Label("Rinomina", systemImage: "pencil")
+                                    }
                                     Button(role: .destructive) {
                                         libraryManager.deleteFolder(id: sub.id)
                                     } label: {
-                                        Label("Elimina sottocartella", systemImage: "trash")
+                                        Label("Elimina", systemImage: "trash")
                                     }
                                 }
                             }
@@ -88,30 +97,15 @@ struct LibraryFolderDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
+            if isTopLevel {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
-                        renameText = folder?.name ?? ""
-                        renamingFolder = true
+                        showingCreateSubfolder = true
                     } label: {
-                        Label("Rinomina", systemImage: "pencil")
+                        Image(systemName: "folder.badge.plus")
+                            .foregroundStyle(.white)
                     }
-                    if isTopLevel {
-                        Button {
-                            showingCreateSubfolder = true
-                        } label: {
-                            Label("Nuova sottocartella", systemImage: "folder.badge.plus")
-                        }
-                    }
-                    Button(role: .destructive) {
-                        libraryManager.deleteFolder(id: folderId)
-                        dismiss()
-                    } label: {
-                        Label("Elimina cartella", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .foregroundStyle(.white)
+                    .accessibilityLabel("Nuova sottocartella")
                 }
             }
         }
@@ -120,11 +114,6 @@ struct LibraryFolderDetailView: View {
                 MediaDetailView(item: selectedItem)
             }
         }
-        .alert("Rinomina cartella", isPresented: $renamingFolder) {
-            TextField("Nome cartella", text: $renameText)
-            Button("Salva") { libraryManager.rename(folderId: folderId, to: renameText) }
-            Button("Annulla", role: .cancel) {}
-        }
         .alert("Nuova sottocartella", isPresented: $showingCreateSubfolder) {
             TextField("Nome sottocartella", text: $newFolderName)
             Button("Crea") {
@@ -132,6 +121,21 @@ struct LibraryFolderDetailView: View {
                 newFolderName = ""
             }
             Button("Annulla", role: .cancel) { newFolderName = "" }
+        }
+        .alert(
+            "Rinomina sottocartella",
+            isPresented: Binding(
+                get: { renamingSubfolderId != nil },
+                set: { if !$0 { renamingSubfolderId = nil } }
+            )
+        ) {
+            TextField("Nome sottocartella", text: $renameText)
+            Button("Salva") {
+                if let id = renamingSubfolderId {
+                    libraryManager.rename(folderId: id, to: renameText)
+                }
+            }
+            Button("Annulla", role: .cancel) {}
         }
     }
 

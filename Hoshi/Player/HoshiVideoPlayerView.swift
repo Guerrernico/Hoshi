@@ -193,6 +193,7 @@ struct HoshiVideoPlayerView: View {
             }
         }
         .ignoresSafeArea()
+        .forcesLandscapeOrientation()
         .onPreferenceChange(Skip85ButtonFramePreferenceKey.self) { frame in
             if frame != .zero { skipLongButtonFrame = frame }
         }

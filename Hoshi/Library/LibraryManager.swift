@@ -95,19 +95,34 @@ final class LibraryManager: ObservableObject {
 
     // MARK: - Folders
 
-    /// Top-level folder or subfolder with `id`, wherever it lives.
+    /// Top-level folder or subfolder with `id`, wherever it lives — searches
+    /// both libraries since a bare `UUID` doesn't say which one it's in.
     func folder(id: UUID) -> LibraryFolder? {
-        for top in data.folders {
+        for top in data.animeFolders {
+            if top.id == id { return top }
+            if let sub = top.subfolders.first(where: { $0.id == id }) { return sub }
+        }
+        for top in data.movieFolders {
             if top.id == id { return top }
             if let sub = top.subfolders.first(where: { $0.id == id }) { return sub }
         }
         return nil
     }
 
-    func createFolder(name: String) {
+    /// True for a top-level folder in either library; false for a subfolder
+    /// or an id that doesn't exist. Subfolders can't have their own
+    /// subfolders, so callers use this to hide that option.
+    func isTopLevelFolder(id: UUID) -> Bool {
+        data.animeFolders.contains { $0.id == id } || data.movieFolders.contains { $0.id == id }
+    }
+
+    func createFolder(name: String, kind: LibraryKind) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        data.folders.append(LibraryFolder(name: trimmed))
+        switch kind {
+        case .anime: data.animeFolders.append(LibraryFolder(name: trimmed))
+        case .movie: data.movieFolders.append(LibraryFolder(name: trimmed))
+        }
         save()
     }
 
@@ -116,9 +131,13 @@ final class LibraryManager: ObservableObject {
     func createSubfolder(in parentId: UUID, name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        guard let parentIndex = data.folders.firstIndex(where: { $0.id == parentId }) else { return }
-        data.folders[parentIndex].subfolders.append(LibraryFolder(name: trimmed))
-        save()
+        if let idx = data.animeFolders.firstIndex(where: { $0.id == parentId }) {
+            data.animeFolders[idx].subfolders.append(LibraryFolder(name: trimmed))
+            save()
+        } else if let idx = data.movieFolders.firstIndex(where: { $0.id == parentId }) {
+            data.movieFolders[idx].subfolders.append(LibraryFolder(name: trimmed))
+            save()
+        }
     }
 
     func rename(folderId: UUID, to newName: String) {
@@ -136,24 +155,39 @@ final class LibraryManager: ObservableObject {
     }
 
     func deleteFolder(id: UUID) {
-        if data.folders.contains(where: { $0.id == id }) {
-            data.folders.removeAll { $0.id == id }
+        if data.animeFolders.contains(where: { $0.id == id }) {
+            data.animeFolders.removeAll { $0.id == id }
+        } else if data.movieFolders.contains(where: { $0.id == id }) {
+            data.movieFolders.removeAll { $0.id == id }
         } else {
-            for i in data.folders.indices {
-                data.folders[i].subfolders.removeAll { $0.id == id }
+            for i in data.animeFolders.indices {
+                data.animeFolders[i].subfolders.removeAll { $0.id == id }
+            }
+            for i in data.movieFolders.indices {
+                data.movieFolders[i].subfolders.removeAll { $0.id == id }
             }
         }
         save()
     }
 
     private func mutateFolder(id: UUID, _ mutation: (inout LibraryFolder) -> Void) {
-        if let idx = data.folders.firstIndex(where: { $0.id == id }) {
-            mutation(&data.folders[idx])
+        if let idx = data.animeFolders.firstIndex(where: { $0.id == id }) {
+            mutation(&data.animeFolders[idx])
             return
         }
-        for i in data.folders.indices {
-            if let subIdx = data.folders[i].subfolders.firstIndex(where: { $0.id == id }) {
-                mutation(&data.folders[i].subfolders[subIdx])
+        for i in data.animeFolders.indices {
+            if let subIdx = data.animeFolders[i].subfolders.firstIndex(where: { $0.id == id }) {
+                mutation(&data.animeFolders[i].subfolders[subIdx])
+                return
+            }
+        }
+        if let idx = data.movieFolders.firstIndex(where: { $0.id == id }) {
+            mutation(&data.movieFolders[idx])
+            return
+        }
+        for i in data.movieFolders.indices {
+            if let subIdx = data.movieFolders[i].subfolders.firstIndex(where: { $0.id == id }) {
+                mutation(&data.movieFolders[i].subfolders[subIdx])
                 return
             }
         }

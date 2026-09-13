@@ -1,0 +1,65 @@
+//
+//  OrientationLock.swift
+//  Hoshi
+//
+//  Forces landscape while HoshiVideoPlayerView is on screen, even if the
+//  phone is held in portrait — the old AVPlayerViewController-based player
+//  got this for free (it overrode `supportedInterfaceOrientations`); a
+//  plain SwiftUI view presented in a `.fullScreenCover` has no such hook,
+//  so the app needs its own UIApplicationDelegate to answer that question,
+//  plus an active geometry-update request to actually rotate the screen
+//  rather than just permitting the user to rotate it themselves.
+//
+
+import SwiftUI
+import UIKit
+
+final class OrientationLock {
+    static let shared = OrientationLock()
+    private init() {}
+
+    /// Read by `HoshiAppDelegate.application(_:supportedInterfaceOrientationsFor:)`.
+    /// Defaults to exactly what Info.plist already declares for iPhone
+    /// (Portrait + LandscapeLeft + LandscapeRight) so implementing this
+    /// delegate method — which fully replaces Info.plist's own answer, it
+    /// doesn't just narrow it — doesn't change behavior anywhere outside
+    /// the player.
+    var mask: UIInterfaceOrientationMask = .allButUpsideDown
+
+    /// Narrows the allowed set to landscape and actively rotates into it —
+    /// used when the player appears, since a "please rotate yourself" ask
+    /// would leave a phone held in portrait stuck on a sideways video.
+    fileprivate static func forceLandscape() {
+        shared.mask = .landscape
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
+            Logger.shared.log("Failed to force landscape: \(error)", type: "Player")
+        }
+        UIViewController.attemptRotationToDeviceOrientation()
+    }
+
+    /// Widens the allowed set back to normal without forcing a rotation —
+    /// snapping straight back to portrait while the phone is still
+    /// physically held in landscape would fight the way it's being held.
+    /// The device's own next physical rotation settles it naturally.
+    fileprivate static func restoreDefault() {
+        shared.mask = .allButUpsideDown
+        UIViewController.attemptRotationToDeviceOrientation()
+    }
+}
+
+final class HoshiAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        OrientationLock.shared.mask
+    }
+}
+
+extension View {
+    /// Locks the interface to landscape for as long as this view is on screen,
+    /// actively rotating the screen even if the device is currently held in
+    /// portrait, and restores the app's normal orientation set on disappear.
+    func forcesLandscapeOrientation() -> some View {
+        onAppear { OrientationLock.forceLandscape() }
+            .onDisappear { OrientationLock.restoreDefault() }
+    }
+}
