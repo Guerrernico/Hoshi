@@ -33,19 +33,30 @@
 
 import Foundation
 
+// Deliberately file-scope, not members of DownloadManager: even a `static let`
+// on a `@MainActor` class is itself main-actor-isolated (the annotation
+// applies to the whole type, statics included), which is exactly what made
+// the background URLSessionDownloadDelegate callbacks below fail to compile —
+// they're `nonisolated` (arriving on a background thread) and can't touch
+// actor-isolated state without an `await` hop, but the finished temp file has
+// to be moved to its destination synchronously, before the callback returns
+// (iOS deletes it the instant this method returns). Plain top-level
+// constants/functions are nonisolated by nature, so both the actor-isolated
+// instance methods and the nonisolated delegate callbacks can use them freely.
+private let hoshiDownloadsDocumentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+private let hoshiDownloadsPersistenceURL = hoshiDownloadsDocumentsDirectory.appendingPathComponent("DownloadsData.json")
+let hoshiDownloadsDirectory = hoshiDownloadsDocumentsDirectory.appendingPathComponent("Downloads", isDirectory: true)
+
+private func hoshiDownloadFileSize(at url: URL) -> Int64 {
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return 0 }
+    return (attrs[.size] as? NSNumber)?.int64Value ?? 0
+}
+
 @MainActor
 final class DownloadManager: NSObject, ObservableObject {
     static let shared = DownloadManager()
 
     @Published private(set) var items: [DownloadItem] = []
-
-    private static let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    private static let persistenceURL = documentsDirectory.appendingPathComponent("DownloadsData.json")
-    /// `static`, not an instance property: URLSessionDownloadDelegate callbacks
-    /// arrive on a background thread, off the main actor, and must move the
-    /// finished temp file synchronously before returning (iOS deletes it right
-    /// after) — a plain static constant needs no actor hop to read.
-    static let downloadsDirectory = documentsDirectory.appendingPathComponent("Downloads", isDirectory: true)
 
     /// Read by HoshiAppDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)
     /// to recognize this session's relaunch event.
@@ -70,7 +81,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private override init() {
         super.init()
-        try? FileManager.default.createDirectory(at: Self.downloadsDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: hoshiDownloadsDirectory, withIntermediateDirectories: true)
         load()
         reconcileAfterLaunch()
     }
@@ -119,14 +130,14 @@ final class DownloadManager: NSObject, ObservableObject {
 
         if let index = items.firstIndex(where: { $0.id == id }) {
             if let fileName = items[index].localFileName {
-                try? FileManager.default.removeItem(at: Self.downloadsDirectory.appendingPathComponent(fileName))
+                try? FileManager.default.removeItem(at: hoshiDownloadsDirectory.appendingPathComponent(fileName))
             }
             items.remove(at: index)
             save()
         }
         // HLS writes straight to "<id>.ts" from the first byte, before
         // `localFileName` is ever set — clean that up unconditionally too.
-        try? FileManager.default.removeItem(at: Self.downloadsDirectory.appendingPathComponent("\(id).ts"))
+        try? FileManager.default.removeItem(at: hoshiDownloadsDirectory.appendingPathComponent("\(id).ts"))
         processQueue()
     }
 
@@ -150,7 +161,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     func localFileURL(for item: DownloadItem) -> URL? {
         guard item.status == .completed, let fileName = item.localFileName else { return nil }
-        let url = Self.downloadsDirectory.appendingPathComponent(fileName)
+        let url = hoshiDownloadsDirectory.appendingPathComponent(fileName)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
@@ -234,14 +245,14 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     private func startHLS(id: String, url: URL, headers: [String: String]) {
-        let outputURL = Self.downloadsDirectory.appendingPathComponent("\(id).ts")
+        let outputURL = hoshiDownloadsDirectory.appendingPathComponent("\(id).ts")
         let task = Task { [weak self] in
             do {
                 try await HLSDownloader.download(url: url, headers: headers, outputURL: outputURL) { progress in
                     Task { @MainActor in self?.updateProgress(id: id, progress: progress) }
                 }
                 try Task.checkCancellation()
-                let size = Self.fileSize(at: outputURL)
+                let size = hoshiDownloadFileSize(at: outputURL)
                 await MainActor.run { self?.completeDownload(id: id, fileName: outputURL.lastPathComponent, fileSize: size) }
             } catch is CancellationError {
                 // `remove(id:)` already updated state and cleaned up the file.
@@ -331,7 +342,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func save() {
         let snapshot = DownloadsData(items: items)
-        let url = Self.persistenceURL
+        let url = hoshiDownloadsPersistenceURL
         DispatchQueue.global(qos: .utility).async {
             guard let encoded = try? JSONEncoder().encode(snapshot) else { return }
             try? encoded.write(to: url, options: .atomic)
@@ -339,14 +350,9 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: Self.persistenceURL),
+        guard let data = try? Data(contentsOf: hoshiDownloadsPersistenceURL),
               let decoded = try? JSONDecoder().decode(DownloadsData.self, from: data) else { return }
         items = decoded.items
-    }
-
-    private static func fileSize(at url: URL) -> Int64 {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return 0 }
-        return (attrs[.size] as? NSNumber)?.int64Value ?? 0
     }
 }
 
@@ -360,7 +366,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
         let fileName = "\(id).mp4"
-        let destination = Self.downloadsDirectory.appendingPathComponent(fileName)
+        let destination = hoshiDownloadsDirectory.appendingPathComponent(fileName)
 
         var failureMessage: String?
         if let response = downloadTask.response as? HTTPURLResponse, !(200...299).contains(response.statusCode) {
@@ -374,7 +380,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
             }
         }
 
-        let fileSize = failureMessage == nil ? Self.fileSize(at: destination) : 0
+        let fileSize = failureMessage == nil ? hoshiDownloadFileSize(at: destination) : 0
         Task { @MainActor [weak self] in
             guard let self else { return }
             if let failureMessage {

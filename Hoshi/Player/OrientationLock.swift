@@ -35,7 +35,7 @@ final class OrientationLock {
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
             Logger.shared.log("Failed to force landscape: \(error)", type: "Player")
         }
-        UIViewController.attemptRotationToDeviceOrientation()
+        updateSupportedOrientations(in: scene)
     }
 
     /// Widens the allowed set back to normal without forcing a rotation —
@@ -44,7 +44,26 @@ final class OrientationLock {
     /// The device's own next physical rotation settles it naturally.
     fileprivate static func restoreDefault() {
         shared.mask = .allButUpsideDown
-        UIViewController.attemptRotationToDeviceOrientation()
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        updateSupportedOrientations(in: scene)
+    }
+
+    /// `UIViewController.attemptRotationToDeviceOrientation()` (a class-wide,
+    /// no-target call) was deprecated in iOS 16 in favor of an instance
+    /// method that has to be called on the actual on-screen view controller —
+    /// so this walks down to whichever one is topmost (the one really
+    /// driving `supportedInterfaceOrientationsFor:`) and asks it directly.
+    private static func updateSupportedOrientations(in scene: UIWindowScene) {
+        guard let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController else { return }
+        var topmost = root
+        while let presented = topmost.presentedViewController {
+            topmost = presented
+        }
+        if #available(iOS 16.0, *) {
+            topmost.setNeedsUpdateOfSupportedInterfaceOrientations()
+        } else {
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
     }
 }
 
