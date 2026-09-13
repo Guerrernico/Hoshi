@@ -14,9 +14,18 @@ struct EpisodeRow: View {
     let episode: TMDBEpisode
     let showId: Int
     let showTitle: String
+    /// Set by MediaDetailView — opens the module search sheet in download
+    /// mode for this exact episode. Optional so previews/other call sites
+    /// don't have to wire it up.
+    var onDownload: (() -> Void)? = nil
 
+    @StateObject private var downloadManager = DownloadManager.shared
     @State private var isWatched = false
     @State private var episodeProgress: Double = 0.0
+
+    private var downloadItem: DownloadItem? {
+        downloadManager.item(tmdbId: showId, isMovie: false, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber)
+    }
 
     /// Hides "Segna tutti i Precedenti come Visti" only for the very first
     /// episode of the whole series — every other episode has something
@@ -49,6 +58,9 @@ struct EpisodeRow: View {
                         .padding(.horizontal, 4)
                         .padding(.bottom, 4)
                 }
+            }
+            .overlay(alignment: .topTrailing) {
+                downloadBadge
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -147,7 +159,49 @@ struct EpisodeRow: View {
                     Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
                 }
             }
+
+            if let downloadItem {
+                Button(role: .destructive) {
+                    downloadManager.remove(id: downloadItem.id)
+                } label: {
+                    Label(
+                        downloadItem.status == .completed ? "Elimina Download" : "Annulla Download",
+                        systemImage: "trash"
+                    )
+                }
+            } else if let onDownload {
+                Button {
+                    onDownload()
+                } label: {
+                    Label("Scarica Episodio", systemImage: "arrow.down.circle")
+                }
+            }
         }
+    }
+
+    @ViewBuilder
+    private var downloadBadge: some View {
+        switch downloadItem?.status {
+        case .completed:
+            downloadBadgeIcon("checkmark.circle.fill", tint: HoshiPalette.uiAccent)
+        case .downloading, .queued:
+            ProgressView()
+                .tint(.white)
+                .padding(4)
+                .background(.black.opacity(0.55), in: Circle())
+                .padding(4)
+        case .failed, .none:
+            EmptyView()
+        }
+    }
+
+    private func downloadBadgeIcon(_ systemImage: String, tint: Color) -> some View {
+        Image(systemName: systemImage)
+            .font(.caption)
+            .foregroundStyle(tint)
+            .padding(4)
+            .background(.black.opacity(0.55), in: Circle())
+            .padding(4)
     }
 
     private func refreshWatchedStatus() {

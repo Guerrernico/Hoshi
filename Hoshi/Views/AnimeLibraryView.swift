@@ -83,7 +83,7 @@ struct AnimeLibraryView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     NavigationLink {
-                        DownloadedEpisodesView(kind: .anime)
+                        DownloadedEpisodesView()
                     } label: {
                         Image(systemName: "arrow.down.circle")
                             .foregroundStyle(.white)

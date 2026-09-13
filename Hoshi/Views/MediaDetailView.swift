@@ -46,8 +46,10 @@ struct MediaDetailView: View {
     private struct ModuleSearchContext: Identifiable {
         let id = UUID()
         let episode: TMDBEpisode?
+        var isDownload: Bool = false
     }
     @State private var moduleSearchContext: ModuleSearchContext?
+    @StateObject private var downloadManager = DownloadManager.shared
     @State private var isResolvingPlayback = false
     @State private var movieProgress: Double = 0.0
     @State private var showingAddToLibrary = false
@@ -89,7 +91,9 @@ struct MediaDetailView: View {
                 originalTitle: nil,
                 isMovie: item.mediaType == .movie,
                 selectedEpisode: context.episode,
-                tmdbId: item.id
+                tmdbId: item.id,
+                downloadMode: context.isDownload,
+                posterPath: item.posterPath
             )
         }
     }
@@ -318,6 +322,12 @@ struct MediaDetailView: View {
                     .foregroundStyle(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
+
+            // Only for movies: a TV show's download has to name a specific
+            // episode, which is what EpisodeRow's own download action is for.
+            if item.mediaType == .movie {
+                movieDownloadButton
+            }
         }
         .padding(.horizontal)
         .sheet(isPresented: $showingAddToLibrary) {
@@ -329,6 +339,45 @@ struct MediaDetailView: View {
                 voteAverage: movieDetail?.voteAverage ?? tvShowDetail?.voteAverage ?? item.voteAverage,
                 releaseDate: movieDetail?.releaseDate ?? tvShowDetail?.firstAirDate ?? item.year
             ))
+        }
+    }
+
+    private var movieDownloadItem: DownloadItem? {
+        downloadManager.item(tmdbId: item.id, isMovie: true, seasonNumber: nil, episodeNumber: nil)
+    }
+
+    private var movieDownloadButton: some View {
+        Button {
+            guard movieDownloadItem == nil else { return }
+            moduleSearchContext = ModuleSearchContext(episode: nil, isDownload: true)
+        } label: {
+            Group {
+                switch movieDownloadItem?.status {
+                case .completed:
+                    Image(systemName: "checkmark.circle.fill")
+                case .downloading, .queued:
+                    ProgressView().tint(.white)
+                case .failed, .none:
+                    Image(systemName: "arrow.down.circle")
+                }
+            }
+            .font(.title2)
+            .frame(width: 42, height: 42)
+            .hoshiFrostedBackground()
+            .foregroundStyle(.white)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .contextMenu {
+            if let downloadItem = movieDownloadItem {
+                Button(role: .destructive) {
+                    downloadManager.remove(id: downloadItem.id)
+                } label: {
+                    Label(
+                        downloadItem.status == .completed ? "Elimina Download" : "Annulla Download",
+                        systemImage: "trash"
+                    )
+                }
+            }
         }
     }
 
@@ -543,10 +592,12 @@ struct MediaDetailView: View {
         if let seasonDetail {
             LazyVStack(spacing: 12) {
                 ForEach(seasonDetail.episodes) { episode in
-                    EpisodeRow(episode: episode, showId: item.id, showTitle: item.title)
-                        .onTapGesture {
-                            moduleSearchContext = ModuleSearchContext(episode: episode)
-                        }
+                    EpisodeRow(episode: episode, showId: item.id, showTitle: item.title) {
+                        moduleSearchContext = ModuleSearchContext(episode: episode, isDownload: true)
+                    }
+                    .onTapGesture {
+                        moduleSearchContext = ModuleSearchContext(episode: episode)
+                    }
                 }
             }
             .padding(.horizontal)

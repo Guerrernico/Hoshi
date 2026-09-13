@@ -83,7 +83,7 @@ struct MoviesLibraryView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     NavigationLink {
-                        DownloadedEpisodesView(kind: .moviesAndShows)
+                        DownloadedEpisodesView()
                     } label: {
                         Image(systemName: "arrow.down.circle")
                             .foregroundStyle(.white)

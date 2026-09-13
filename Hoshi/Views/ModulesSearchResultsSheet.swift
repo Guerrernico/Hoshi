@@ -83,6 +83,12 @@ struct ModulesSearchResultsSheet: View {
     let isMovie: Bool
     let selectedEpisode: TMDBEpisode?
     let tmdbId: Int
+    /// When true, picking a stream enqueues it in DownloadManager instead of
+    /// opening HoshiVideoPlayerView — same search/resolve flow either way,
+    /// only the very last step differs. `posterPath` is only used to show a
+    /// cover in the Scaricati list, so it's optional/unused in play mode.
+    var downloadMode: Bool = false
+    var posterPath: String? = nil
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = ModulesSearchResultsViewModel()
@@ -1064,6 +1070,12 @@ struct ModulesSearchResultsSheet: View {
             ) else {
                 self.viewModel.streamError = "URL di streaming non valido. La fonte ha restituito un URL malformato."
                 self.viewModel.showingStreamError = true
+                return
+            }
+
+            if self.downloadMode {
+                DownloadManager.shared.enqueue(from: request, posterPath: self.posterPath, episodeTitle: self.selectedEpisode?.name)
+                self.dismiss()
                 return
             }
 

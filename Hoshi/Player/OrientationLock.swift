@@ -52,6 +52,26 @@ final class HoshiAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         OrientationLock.shared.mask
     }
+
+    /// iOS relaunches the app in the background to deliver this when a
+    /// direct-file download finishes on DownloadManager's background
+    /// URLSession while the app wasn't running — the stored handler must be
+    /// called (via DownloadManager.urlSessionDidFinishEvents) once every
+    /// delegate callback for that session has drained, or the OS keeps the
+    /// app suspended in a frozen "still working" state.
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard identifier == DownloadManager.backgroundSessionIdentifier else {
+            completionHandler()
+            return
+        }
+        Task { @MainActor in
+            DownloadManager.shared.backgroundCompletionHandler = completionHandler
+        }
+    }
 }
 
 extension View {
