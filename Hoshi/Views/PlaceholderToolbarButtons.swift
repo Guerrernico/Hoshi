@@ -37,9 +37,18 @@ private struct AppSectionSwitchButton: View {
     let targetSection: AppSection
     let accessibilityLabel: String
 
+    /// This button's own last-known frame, tracked locally rather than
+    /// pushed straight into AppModeManager: the same button exists on every
+    /// tab of a section, and every one of those tabs can stay mounted at
+    /// once, so a shared property fed continuously by all of them would race
+    /// (see the comment on AppModeManager.switchOrigin). Reading this local
+    /// copy at tap time guarantees the origin used is this exact button's.
+    @State private var frame: CGRect = .zero
+
     var body: some View {
         Button {
-            appMode.switchTo(targetSection)
+            let origin = frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY)
+            appMode.switchTo(targetSection, origin: origin)
         } label: {
             Image(systemName: systemImage)
                 .foregroundStyle(.white)
@@ -58,10 +67,7 @@ private struct AppSectionSwitchButton: View {
                 )
         }
         .accessibilityLabel(accessibilityLabel)
-        .onPreferenceChange(AppModeSwitchOriginPreferenceKey.self) { frame in
-            guard frame != .zero else { return }
-            appMode.recordButtonCenter(CGPoint(x: frame.midX, y: frame.midY))
-        }
+        .onPreferenceChange(AppModeSwitchOriginPreferenceKey.self) { frame = $0 }
     }
 }
 

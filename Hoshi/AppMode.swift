@@ -41,29 +41,29 @@ final class AppModeManager: ObservableObject {
     static let switchAnimation = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.82)
 
     @Published var section: AppSection = .animeAndMovies
-    /// The switch button's last-known center, in `.global` coordinates. Global
-    /// (not a custom named coordinate space) is what lets this be captured
-    /// reliably from inside a `ToolbarItem` — that content is hosted by
-    /// UIKit's navigation bar, a separate hierarchy a named space declared on
-    /// RootView can't be resolved across.
+    /// The tapped switch button's own on-screen center, in `.global`
+    /// coordinates — passed in directly by `switchTo(_:origin:)` at the exact
+    /// moment of the tap (see AppSectionSwitchButton), not accumulated from
+    /// continuous background reports. The switch button is duplicated across
+    /// every tab of both sections (Scopri/Anime/Film, and their Manga
+    /// equivalents), and every one of those tabs can stay mounted at once —
+    /// a shared property fed continuously from all of them would race, with
+    /// whichever off-screen tab's button happened to report last winning,
+    /// producing a wave that starts from the wrong place.
     @Published private(set) var switchOrigin: CGPoint?
     @Published private(set) var activeBurst: AppModeSwitchBurst?
 
     private init() {}
 
-    /// Called continuously (on layout, not just on tap) by whichever switch
-    /// button is currently visible, so `switchOrigin` is already correct by
-    /// the time the button is actually tapped.
-    func recordButtonCenter(_ point: CGPoint) {
-        guard point.x.isFinite, point.y.isFinite else { return }
-        switchOrigin = point
-    }
-
     /// Switches to `target` with the circular-wave animation, radiating from
-    /// the last-recorded switch button position. No-ops if already on
-    /// `target` — matches Eclipse's own guard against re-triggering mid-switch.
-    func switchTo(_ target: AppSection) {
+    /// `origin` — the on-screen center of the button that was actually
+    /// tapped. No-ops if already on `target` — matches Eclipse's own guard
+    /// against re-triggering mid-switch.
+    func switchTo(_ target: AppSection, origin: CGPoint?) {
         guard section != target else { return }
+        if let origin, origin.x.isFinite, origin.y.isFinite {
+            switchOrigin = origin
+        }
 
         let burst = AppModeSwitchBurst(toManga: target == .mangaAndComics)
         activeBurst = burst

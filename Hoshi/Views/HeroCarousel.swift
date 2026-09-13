@@ -95,9 +95,9 @@ struct HeroCarousel: View {
             }
     }
 
-    /// Crossfade duration for the hero swap — a slow, deliberate dissolve
-    /// rather than a quick cut, per how this carousel is meant to read.
-    private static let crossfadeDuration = 1.75
+    /// Crossfade duration for the hero swap — a deliberate dissolve rather
+    /// than a quick cut, per how this carousel is meant to read.
+    private static let crossfadeDuration = 1.0
 
     private func advance(_ direction: Int) {
         guard !items.isEmpty else { return }

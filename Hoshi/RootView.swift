@@ -16,12 +16,34 @@
 //  plain values — neither one re-derives it via its own GeometryReader, which
 //  is what used to hang the app on tap (see AppModeSwitchTransition.swift).
 //
+//  `containerSize` always falls back to the screen's own bounds rather than
+//  ever handing the transition a `.zero` size: a zero-sized mask hides its
+//  content completely, with no way back to a screen that no longer shows the
+//  switch button needed to undo it — so this can never be allowed to happen,
+//  even for the one frame before the background GeometryReader below first
+//  reports in.
+//
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct RootView: View {
     @StateObject private var appMode = AppModeManager.shared
     @State private var rootFrame: CGRect = .zero
+
+    private var containerSize: CGSize {
+        rootFrame != .zero ? rootFrame.size : Self.screenFallbackSize
+    }
+
+    private static var screenFallbackSize: CGSize {
+#if canImport(UIKit)
+        UIScreen.main.bounds.size
+#else
+        CGSize(width: 430, height: 932)
+#endif
+    }
 
     /// The switch button's last-known position (global), resolved to a point
     /// relative to `rootFrame` — falling back to a sane top-leading spot
@@ -37,7 +59,7 @@ struct RootView: View {
         ZStack {
             if appMode.section == .mangaAndComics {
                 MangaComicsRootView()
-                    .transition(.hoshiModeWave(origin: resolvedOrigin, containerSize: rootFrame.size))
+                    .transition(.hoshiModeWave(origin: resolvedOrigin, containerSize: containerSize))
                     .zIndex(1)
             } else {
                 ContentView()
@@ -46,7 +68,7 @@ struct RootView: View {
             }
 
             if let burst = appMode.activeBurst {
-                AppModeSwitchBurstOverlay(burst: burst, containerSize: rootFrame.size, origin: resolvedOrigin)
+                AppModeSwitchBurstOverlay(burst: burst, containerSize: containerSize, origin: resolvedOrigin)
                     .id(burst.id)
                     .allowsHitTesting(false)
                     .zIndex(2)
