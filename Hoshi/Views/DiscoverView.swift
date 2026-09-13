@@ -329,7 +329,11 @@ struct DiscoverView: View {
         } else {
             VStack(spacing: 28) {
                 if !continueWatchingItems.isEmpty {
-                    ContinueWatchingSection(items: continueWatchingItems) { continueWatchingTarget = $0 }
+                    ContinueWatchingSection(
+                        items: continueWatchingItems,
+                        onSelect: { continueWatchingTarget = $0 },
+                        onShowDetails: { selectedItem = $0 }
+                    )
                 }
                 MediaRow(title: "Ultime uscite al cinema", items: nowPlayingMovies) { selectedItem = $0 }
                 MediaRow(title: "Anime popolari", items: popularAnime) { selectedItem = $0 }

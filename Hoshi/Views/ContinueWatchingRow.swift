@@ -17,6 +17,7 @@ import SwiftUI
 struct ContinueWatchingSection: View {
     let items: [ContinueWatchingItem]
     var onSelect: (SearchTarget) -> Void = { _ in }
+    var onShowDetails: (MediaCardItem) -> Void = { _ in }
 
     /// What tapping a card should open — enough to drive
     /// ModulesSearchResultsSheet the same way an episode row or "Riproduci"
@@ -44,7 +45,7 @@ struct ContinueWatchingSection: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 16) {
                     ForEach(items) { item in
-                        ContinueWatchingCard(item: item, onSelect: onSelect)
+                        ContinueWatchingCard(item: item, onSelect: onSelect, onShowDetails: onShowDetails)
                     }
                 }
                 .padding(.horizontal)
@@ -56,6 +57,7 @@ struct ContinueWatchingSection: View {
 private struct ContinueWatchingCard: View {
     let item: ContinueWatchingItem
     let onSelect: (ContinueWatchingSection.SearchTarget) -> Void
+    let onShowDetails: (MediaCardItem) -> Void
 
     @State private var backdropURL: URL?
     @State private var logoURL: URL?
@@ -72,7 +74,7 @@ private struct ContinueWatchingCard: View {
     private var mediaCardItemForLogo: MediaCardItem {
         MediaCardItem(
             id: item.tmdbId,
-            title: item.title,
+            title: displayTitle,
             posterPath: nil,
             backdropPath: nil,
             mediaType: item.isMovie ? .movie : .tv,
@@ -193,8 +195,43 @@ private struct ContinueWatchingCard: View {
             .shadow(color: .black.opacity(0.3), radius: 6, x: 0, y: 4)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                onShowDetails(mediaCardItemForLogo)
+            } label: {
+                Label("Dettagli", systemImage: "info.circle")
+            }
+
+            Button {
+                markAsCompleted()
+            } label: {
+                Label("Segna come Completato", systemImage: "checkmark.circle")
+            }
+
+            Button(role: .destructive) {
+                resetProgress()
+            } label: {
+                Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
+            }
+        }
         .task {
             await loadMediaDetails()
+        }
+    }
+
+    private func markAsCompleted() {
+        if item.isMovie {
+            ProgressManager.shared.markMovieAsWatched(movieId: item.tmdbId, title: item.title)
+        } else if let seasonNumber = item.seasonNumber, let episodeNumber = item.episodeNumber {
+            ProgressManager.shared.markEpisodeAsWatched(showId: item.tmdbId, seasonNumber: seasonNumber, episodeNumber: episodeNumber)
+        }
+    }
+
+    private func resetProgress() {
+        if item.isMovie {
+            ProgressManager.shared.resetMovieProgress(movieId: item.tmdbId, title: item.title)
+        } else if let seasonNumber = item.seasonNumber, let episodeNumber = item.episodeNumber {
+            ProgressManager.shared.resetEpisodeProgress(showId: item.tmdbId, seasonNumber: seasonNumber, episodeNumber: episodeNumber)
         }
     }
 
