@@ -26,9 +26,11 @@ private struct ModulesToolbarButton: View {
 }
 
 /// Top-left button on every tab, in both sections — switches AppMode's
-/// section to whichever one this instance points at. It naturally
-/// disappears wherever a screen hides its own navigation bar (MediaDetailView,
-/// the video player), since it's the same toolbar being hidden.
+/// section to whichever one this instance points at, playing the circular
+/// wave transition (see AppModeSwitchTransition.swift) radiating from this
+/// button's own position. It naturally disappears wherever a screen hides
+/// its own navigation bar (MediaDetailView, the video player), since it's
+/// the same toolbar being hidden.
 private struct AppSectionSwitchButton: View {
     @ObservedObject private var appMode = AppModeManager.shared
     let systemImage: String
@@ -37,12 +39,24 @@ private struct AppSectionSwitchButton: View {
 
     var body: some View {
         Button {
-            appMode.section = targetSection
+            appMode.switchTo(targetSection)
         } label: {
             Image(systemName: systemImage)
                 .foregroundStyle(.white)
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: AppModeSwitchOriginPreferenceKey.self,
+                            value: proxy.frame(in: .named(AppModeManager.transitionCoordinateSpace))
+                        )
+                    }
+                )
         }
         .accessibilityLabel(accessibilityLabel)
+        .onPreferenceChange(AppModeSwitchOriginPreferenceKey.self) { frame in
+            guard frame != .zero else { return }
+            appMode.recordButtonCenter(CGPoint(x: frame.midX, y: frame.midY))
+        }
     }
 }
 
