@@ -10,7 +10,17 @@
 import Foundation
 
 struct ComicVineSearchResponse: Codable {
+    /// 1 means OK; anything else (e.g. 100 = invalid API key) is an
+    /// application-level error Comic Vine reports in the body — sometimes
+    /// alongside a non-2xx HTTP status, sometimes (per their own docs) not.
+    let statusCode: Int
+    let error: String
     let results: [ComicVineVolume]
+
+    enum CodingKeys: String, CodingKey {
+        case statusCode = "status_code"
+        case error, results
+    }
 }
 
 struct ComicVineVolume: Codable, Identifiable {

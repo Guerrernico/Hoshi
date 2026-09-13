@@ -10,18 +10,25 @@
 //  Comic Vine instead of failing every search — the manga half keeps working
 //  either way.
 //
-//  Untested against a real key as of writing (the request shape below
-//  matches Comic Vine's own documented search endpoint, but hasn't been
-//  exercised against a live response) — flag anything that looks off.
+//  Verified against a live response with a real key — request shape and the
+//  ComicVineVolume field names in ComicVineModels.swift match exactly.
 //
 
 import Foundation
 
 enum ComicVineError: LocalizedError {
-    case invalidResponse
+    case invalidURL
+    case badStatus(Int)
+    case apiError(String)
+    case decodingFailed
 
     var errorDescription: String? {
-        "Impossibile contattare Comic Vine."
+        switch self {
+        case .invalidURL: return "URL di ricerca non valido."
+        case .badStatus(let code): return "Comic Vine ha risposto con codice \(code)."
+        case .apiError(let message): return "Comic Vine: \(message)"
+        case .decodingFailed: return "Risposta di Comic Vine in un formato inatteso."
+        }
     }
 }
 
@@ -38,7 +45,7 @@ final class ComicVineService {
 
         guard let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
               let url = URL(string: "\(baseURL)/search/?api_key=\(apiKey)&format=json&resources=volume&query=\(encoded)&limit=20") else {
-            throw ComicVineError.invalidResponse
+            throw ComicVineError.invalidURL
         }
 
         var request = URLRequest(url: url)
@@ -46,10 +53,20 @@ final class ComicVineService {
         request.setValue(URLSession.randomUserAgent, forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw ComicVineError.invalidResponse
+        guard let http = response as? HTTPURLResponse else { throw ComicVineError.badStatus(-1) }
+        guard (200...299).contains(http.statusCode) else { throw ComicVineError.badStatus(http.statusCode) }
+
+        let decoded: ComicVineSearchResponse
+        do {
+            decoded = try JSONDecoder().decode(ComicVineSearchResponse.self, from: data)
+        } catch {
+            throw ComicVineError.decodingFailed
         }
 
-        return try JSONDecoder().decode(ComicVineSearchResponse.self, from: data).results
+        // Comic Vine reports application-level errors (invalid key, bad
+        // request, rate limit) in the body, not always via the HTTP status.
+        guard decoded.statusCode == 1 else { throw ComicVineError.apiError(decoded.error) }
+
+        return decoded.results
     }
 }

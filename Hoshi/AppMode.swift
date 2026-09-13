@@ -18,7 +18,7 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
-enum AppSection {
+enum AppSection: String {
     case animeAndMovies
     case mangaAndComics
 }
@@ -40,7 +40,15 @@ final class AppModeManager: ObservableObject {
     /// overshoot-free ease-out that reads as a quick, deliberate wipe.
     static let switchAnimation = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.82)
 
-    @Published var section: AppSection = .animeAndMovies
+    private static let sectionDefaultsKey = "hoshiAppSection"
+
+    /// Persisted across launches — closing the app on Manga/Comics and
+    /// reopening it should land back there, not reset to Anime/Film every time.
+    @Published var section: AppSection = AppModeManager.loadPersistedSection() {
+        didSet {
+            UserDefaults.standard.set(section.rawValue, forKey: Self.sectionDefaultsKey)
+        }
+    }
     /// The tapped switch button's own on-screen center, in `.global`
     /// coordinates — passed in directly by `switchTo(_:origin:)` at the exact
     /// moment of the tap (see AppSectionSwitchButton), not accumulated from
@@ -54,6 +62,11 @@ final class AppModeManager: ObservableObject {
     @Published private(set) var activeBurst: AppModeSwitchBurst?
 
     private init() {}
+
+    private static func loadPersistedSection() -> AppSection {
+        guard let raw = UserDefaults.standard.string(forKey: sectionDefaultsKey) else { return .animeAndMovies }
+        return AppSection(rawValue: raw) ?? .animeAndMovies
+    }
 
     /// Switches to `target` with the circular-wave animation, radiating from
     /// `origin` — the on-screen center of the button that was actually
