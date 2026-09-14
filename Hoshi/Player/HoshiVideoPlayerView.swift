@@ -122,7 +122,10 @@ struct HoshiVideoPlayerView: View {
 
     private func appendPiPLog(_ message: String) {
         pipDebugLog.append(message)
-        if pipDebugLog.count > 8 { pipDebugLog.removeFirst() }
+        // Generous cap: KVO observers alone can add several entries before
+        // the button is ever tapped, and losing early context (like whether
+        // isReadyForDisplay ever flips true) would defeat the point.
+        if pipDebugLog.count > 20 { pipDebugLog.removeFirst() }
     }
 
     init(request: HoshiPlaybackRequest, onStreamLoad: HoshiStreamLoader? = nil) {

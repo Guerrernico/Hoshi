@@ -34,6 +34,11 @@ struct VideoLayerView: UIViewRepresentable {
         private var didResignActiveWhilePiPActive = false
         private var foregroundObserver: NSObjectProtocol?
         private var resignObserver: NSObjectProtocol?
+        // KVO tokens must be retained or the observation stops immediately —
+        // tracks *why* isPictureInPicturePossible never flips to true instead
+        // of only its value at the moment the button happens to be tapped.
+        var possibleObservation: NSKeyValueObservation?
+        var readyForDisplayObservation: NSKeyValueObservation?
 
         override init() {
             super.init()
@@ -146,6 +151,19 @@ struct VideoLayerView: UIViewRepresentable {
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         coordinator.pipController = controller
         Self.deferredStatus(coordinator.onStatus, "[makeUIView] Controller creato con successo.")
+
+        // isPictureInPicturePossible was still false at tap time even after
+        // letting the video play for a while, which rules out "just needs
+        // more time" — watching every change (rather than only its value at
+        // the moment of a tap) should show whether it ever flips true at
+        // all, and isReadyForDisplay is the layer-level property that gates
+        // it, so it's worth watching directly too.
+        coordinator.possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak coordinator] _, change in
+            VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] isPictureInPicturePossible -> \(change.newValue ?? false)")
+        }
+        coordinator.readyForDisplayObservation = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak coordinator] _, change in
+            VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] isReadyForDisplay -> \(change.newValue ?? false)")
+        }
         return view
     }
 
