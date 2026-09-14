@@ -54,8 +54,20 @@ struct MangaDiscoverView: View {
                 // reach. Inline title mode alone wasn't enough to stop it.
                 .ignoresSafeArea(.keyboard, edges: .bottom)
             }
-            .navigationTitle("Scopri")
-            .navigationBarTitleDisplayMode(.inline)
+            // Deliberately NOT .navigationTitle: even under .inline display
+            // mode, a registered navigation title still arms UIKit's
+            // large-title-collapse tracking, which watches scroll offset and
+            // (on this sparse, barely-scrollable screen) was getting stuck
+            // mid-transition exactly when the keyboard showed/hid from the
+            // search field — leaving the two toolbar buttons displaced
+            // upward and unreachable once the keyboard dismissed. A plain
+            // principal toolbar item renders the same inline-looking title
+            // with none of that machinery attached.
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Scopri").font(.headline).foregroundStyle(.white)
+                }
+            }
             .onChange(of: searchText) { newValue in
                 if newValue.isEmpty {
                     results = []
