@@ -18,10 +18,16 @@ struct VideoLayerView: UIViewRepresentable {
     let player: AVPlayer
     var pipTrigger: Int = 0
     var videoGravity: AVLayerVideoGravity = .resizeAspect
+    /// Fired with a human-readable reason any time the PiP button couldn't
+    /// actually do anything — there's no way to read console output from a
+    /// build installed outside Xcode, so this is the only way to find out
+    /// *why* it's silently failing instead of guessing again.
+    var onPiPStatus: ((String) -> Void)? = nil
 
     class Coordinator: NSObject, AVPictureInPictureControllerDelegate, @unchecked Sendable {
         var pipController: AVPictureInPictureController?
         var lastPipTrigger: Int = 0
+        var onStatus: ((String) -> Void)?
         private var foregroundObserver: NSObjectProtocol?
 
         override init() {
@@ -43,6 +49,10 @@ struct VideoLayerView: UIViewRepresentable {
                 NotificationCenter.default.removeObserver(obs)
             }
         }
+
+        func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+            onStatus?("Avvio PiP fallito: \(error.localizedDescription)")
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -57,14 +67,20 @@ struct VideoLayerView: UIViewRepresentable {
         // screen now" hook, instead of trying (and quietly failing) here.
         let coordinator = context.coordinator
         view.onWindowAttach = { [weak view] in
-            guard let view, coordinator.pipController == nil,
-                  AVPictureInPictureController.isPictureInPictureSupported() else { return }
-            let controller = AVPictureInPictureController(playerLayer: view.playerLayer)
-            controller?.delegate = coordinator
+            guard let view, coordinator.pipController == nil else { return }
+            guard AVPictureInPictureController.isPictureInPictureSupported() else {
+                coordinator.onStatus?("Picture in Picture non è supportato su questo dispositivo.")
+                return
+            }
+            guard let controller = AVPictureInPictureController(playerLayer: view.playerLayer) else {
+                coordinator.onStatus?("Impossibile creare il controller Picture in Picture.")
+                return
+            }
+            controller.delegate = coordinator
             // Lets the OS start PiP on its own when the app is backgrounded
             // mid-playback — the other half of "doesn't work if I leave the
             // app" is UIBackgroundModes' "audio" entry (see project settings).
-            controller?.canStartPictureInPictureAutomaticallyFromInline = true
+            controller.canStartPictureInPictureAutomaticallyFromInline = true
             coordinator.pipController = controller
         }
         return view
@@ -73,12 +89,20 @@ struct VideoLayerView: UIViewRepresentable {
     func updateUIView(_ uiView: PlayerLayerUIView, context: Context) {
         uiView.player = player
         uiView.playerLayer.videoGravity = videoGravity
+        context.coordinator.onStatus = onPiPStatus
+
         if pipTrigger > context.coordinator.lastPipTrigger {
             context.coordinator.lastPipTrigger = pipTrigger
-            if context.coordinator.pipController?.isPictureInPictureActive == true {
-                context.coordinator.pipController?.stopPictureInPicture()
+            guard let pip = context.coordinator.pipController else {
+                onPiPStatus?("Picture in Picture non è ancora pronto (controller non creato). Riprova tra un istante.")
+                return
+            }
+            if pip.isPictureInPictureActive {
+                pip.stopPictureInPicture()
+            } else if pip.isPictureInPicturePossible {
+                pip.startPictureInPicture()
             } else {
-                context.coordinator.pipController?.startPictureInPicture()
+                onPiPStatus?("Picture in Picture non è ancora disponibile per questo video (isPictureInPicturePossible = false).")
             }
         }
     }

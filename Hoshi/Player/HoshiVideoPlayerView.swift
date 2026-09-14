@@ -109,6 +109,10 @@ struct HoshiVideoPlayerView: View {
     @State private var showStallRetry = false
 
     @State private var pipTrigger = 0
+    /// Surfaced from VideoLayerView whenever PiP can't do anything — the
+    /// only way to see why it's silently failing, since there's no way to
+    /// read console output from a build installed outside Xcode.
+    @State private var pipStatusMessage: String?
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
@@ -137,7 +141,8 @@ struct HoshiVideoPlayerView: View {
 
             if let player {
                 VideoLayerView(player: player, pipTrigger: pipTrigger,
-                               videoGravity: isFilled ? .resizeAspectFill : .resizeAspect)
+                               videoGravity: isFilled ? .resizeAspectFill : .resizeAspect,
+                               onPiPStatus: { pipStatusMessage = $0 })
                     .ignoresSafeArea()
                     .overlay { videoLoadingOverlay }
             } else {
@@ -242,6 +247,14 @@ struct HoshiVideoPlayerView: View {
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
+        .alert("Picture in Picture", isPresented: Binding(
+            get: { pipStatusMessage != nil },
+            set: { if !$0 { pipStatusMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(pipStatusMessage ?? "")
+        }
         .onChange(of: videoReady) { ready in
             if ready {
                 setControlsVisible(true)

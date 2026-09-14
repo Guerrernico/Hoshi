@@ -130,6 +130,8 @@ struct TMDBMovie: Codable {
     let backdropPath: String?
     let releaseDate: String?
     let voteAverage: Double?
+    let genreIds: [Int]?
+    let popularity: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, title
@@ -137,6 +139,8 @@ struct TMDBMovie: Codable {
         case backdropPath = "backdrop_path"
         case releaseDate = "release_date"
         case voteAverage = "vote_average"
+        case genreIds = "genre_ids"
+        case popularity
     }
 
     var asMediaCardItem: MediaCardItem {
@@ -147,7 +151,9 @@ struct TMDBMovie: Codable {
             backdropPath: backdropPath,
             mediaType: .movie,
             year: tmdbYear(from: releaseDate),
-            voteAverage: voteAverage
+            voteAverage: voteAverage,
+            genreIds: genreIds ?? [],
+            popularity: popularity ?? 0
         )
     }
 }
@@ -165,6 +171,8 @@ struct TMDBTVShow: Codable {
     let backdropPath: String?
     let firstAirDate: String?
     let voteAverage: Double?
+    let genreIds: [Int]?
+    let popularity: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, name
@@ -172,6 +180,8 @@ struct TMDBTVShow: Codable {
         case backdropPath = "backdrop_path"
         case firstAirDate = "first_air_date"
         case voteAverage = "vote_average"
+        case genreIds = "genre_ids"
+        case popularity
     }
 
     var asMediaCardItem: MediaCardItem {
@@ -182,7 +192,9 @@ struct TMDBTVShow: Codable {
             backdropPath: backdropPath,
             mediaType: .tv,
             year: tmdbYear(from: firstAirDate),
-            voteAverage: voteAverage
+            voteAverage: voteAverage,
+            genreIds: genreIds ?? [],
+            popularity: popularity ?? 0
         )
     }
 }
