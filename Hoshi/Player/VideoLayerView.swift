@@ -101,6 +101,21 @@ struct VideoLayerView: UIViewRepresentable {
         }
     }
 
+    /// Every status call from inside makeUIView/updateUIView has to go
+    /// through this instead of calling onPiPStatus directly: those two are
+    /// invoked by SwiftUI *while it's already mid-update* for this exact
+    /// view, so a status message mutating HoshiVideoPlayerView's own
+    /// @State right then is a same-cycle write during a view update —
+    /// exactly the kind of change SwiftUI can silently drop instead of
+    /// rendering. Deferring one runloop tick out is the standard fix and
+    /// is what made makeUIView's own message never show up while the
+    /// button tap's message (fired from a normal, already-separate action
+    /// closure) always did.
+    private static func deferredStatus(_ callback: ((String) -> Void)?, _ message: String) {
+        guard let callback else { return }
+        DispatchQueue.main.async { callback(message) }
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PlayerLayerUIView {
@@ -117,11 +132,11 @@ struct VideoLayerView: UIViewRepresentable {
         // status messages a few lines down need it right away.
         coordinator.onStatus = onPiPStatus
         guard AVPictureInPictureController.isPictureInPictureSupported() else {
-            coordinator.onStatus?("[makeUIView] Picture in Picture non è supportato su questo dispositivo.")
+            Self.deferredStatus(coordinator.onStatus, "[makeUIView] Picture in Picture non è supportato su questo dispositivo.")
             return view
         }
         guard let controller = AVPictureInPictureController(playerLayer: view.playerLayer) else {
-            coordinator.onStatus?("[makeUIView] AVPictureInPictureController(playerLayer:) ha restituito nil.")
+            Self.deferredStatus(coordinator.onStatus, "[makeUIView] AVPictureInPictureController(playerLayer:) ha restituito nil.")
             return view
         }
         controller.delegate = coordinator
@@ -130,7 +145,7 @@ struct VideoLayerView: UIViewRepresentable {
         // is UIBackgroundModes' "audio" entry (see project settings).
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         coordinator.pipController = controller
-        coordinator.onStatus?("[makeUIView] Controller creato con successo.")
+        Self.deferredStatus(coordinator.onStatus, "[makeUIView] Controller creato con successo.")
         return view
     }
 
@@ -142,17 +157,17 @@ struct VideoLayerView: UIViewRepresentable {
         if pipTrigger > context.coordinator.lastPipTrigger {
             context.coordinator.lastPipTrigger = pipTrigger
             guard let pip = context.coordinator.pipController else {
-                onPiPStatus?("[tap] pipController è nil.")
+                Self.deferredStatus(onPiPStatus, "[tap] pipController è nil.")
                 return
             }
             if pip.isPictureInPictureActive {
-                onPiPStatus?("[tap] Era attivo — chiamo stopPictureInPicture().")
+                Self.deferredStatus(onPiPStatus, "[tap] Era attivo — chiamo stopPictureInPicture().")
                 pip.stopPictureInPicture()
             } else if pip.isPictureInPicturePossible {
-                onPiPStatus?("[tap] isPictureInPicturePossible = true — chiamo startPictureInPicture().")
+                Self.deferredStatus(onPiPStatus, "[tap] isPictureInPicturePossible = true — chiamo startPictureInPicture().")
                 pip.startPictureInPicture()
             } else {
-                onPiPStatus?("[tap] isPictureInPicturePossible = false, non posso avviarlo.")
+                Self.deferredStatus(onPiPStatus, "[tap] isPictureInPicturePossible = false, non posso avviarlo.")
             }
         }
     }
