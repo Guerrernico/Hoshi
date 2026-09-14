@@ -28,16 +28,44 @@ struct VideoLayerView: UIViewRepresentable {
         var pipController: AVPictureInPictureController?
         var lastPipTrigger: Int = 0
         var onStatus: ((String) -> Void)?
+        /// True only once the app has actually left the foreground while PiP
+        /// was active — see the comment on `foregroundObserver` below for why
+        /// this guard exists.
+        private var didResignActiveWhilePiPActive = false
         private var foregroundObserver: NSObjectProtocol?
+        private var resignObserver: NSObjectProtocol?
 
         override init() {
             super.init()
+            // This pair exists to auto-restore full-screen playback when the
+            // user backgrounds the app (PiP auto-starts), then taps back into
+            // Hoshi — stop PiP so they land back on the normal player instead
+            // of a lingering floating window. The bug: `didBecomeActive` was
+            // being treated as *always* meaning "the user just returned from
+            // elsewhere," but starting PiP itself (via the in-player button,
+            // app staying in the foreground the whole time) can also cause
+            // this notification to fire as a side effect of the new PiP
+            // window scene taking focus — which stopped PiP within 0.1s of
+            // it starting, with no failure and no error to report, exactly
+            // matching "the transition begins, then nothing." Only actually
+            // stop PiP here if the app is known to have resigned active while
+            // PiP was already running — i.e., a real background/foreground
+            // round-trip happened, not just PiP's own transition.
+            resignObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.willResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self, self.pipController?.isPictureInPictureActive == true else { return }
+                self.didResignActiveWhilePiPActive = true
+            }
             foregroundObserver = NotificationCenter.default.addObserver(
                 forName: UIApplication.didBecomeActiveNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                guard let self else { return }
+                guard let self, self.didResignActiveWhilePiPActive else { return }
+                self.didResignActiveWhilePiPActive = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     self.pipController?.stopPictureInPicture()
                 }
@@ -48,10 +76,28 @@ struct VideoLayerView: UIViewRepresentable {
             if let obs = foregroundObserver {
                 NotificationCenter.default.removeObserver(obs)
             }
+            if let obs = resignObserver {
+                NotificationCenter.default.removeObserver(obs)
+            }
         }
 
         func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
             onStatus?("Avvio PiP fallito: \(error.localizedDescription)")
+        }
+
+        func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+            onStatus?("PiP avviato correttamente.")
+        }
+
+        func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+            onStatus?("PiP terminato.")
+        }
+
+        func pictureInPictureController(
+            _ pictureInPictureController: AVPictureInPictureController,
+            restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+        ) {
+            completionHandler(true)
         }
     }
 
