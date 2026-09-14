@@ -80,6 +80,17 @@ struct RootView: View {
             }
         )
         .onPreferenceChange(AppModeRootFramePreferenceKey.self) { rootFrame = $0 }
+        // Applying this inside a screen (e.g. MangaDiscoverView's own root)
+        // wasn't enough to stop that screen's search field from shifting the
+        // whole thing upward on focus — a NavigationStack/TabView nested this
+        // deep still let an ancestor apply its own keyboard-avoidance
+        // transform above where the modifier was chained. This is the
+        // window's actual top-level content (WindowGroup wraps RootView
+        // directly), so opting out here is the one place guaranteed to sit
+        // above every keyboard-avoidance decision made by anything under it.
+        // Sheets (AddToLibrarySheet, ServiceSettingsView, etc.) are their own
+        // separate presentation and are unaffected by this.
+        .ignoresSafeArea(.keyboard, edges: .all)
     }
 }
 
