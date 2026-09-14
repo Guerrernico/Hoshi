@@ -45,15 +45,16 @@ struct MangaDiscoverView: View {
                     }
                     .padding(.bottom, 24)
                 }
-                // Without this, focusing the search field makes SwiftUI's
-                // default keyboard avoidance shift the whole NavigationStack
-                // (nav bar included) upward to keep the ScrollView's content
-                // clear of the keyboard — pointless here since the search
-                // field sits at the very top, nowhere near where the keyboard
-                // covers, and it's what pushed the two toolbar buttons out of
-                // reach. Inline title mode alone wasn't enough to stop it.
-                .ignoresSafeArea(.keyboard, edges: .bottom)
             }
+            // Applied to the whole screen, not just the ScrollView: the
+            // search field sits at the very top, nowhere near where the
+            // keyboard covers, so nothing here actually needs to shift for
+            // it. Chaining this only on the ScrollView still let the
+            // surrounding NavigationStack (nav bar and its toolbar buttons)
+            // react to the keyboard's safe area on its own — visually
+            // translating them — even after removing navigationTitle fixed
+            // them being genuinely unreachable.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             // Deliberately NOT .navigationTitle: even under .inline display
             // mode, a registered navigation title still arms UIKit's
             // large-title-collapse tracking, which watches scroll offset and
