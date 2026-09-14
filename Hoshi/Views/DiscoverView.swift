@@ -436,10 +436,12 @@ struct DiscoverView: View {
 
         Task {
             do {
-                let random = try await TMDBService.shared.randomTitle()
+                let random = try await TMDBService.shared.randomTitle(matching: filters)
                 await MainActor.run {
                     if let random {
                         self.selectedItem = random
+                    } else if self.filters.isActive {
+                        self.randomErrorMessage = "Non è stato trovato nulla che rispetti i parametri."
                     } else {
                         self.randomErrorMessage = "Nessun titolo disponibile al momento."
                     }

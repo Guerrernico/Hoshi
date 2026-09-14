@@ -511,6 +511,38 @@ final class ProgressManager: @unchecked Sendable {
 
     // MARK: - AVPlayer Extension
 
+    /// Called once when playback actually starts for `mediaInfo` — if it was
+    /// already marked watched, this resets it (currentTime back to 0,
+    /// isWatched back to false) so this viewing is tracked as its own fresh
+    /// pass: leaving partway through should land wherever was actually
+    /// reached, not silently stay pinned at the old 100%. The `isWatched`
+    /// guard inside updateMovieProgress/updateEpisodeProgress still exists
+    /// for the same reason it always has (don't let a stray periodic tick
+    /// after `markAsWatched` was set explicitly clobber that), it just no
+    /// longer has anything to guard against here since this already reset
+    /// the flag before the first tick of the new session ever fires.
+    func beginPlaybackSession(for mediaInfo: MediaInfo) {
+        accessQueue.async(flags: .barrier) { [weak self] in
+            guard let self else { return }
+            switch mediaInfo {
+            case .movie(let id, let title):
+                guard var entry = self.progressData.findMovie(id: id), entry.isWatched else { return }
+                entry.currentTime = 0
+                entry.isWatched = false
+                entry.lastUpdated = Date()
+                self.progressData.updateMovie(entry)
+            case .episode(let showId, _, let seasonNumber, let episodeNumber):
+                guard var entry = self.progressData.findEpisode(showId: showId, season: seasonNumber, episode: episodeNumber),
+                      entry.isWatched else { return }
+                entry.currentTime = 0
+                entry.isWatched = false
+                entry.lastUpdated = Date()
+                self.progressData.updateEpisode(entry)
+            }
+        }
+        saveProgressData()
+    }
+
     func addPeriodicTimeObserver(to player: AVPlayer, for mediaInfo: MediaInfo) -> Any? {
         let interval = CMTime(seconds: 1.0, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
 

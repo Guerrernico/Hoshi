@@ -80,7 +80,10 @@ struct HoshiVideoPlayerView: View {
     @State private var activeSkipSegment: SkipSegmentType?
     @State private var skippedSegments: Set<SkipSegmentType> = []
     @State private var skipLongButtonFrame: CGRect = .zero
-    @AppStorage("autoSkipSegments") private var autoSkipSegments: Bool = true
+    // Defaults to off: there's no settings screen exposing this toggle, and
+    // silently auto-skipping the intro/recap/etc. with no way to turn it off
+    // isn't what "Salta Intro" (a button you tap) is supposed to mean.
+    @AppStorage("autoSkipSegments") private var autoSkipSegments: Bool = false
 
     @State private var isSpeedBoosted = false
     @AppStorage("speedBoostTolerance") private var speedBoostTolerance: Int = 10
@@ -688,6 +691,11 @@ struct HoshiVideoPlayerView: View {
             if let p { updateNowPlaying(player: p) }
         }
 
+        // If this exact movie/episode was already marked watched, treat this
+        // as a fresh viewing rather than leaving it pinned at 100% forever:
+        // reset it before the first progress tick, so leaving partway
+        // through this time correctly lands wherever was actually reached.
+        ProgressManager.shared.beginPlaybackSession(for: mediaInfo)
         progressObserverToken = ProgressManager.shared.addPeriodicTimeObserver(to: p, for: mediaInfo)
         seekToLastPosition()
 

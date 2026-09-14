@@ -38,6 +38,15 @@ struct MoviesLibraryView: View {
                     )
                 } else {
                     ScrollView {
+                        // Without a full-width child (rootItemsSection's own
+                        // horizontal ScrollView) to stretch it, this VStack
+                        // shrinks to its widest child's own width — a single
+                        // narrow folder card — and the outer ScrollView then
+                        // centers that narrow content, exactly like it would
+                        // center any content smaller than the viewport.
+                        // Forcing the VStack to fill the width keeps folders
+                        // leading-aligned regardless of whether there are any
+                        // root items.
                         VStack(alignment: .leading, spacing: 28) {
                             if !rootItems.isEmpty {
                                 rootItemsSection
@@ -65,6 +74,7 @@ struct MoviesLibraryView: View {
                                 }
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical)
                     }
                 }

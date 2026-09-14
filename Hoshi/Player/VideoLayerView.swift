@@ -49,10 +49,23 @@ struct VideoLayerView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PlayerLayerUIView {
         let view = PlayerLayerUIView(player: player)
-        if AVPictureInPictureController.isPictureInPictureSupported() {
+        // AVPictureInPictureController(playerLayer:) silently produces a
+        // controller that never actually starts PiP if the layer isn't part
+        // of a real window yet — and at makeUIView time, SwiftUI hasn't
+        // inserted this view into the hierarchy yet, so it never is. Defer
+        // construction to didMoveToWindow, the correct "I'm actually on
+        // screen now" hook, instead of trying (and quietly failing) here.
+        let coordinator = context.coordinator
+        view.onWindowAttach = { [weak view] in
+            guard let view, coordinator.pipController == nil,
+                  AVPictureInPictureController.isPictureInPictureSupported() else { return }
             let controller = AVPictureInPictureController(playerLayer: view.playerLayer)
-            controller?.delegate = context.coordinator
-            context.coordinator.pipController = controller
+            controller?.delegate = coordinator
+            // Lets the OS start PiP on its own when the app is backgrounded
+            // mid-playback — the other half of "doesn't work if I leave the
+            // app" is UIBackgroundModes' "audio" entry (see project settings).
+            controller?.canStartPictureInPictureAutomaticallyFromInline = true
+            coordinator.pipController = controller
         }
         return view
     }
@@ -75,12 +88,21 @@ class PlayerLayerUIView: UIView {
     override static var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     var player: AVPlayer? { get { playerLayer.player } set { playerLayer.player = newValue } }
+    /// Called once this view actually has a window — the correct point to
+    /// build an AVPictureInPictureController (see VideoLayerView.makeUIView).
+    var onWindowAttach: (() -> Void)?
+
     init(player: AVPlayer) {
         super.init(frame: .zero)
         self.player = player
         playerLayer.videoGravity = .resizeAspect
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { onWindowAttach?() }
+    }
 }
 
 // MARK: - Two-Finger Tap Overlay (UIKit tap, two touches required)

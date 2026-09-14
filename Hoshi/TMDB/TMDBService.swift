@@ -85,22 +85,43 @@ final class TMDBService {
     /// discover catalog — thousands of movies/shows rather than just the
     /// ~20-item trending list, since that's the biggest pool TMDB's API
     /// actually exposes for this (there's no "any of everything" endpoint).
-    func randomTitle() async throws -> MediaCardItem? {
-        let page = Int.random(in: 1...200)
+    ///
+    /// When `filters` is active, each sampled page's ~20 results are run
+    /// through the exact same client-side filter the search grid uses, and a
+    /// handful of different random pages are tried before giving up — there's
+    /// no server-side way to ask TMDB's discover endpoint for "a random title
+    /// matching this multi-year selection" (its year params only take one
+    /// value), so this is a best-effort sampling, not an exhaustive search.
+    /// Returning `nil` after every attempt comes back empty is an expected,
+    /// normal outcome for a narrow filter combination, not an error.
+    func randomTitle(matching filters: SearchFilterConfiguration = SearchFilterConfiguration()) async throws -> MediaCardItem? {
+        let attempts = filters.isActive ? 8 : 1
 
-        if Bool.random() {
-            let response: TMDBMovieListResponse = try await fetchJSON(
-                path: "/discover/movie",
-                query: ["sort_by": "popularity.desc", "page": "\(page)", "include_adult": "false"]
-            )
-            return response.results.randomElement()?.asMediaCardItem
-        } else {
-            let response: TMDBTVListResponse = try await fetchJSON(
-                path: "/discover/tv",
-                query: ["sort_by": "popularity.desc", "page": "\(page)", "include_adult": "false"]
-            )
-            return response.results.randomElement()?.asMediaCardItem
+        for _ in 0..<attempts {
+            let page = Int.random(in: 1...200)
+            let items: [MediaCardItem]
+
+            if Bool.random() {
+                let response: TMDBMovieListResponse = try await fetchJSON(
+                    path: "/discover/movie",
+                    query: ["sort_by": "popularity.desc", "page": "\(page)", "include_adult": "false"]
+                )
+                items = response.results.map(\.asMediaCardItem)
+            } else {
+                let response: TMDBTVListResponse = try await fetchJSON(
+                    path: "/discover/tv",
+                    query: ["sort_by": "popularity.desc", "page": "\(page)", "include_adult": "false"]
+                )
+                items = response.results.map(\.asMediaCardItem)
+            }
+
+            let candidates = filters.isActive ? filters.apply(to: items) : items
+            if let match = candidates.randomElement() {
+                return match
+            }
         }
+
+        return nil
     }
 
     // MARK: - Detail screen queries
