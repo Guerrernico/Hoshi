@@ -463,7 +463,15 @@ struct HoshiVideoPlayerView: View {
             title: request.title,
             onDismiss: handleDismiss,
             isLocked: $isLocked,
-            onPiP: { pipTrigger += 1 },
+            onPiP: {
+                pipTrigger += 1
+                // Temporary: confirms the tap itself reaches here at all,
+                // before anything PiP-specific runs — the previous round of
+                // diagnostics (controller/possible/error messages) never
+                // fired even once, which is only possible if this whole
+                // closure isn't running.
+                pipStatusMessage = "Pulsante PiP toccato (trigger \(pipTrigger))."
+            },
             topPadding: topPad,
             isLandscape: isLandscape
         )
