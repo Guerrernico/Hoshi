@@ -24,6 +24,10 @@ struct MALMangaResult: Codable, Identifiable {
     let chapters: Int?
     let volumes: Int?
     let status: String?
+    /// "Manga", "Manhwa", "Manhua", "Novel", "One-shot", "Doujinshi", "OEL"…
+    /// Used to decide whether Comic Vine's own (irrelevant) hits for the same
+    /// title should be suppressed — see MangaDiscoverView.performSearch.
+    let type: String?
 
     var id: Int { malId }
 
@@ -32,7 +36,7 @@ struct MALMangaResult: Codable, Identifiable {
     var displayTitle: String { titleEnglish ?? title }
 
     enum CodingKeys: String, CodingKey {
-        case title, images, synopsis, score, chapters, volumes, status
+        case title, images, synopsis, score, chapters, volumes, status, type
         case malId = "mal_id"
         case titleEnglish = "title_english"
     }

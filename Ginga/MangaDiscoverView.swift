@@ -5,9 +5,12 @@
 //  "Scopri" tab of the Manga/Comics section. For now, just the search bar —
 //  same mechanism as Hoshi's own DiscoverView (type, hit search, fetch from
 //  an external source, show results) but pointed at MyAnimeList (via Jikan)
-//  for manga and Comic Vine for fumetti instead of TMDB, run in parallel and
-//  merged into one list. No recent searches/filters/browse rows yet, and no
-//  tap-to-detail — there's no manga/comic detail screen to open yet either.
+//  for manga and Comic Vine for fumetti instead of TMDB. MyAnimeList is
+//  checked first; Comic Vine is only queried (and merged in) when the title
+//  isn't already a manga/manhwa/manhua there, so a manga search doesn't come
+//  back polluted with Comic Vine's own (irrelevant) hits for the same name.
+//  No recent searches/filters/browse rows yet, and no tap-to-detail — there's
+//  no manga/comic detail screen to open yet either.
 //
 //  Comic Vine results stay empty until ComicVineService.swift has a real API
 //  key configured (see that file) — manga search works right away.
@@ -42,14 +45,16 @@ struct MangaDiscoverView: View {
                     }
                     .padding(.bottom, 24)
                 }
+                // Without this, focusing the search field makes SwiftUI's
+                // default keyboard avoidance shift the whole NavigationStack
+                // (nav bar included) upward to keep the ScrollView's content
+                // clear of the keyboard — pointless here since the search
+                // field sits at the very top, nowhere near where the keyboard
+                // covers, and it's what pushed the two toolbar buttons out of
+                // reach. Inline title mode alone wasn't enough to stop it.
+                .ignoresSafeArea(.keyboard, edges: .bottom)
             }
             .navigationTitle("Scopri")
-            // A large title's expand/collapse is driven by ScrollView offset;
-            // with this screen's sparse content there's rarely enough to
-            // scroll, so the collapse could get stuck mid-transition when the
-            // keyboard shows/hides — leaving the two toolbar buttons sitting
-            // at the wrong height and out of reach. Inline sidesteps the
-            // whole mechanism, matching every other non-hero screen in Hoshi.
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: searchText) { newValue in
                 if newValue.isEmpty {
@@ -131,10 +136,18 @@ struct MangaDiscoverView: View {
         }
     }
 
-    /// Manga and comics are searched independently — one source failing
-    /// (MyAnimeList's manga search proxies live to MAL per-request and can
-    /// 504 on its own, unrelated to Comic Vine) must not wipe out whatever
-    /// the other source found.
+    /// Manga/manhwa/manhua types Comic Vine's own search is skipped for
+    /// entirely once MyAnimeList has claimed a title under one of them —
+    /// Comic Vine is a general comics database and does catalog manga
+    /// volumes too, but those hits are just noise once MAL already has the
+    /// real thing.
+    private static let mangaFamilyTypes: Set<String> = ["Manga", "Manhwa", "Manhua"]
+
+    /// MyAnimeList is always searched first. If it turns out this title is a
+    /// manga/manhwa/manhua, Comic Vine is never even queried — one source
+    /// failing (MyAnimeList's manga search proxies live to MAL per-request
+    /// and can 504 on its own) still falls through to try Comic Vine, since
+    /// at that point there's no way to know whether it was a manga.
     private func performSearch() {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -144,28 +157,37 @@ struct MangaDiscoverView: View {
         partialFailureMessage = nil
 
         Task {
-            async let mangaAttempt: (items: [MALMangaResult], error: String?) = {
-                do { return (try await MyAnimeListService.shared.searchManga(query: trimmed), nil) }
-                catch { return ([], error.localizedDescription) }
-            }()
-            async let comicsAttempt: (items: [ComicVineVolume], error: String?) = {
-                do { return (try await ComicVineService.shared.searchComics(query: trimmed), nil) }
-                catch { return ([], error.localizedDescription) }
-            }()
+            let manga: (items: [MALMangaResult], error: String?)
+            do { manga = (try await MyAnimeListService.shared.searchManga(query: trimmed), nil) }
+            catch { manga = ([], error.localizedDescription) }
 
-            let manga = await mangaAttempt
-            let comics = await comicsAttempt
+            let isMangaFamily = manga.items.contains { $0.type.map(Self.mangaFamilyTypes.contains) ?? false }
+            if isMangaFamily {
+                await MainActor.run {
+                    self.results = manga.items.map(GingaSearchResult.init(manga:))
+                    self.isSearching = false
+                }
+                return
+            }
 
-            await MainActor.run {
-                self.results = manga.items.map(GingaSearchResult.init(manga:)) + comics.items.map(GingaSearchResult.init(comic:))
-                self.isSearching = false
-
-                if let mangaError = manga.error, let comicsError = comics.error {
-                    self.searchErrorMessage = "MyAnimeList: \(mangaError)\nComic Vine: \(comicsError)"
-                } else if let mangaError = manga.error {
-                    self.partialFailureMessage = "MyAnimeList non raggiungibile (\(mangaError)) — risultati solo da Comic Vine."
-                } else if let comicsError = comics.error {
-                    self.partialFailureMessage = "Comic Vine non raggiungibile (\(comicsError)) — risultati solo da MyAnimeList."
+            do {
+                let comics = try await ComicVineService.shared.searchComics(query: trimmed)
+                await MainActor.run {
+                    self.results = manga.items.map(GingaSearchResult.init(manga:)) + comics.map(GingaSearchResult.init(comic:))
+                    self.isSearching = false
+                    if let mangaError = manga.error {
+                        self.partialFailureMessage = "MyAnimeList non raggiungibile (\(mangaError)) — risultati solo da Comic Vine."
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.results = manga.items.map(GingaSearchResult.init(manga:))
+                    self.isSearching = false
+                    if let mangaError = manga.error {
+                        self.searchErrorMessage = "MyAnimeList: \(mangaError)\nComic Vine: \(error.localizedDescription)"
+                    } else {
+                        self.partialFailureMessage = "Comic Vine non raggiungibile (\(error.localizedDescription)) — risultati solo da MyAnimeList."
+                    }
                 }
             }
         }
