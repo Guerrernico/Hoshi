@@ -109,12 +109,21 @@ struct HoshiVideoPlayerView: View {
     @State private var showStallRetry = false
 
     @State private var pipTrigger = 0
-    /// Surfaced from VideoLayerView whenever PiP can't do anything — the
-    /// only way to see why it's silently failing, since there's no way to
-    /// read console output from a build installed outside Xcode.
-    @State private var pipStatusMessage: String?
+    /// Every PiP event, oldest first — surfaced as a persistent on-screen
+    /// overlay rather than a dismissable alert. An alert can only hold one
+    /// message and presenting a second one while the first is still settling
+    /// can silently lose it, which is exactly what made the previous round
+    /// of diagnostics inconclusive: there's no way to read console output
+    /// from a build installed outside Xcode, so nothing here can afford to
+    /// be lost.
+    @State private var pipDebugLog: [String] = []
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    private func appendPiPLog(_ message: String) {
+        pipDebugLog.append(message)
+        if pipDebugLog.count > 8 { pipDebugLog.removeFirst() }
+    }
 
     init(request: HoshiPlaybackRequest, onStreamLoad: HoshiStreamLoader? = nil) {
         self.onStreamLoad = onStreamLoad
@@ -142,11 +151,15 @@ struct HoshiVideoPlayerView: View {
             if let player {
                 VideoLayerView(player: player, pipTrigger: pipTrigger,
                                videoGravity: isFilled ? .resizeAspectFill : .resizeAspect,
-                               onPiPStatus: { pipStatusMessage = $0 })
+                               onPiPStatus: { appendPiPLog($0) })
                     .ignoresSafeArea()
                     .overlay { videoLoadingOverlay }
             } else {
                 loadingViewPlaceholder
+            }
+
+            if !pipDebugLog.isEmpty {
+                pipDebugOverlay
             }
 
             if let player {
@@ -247,14 +260,6 @@ struct HoshiVideoPlayerView: View {
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
-        .alert("Picture in Picture", isPresented: Binding(
-            get: { pipStatusMessage != nil },
-            set: { if !$0 { pipStatusMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(pipStatusMessage ?? "")
-        }
         .onChange(of: videoReady) { ready in
             if ready {
                 setControlsVisible(true)
@@ -322,6 +327,28 @@ struct HoshiVideoPlayerView: View {
             ProgressView().tint(.white).scaleEffect(1.5)
             Text("Caricamento…").font(.subheadline).foregroundStyle(.white.opacity(0.6))
         }
+    }
+
+    /// Temporary PiP diagnostics — see the note on `pipDebugLog`. Sits at the
+    /// top so it doesn't fight the bottom bar, and never intercepts touches.
+    private var pipDebugOverlay: some View {
+        VStack {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(pipDebugLog.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.yellow)
+                }
+            }
+            .padding(8)
+            .background(.black.opacity(0.75))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .padding(.top, 60)
+            .padding(.horizontal, 12)
+
+            Spacer()
+        }
+        .allowsHitTesting(false)
     }
 
     // MARK: - Interaction layer
@@ -465,12 +492,7 @@ struct HoshiVideoPlayerView: View {
             isLocked: $isLocked,
             onPiP: {
                 pipTrigger += 1
-                // Temporary: confirms the tap itself reaches here at all,
-                // before anything PiP-specific runs — the previous round of
-                // diagnostics (controller/possible/error messages) never
-                // fired even once, which is only possible if this whole
-                // closure isn't running.
-                pipStatusMessage = "Pulsante PiP toccato (trigger \(pipTrigger))."
+                appendPiPLog("Toccato (trigger \(pipTrigger))")
             },
             topPadding: topPad,
             isLandscape: isLandscape

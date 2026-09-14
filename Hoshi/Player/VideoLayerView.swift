@@ -105,30 +105,32 @@ struct VideoLayerView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PlayerLayerUIView {
         let view = PlayerLayerUIView(player: player)
-        // AVPictureInPictureController(playerLayer:) silently produces a
-        // controller that never actually starts PiP if the layer isn't part
-        // of a real window yet — and at makeUIView time, SwiftUI hasn't
-        // inserted this view into the hierarchy yet, so it never is. Defer
-        // construction to didMoveToWindow, the correct "I'm actually on
-        // screen now" hook, instead of trying (and quietly failing) here.
+        // Back to building the controller right here, synchronously, exactly
+        // like Shirox-main's own VideoLayerView (the player this was ported
+        // from, confirmed to work) — a prior attempt deferred this to
+        // didMoveToWindow on a hunch that the layer needed to already be in a
+        // window, but Shirox builds it here too, so that wasn't it, and
+        // deferring only adds a dependency on a callback nothing has actually
+        // confirmed fires reliably in Hoshi's own view hierarchy.
         let coordinator = context.coordinator
-        view.onWindowAttach = { [weak view] in
-            guard let view, coordinator.pipController == nil else { return }
-            guard AVPictureInPictureController.isPictureInPictureSupported() else {
-                coordinator.onStatus?("Picture in Picture non è supportato su questo dispositivo.")
-                return
-            }
-            guard let controller = AVPictureInPictureController(playerLayer: view.playerLayer) else {
-                coordinator.onStatus?("Impossibile creare il controller Picture in Picture.")
-                return
-            }
-            controller.delegate = coordinator
-            // Lets the OS start PiP on its own when the app is backgrounded
-            // mid-playback — the other half of "doesn't work if I leave the
-            // app" is UIBackgroundModes' "audio" entry (see project settings).
-            controller.canStartPictureInPictureAutomaticallyFromInline = true
-            coordinator.pipController = controller
+        // Set immediately, not left for the first updateUIView call — the
+        // status messages a few lines down need it right away.
+        coordinator.onStatus = onPiPStatus
+        guard AVPictureInPictureController.isPictureInPictureSupported() else {
+            coordinator.onStatus?("[makeUIView] Picture in Picture non è supportato su questo dispositivo.")
+            return view
         }
+        guard let controller = AVPictureInPictureController(playerLayer: view.playerLayer) else {
+            coordinator.onStatus?("[makeUIView] AVPictureInPictureController(playerLayer:) ha restituito nil.")
+            return view
+        }
+        controller.delegate = coordinator
+        // Lets the OS start PiP on its own when the app is backgrounded
+        // mid-playback — the other half of "doesn't work if I leave the app"
+        // is UIBackgroundModes' "audio" entry (see project settings).
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        coordinator.pipController = controller
+        coordinator.onStatus?("[makeUIView] Controller creato con successo.")
         return view
     }
 
@@ -140,15 +142,17 @@ struct VideoLayerView: UIViewRepresentable {
         if pipTrigger > context.coordinator.lastPipTrigger {
             context.coordinator.lastPipTrigger = pipTrigger
             guard let pip = context.coordinator.pipController else {
-                onPiPStatus?("Picture in Picture non è ancora pronto (controller non creato). Riprova tra un istante.")
+                onPiPStatus?("[tap] pipController è nil.")
                 return
             }
             if pip.isPictureInPictureActive {
+                onPiPStatus?("[tap] Era attivo — chiamo stopPictureInPicture().")
                 pip.stopPictureInPicture()
             } else if pip.isPictureInPicturePossible {
+                onPiPStatus?("[tap] isPictureInPicturePossible = true — chiamo startPictureInPicture().")
                 pip.startPictureInPicture()
             } else {
-                onPiPStatus?("Picture in Picture non è ancora disponibile per questo video (isPictureInPicturePossible = false).")
+                onPiPStatus?("[tap] isPictureInPicturePossible = false, non posso avviarlo.")
             }
         }
     }
@@ -158,9 +162,6 @@ class PlayerLayerUIView: UIView {
     override static var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     var player: AVPlayer? { get { playerLayer.player } set { playerLayer.player = newValue } }
-    /// Called once this view actually has a window — the correct point to
-    /// build an AVPictureInPictureController (see VideoLayerView.makeUIView).
-    var onWindowAttach: (() -> Void)?
 
     init(player: AVPlayer) {
         super.init(frame: .zero)
@@ -168,11 +169,6 @@ class PlayerLayerUIView: UIView {
         playerLayer.videoGravity = .resizeAspect
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil { onWindowAttach?() }
-    }
 }
 
 // MARK: - Two-Finger Tap Overlay (UIKit tap, two touches required)
