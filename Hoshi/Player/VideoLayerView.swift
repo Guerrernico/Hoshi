@@ -39,6 +39,12 @@ struct VideoLayerView: UIViewRepresentable {
         // of only its value at the moment the button happens to be tapped.
         var possibleObservation: NSKeyValueObservation?
         var readyForDisplayObservation: NSKeyValueObservation?
+        /// Set when the button is tapped while isPictureInPicturePossible
+        /// happens to be false at that exact instant — confirmed (via the
+        /// KVO log) to flip true on its own moments later, so rather than
+        /// give up, this makes the next true transition start PiP instead of
+        /// just being logged.
+        var wantsToStartPiP = false
 
         override init() {
             super.init()
@@ -158,8 +164,17 @@ struct VideoLayerView: UIViewRepresentable {
         // the moment of a tap) should show whether it ever flips true at
         // all, and isReadyForDisplay is the layer-level property that gates
         // it, so it's worth watching directly too.
-        coordinator.possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak coordinator] _, change in
-            VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] isPictureInPicturePossible -> \(change.newValue ?? false)")
+        coordinator.possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak coordinator] pip, change in
+            let newValue = change.newValue ?? false
+            VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] isPictureInPicturePossible -> \(newValue)")
+            // The button was tapped while this was false; caught it flipping
+            // true on its own (confirmed to actually happen) — start now
+            // instead of leaving the user's tap with no effect.
+            if newValue, coordinator?.wantsToStartPiP == true {
+                coordinator?.wantsToStartPiP = false
+                VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] Diventato possibile — avvio il PiP richiesto in attesa.")
+                pip.startPictureInPicture()
+            }
         }
         coordinator.readyForDisplayObservation = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak coordinator] _, change in
             VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] isReadyForDisplay -> \(change.newValue ?? false)")
@@ -179,13 +194,18 @@ struct VideoLayerView: UIViewRepresentable {
                 return
             }
             if pip.isPictureInPictureActive {
+                context.coordinator.wantsToStartPiP = false
                 Self.deferredStatus(onPiPStatus, "[tap] Era attivo — chiamo stopPictureInPicture().")
                 pip.stopPictureInPicture()
             } else if pip.isPictureInPicturePossible {
                 Self.deferredStatus(onPiPStatus, "[tap] isPictureInPicturePossible = true — chiamo startPictureInPicture().")
                 pip.startPictureInPicture()
             } else {
-                Self.deferredStatus(onPiPStatus, "[tap] isPictureInPicturePossible = false, non posso avviarlo.")
+                // Confirmed (via the KVO log) that this flips true again on
+                // its own moments later — wait for that instead of giving up
+                // on a tap that landed in an unlucky instant.
+                context.coordinator.wantsToStartPiP = true
+                Self.deferredStatus(onPiPStatus, "[tap] isPictureInPicturePossible = false ora — in attesa che diventi vero.")
             }
         }
     }
