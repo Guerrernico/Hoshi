@@ -109,24 +109,8 @@ struct HoshiVideoPlayerView: View {
     @State private var showStallRetry = false
 
     @State private var pipTrigger = 0
-    /// Every PiP event, oldest first — surfaced as a persistent on-screen
-    /// overlay rather than a dismissable alert. An alert can only hold one
-    /// message and presenting a second one while the first is still settling
-    /// can silently lose it, which is exactly what made the previous round
-    /// of diagnostics inconclusive: there's no way to read console output
-    /// from a build installed outside Xcode, so nothing here can afford to
-    /// be lost.
-    @State private var pipDebugLog: [String] = []
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-
-    private func appendPiPLog(_ message: String) {
-        pipDebugLog.append(message)
-        // Generous cap: KVO observers alone can add several entries before
-        // the button is ever tapped, and losing early context (like whether
-        // isReadyForDisplay ever flips true) would defeat the point.
-        if pipDebugLog.count > 20 { pipDebugLog.removeFirst() }
-    }
 
     init(request: HoshiPlaybackRequest, onStreamLoad: HoshiStreamLoader? = nil) {
         self.onStreamLoad = onStreamLoad
@@ -153,16 +137,11 @@ struct HoshiVideoPlayerView: View {
 
             if let player {
                 VideoLayerView(player: player, pipTrigger: pipTrigger,
-                               videoGravity: isFilled ? .resizeAspectFill : .resizeAspect,
-                               onPiPStatus: { appendPiPLog($0) })
+                               videoGravity: isFilled ? .resizeAspectFill : .resizeAspect)
                     .ignoresSafeArea()
                     .overlay { videoLoadingOverlay }
             } else {
                 loadingViewPlaceholder
-            }
-
-            if !pipDebugLog.isEmpty {
-                pipDebugOverlay
             }
 
             if let player {
@@ -332,28 +311,6 @@ struct HoshiVideoPlayerView: View {
         }
     }
 
-    /// Temporary PiP diagnostics — see the note on `pipDebugLog`. Sits at the
-    /// top so it doesn't fight the bottom bar, and never intercepts touches.
-    private var pipDebugOverlay: some View {
-        VStack {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(pipDebugLog.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.yellow)
-                }
-            }
-            .padding(8)
-            .background(.black.opacity(0.75))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .padding(.top, 60)
-            .padding(.horizontal, 12)
-
-            Spacer()
-        }
-        .allowsHitTesting(false)
-    }
-
     // MARK: - Interaction layer
 
     @ViewBuilder
@@ -493,10 +450,7 @@ struct HoshiVideoPlayerView: View {
             title: request.title,
             onDismiss: handleDismiss,
             isLocked: $isLocked,
-            onPiP: {
-                pipTrigger += 1
-                appendPiPLog("Toccato (trigger \(pipTrigger))")
-            },
+            onPiP: { pipTrigger += 1 },
             topPadding: topPad,
             isLandscape: isLandscape
         )
@@ -543,7 +497,7 @@ struct HoshiVideoPlayerView: View {
             qualityMenuItems: nil,
             onMenuOpen: { overlayActive = true; hideTask?.cancel() },
             bottomPadding: bottomPad,
-            onNextEpisodeTap: (!request.isMovie && onStreamLoad != nil) ? { Task { @MainActor in await loadAndAdvance() } } : nil,
+            onNextEpisodeTap: (!request.isMovie && onStreamLoad != nil) ? { Task { @MainActor in await markCurrentEpisodeCompletedAndAdvance() } } : nil,
             hasActiveSkipSegment: activeSkipSegment != nil,
             skipSegments: skipSegments,
             episodeNumber: request.episodeNumber,
@@ -975,6 +929,19 @@ struct HoshiVideoPlayerView: View {
     }
 
     // MARK: - Next episode
+
+    /// The explicit "next episode" button, as opposed to an episode ending
+    /// naturally (which already reads as ~100% progress by the time
+    /// AVPlayerItemDidPlayToEndTime fires): marks whatever's currently
+    /// playing as fully watched before advancing, regardless of how far
+    /// into it playback actually got — skipping ahead means "I'm done with
+    /// this one," not "I watched half of it."
+    private func markCurrentEpisodeCompletedAndAdvance() async {
+        if case .episode(let showId, _, let seasonNumber, let episodeNumber) = mediaInfo {
+            ProgressManager.shared.markEpisodeAsWatched(showId: showId, seasonNumber: seasonNumber, episodeNumber: episodeNumber)
+        }
+        await loadAndAdvance()
+    }
 
     private func loadAndAdvance() async {
         guard let onStreamLoad, !isLoadingNextEpisode else { return }

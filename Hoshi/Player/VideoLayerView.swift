@@ -18,32 +18,23 @@ struct VideoLayerView: UIViewRepresentable {
     let player: AVPlayer
     var pipTrigger: Int = 0
     var videoGravity: AVLayerVideoGravity = .resizeAspect
-    /// Fired with a human-readable reason any time the PiP button couldn't
-    /// actually do anything — there's no way to read console output from a
-    /// build installed outside Xcode, so this is the only way to find out
-    /// *why* it's silently failing instead of guessing again.
-    var onPiPStatus: ((String) -> Void)? = nil
 
     class Coordinator: NSObject, AVPictureInPictureControllerDelegate, @unchecked Sendable {
         var pipController: AVPictureInPictureController?
         var lastPipTrigger: Int = 0
-        var onStatus: ((String) -> Void)?
         /// True only once the app has actually left the foreground while PiP
         /// was active — see the comment on `foregroundObserver` below for why
         /// this guard exists.
         private var didResignActiveWhilePiPActive = false
         private var foregroundObserver: NSObjectProtocol?
         private var resignObserver: NSObjectProtocol?
-        // KVO tokens must be retained or the observation stops immediately —
-        // tracks *why* isPictureInPicturePossible never flips to true instead
-        // of only its value at the moment the button happens to be tapped.
-        var possibleObservation: NSKeyValueObservation?
-        var readyForDisplayObservation: NSKeyValueObservation?
+        /// Retained for the lifetime of the controller — observation stops
+        /// the moment this is deallocated.
+        private var possibleObservation: NSKeyValueObservation?
         /// Set when the button is tapped while isPictureInPicturePossible
-        /// happens to be false at that exact instant — confirmed (via the
-        /// KVO log) to flip true on its own moments later, so rather than
-        /// give up, this makes the next true transition start PiP instead of
-        /// just being logged.
+        /// happens to be false at that exact instant (briefly true even
+        /// during otherwise-smooth playback) — rather than give up, this
+        /// makes the next true transition start PiP instead.
         var wantsToStartPiP = false
 
         override init() {
@@ -51,17 +42,13 @@ struct VideoLayerView: UIViewRepresentable {
             // This pair exists to auto-restore full-screen playback when the
             // user backgrounds the app (PiP auto-starts), then taps back into
             // Hoshi — stop PiP so they land back on the normal player instead
-            // of a lingering floating window. The bug: `didBecomeActive` was
-            // being treated as *always* meaning "the user just returned from
-            // elsewhere," but starting PiP itself (via the in-player button,
-            // app staying in the foreground the whole time) can also cause
-            // this notification to fire as a side effect of the new PiP
-            // window scene taking focus — which stopped PiP within 0.1s of
-            // it starting, with no failure and no error to report, exactly
-            // matching "the transition begins, then nothing." Only actually
-            // stop PiP here if the app is known to have resigned active while
-            // PiP was already running — i.e., a real background/foreground
-            // round-trip happened, not just PiP's own transition.
+            // of a lingering floating window. Only actually stop PiP here if
+            // the app is known to have resigned active while PiP was already
+            // running — i.e., a real background/foreground round-trip
+            // happened, not just PiP's own transition (which can itself
+            // cause a spurious didBecomeActive as the new PiP window scene
+            // takes focus, even with the app staying in the foreground the
+            // whole time).
             resignObserver = NotificationCenter.default.addObserver(
                 forName: UIApplication.willResignActiveNotification,
                 object: nil,
@@ -92,129 +79,63 @@ struct VideoLayerView: UIViewRepresentable {
             }
         }
 
-        func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
-            onStatus?("Avvio PiP fallito: \(error.localizedDescription)")
-        }
-
-        func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-            onStatus?("PiP avviato correttamente.")
-        }
-
-        func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-            onStatus?("PiP terminato.")
-        }
-
         func pictureInPictureController(
             _ pictureInPictureController: AVPictureInPictureController,
             restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
         ) {
             completionHandler(true)
         }
-    }
 
-    /// Every status call from inside makeUIView/updateUIView has to go
-    /// through this instead of calling onPiPStatus directly: those two are
-    /// invoked by SwiftUI *while it's already mid-update* for this exact
-    /// view, so a status message mutating HoshiVideoPlayerView's own
-    /// @State right then is a same-cycle write during a view update —
-    /// exactly the kind of change SwiftUI can silently drop instead of
-    /// rendering. Deferring one runloop tick out is the standard fix and
-    /// is what made makeUIView's own message never show up while the
-    /// button tap's message (fired from a normal, already-separate action
-    /// closure) always did.
-    private static func deferredStatus(_ callback: ((String) -> Void)?, _ message: String) {
-        guard let callback else { return }
-        DispatchQueue.main.async { callback(message) }
+        /// Watches isPictureInPicturePossible so a tap that lands while it's
+        /// momentarily false isn't wasted — see `wantsToStartPiP`.
+        func observePossible(on controller: AVPictureInPictureController) {
+            possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] pip, change in
+                guard change.newValue == true, self?.wantsToStartPiP == true else { return }
+                self?.wantsToStartPiP = false
+                pip.startPictureInPicture()
+            }
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PlayerLayerUIView {
         let view = PlayerLayerUIView(player: player)
-        // Back to building the controller right here, synchronously, exactly
-        // like Shirox-main's own VideoLayerView (the player this was ported
-        // from, confirmed to work) — a prior attempt deferred this to
-        // didMoveToWindow on a hunch that the layer needed to already be in a
-        // window, but Shirox builds it here too, so that wasn't it, and
-        // deferring only adds a dependency on a callback nothing has actually
-        // confirmed fires reliably in Hoshi's own view hierarchy.
+        // Built synchronously here, matching Shirox-main's own VideoLayerView
+        // (the player this was ported from) — AVPictureInPictureController
+        // doesn't need the layer to already be attached to a window.
         let coordinator = context.coordinator
-        // Set immediately, not left for the first updateUIView call — the
-        // status messages a few lines down need it right away.
-        coordinator.onStatus = onPiPStatus
-        guard AVPictureInPictureController.isPictureInPictureSupported() else {
-            Self.deferredStatus(coordinator.onStatus, "[makeUIView] Picture in Picture non è supportato su questo dispositivo.")
-            return view
-        }
-        guard let controller = AVPictureInPictureController(playerLayer: view.playerLayer) else {
-            Self.deferredStatus(coordinator.onStatus, "[makeUIView] AVPictureInPictureController(playerLayer:) ha restituito nil.")
+        guard AVPictureInPictureController.isPictureInPictureSupported(),
+              let controller = AVPictureInPictureController(playerLayer: view.playerLayer) else {
             return view
         }
         controller.delegate = coordinator
         // Lets the OS start PiP on its own when the app is backgrounded
-        // mid-playback — the other half of "doesn't work if I leave the app"
-        // is UIBackgroundModes' "audio" entry (see project settings).
+        // mid-playback. Requires the "audio" UIBackgroundModes entry
+        // (Hoshi/Info.plist) — without it isPictureInPicturePossible never
+        // becomes true at all.
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         coordinator.pipController = controller
-        Self.deferredStatus(coordinator.onStatus, "[makeUIView] Controller creato con successo.")
-
-        // isReadyForDisplay confirmed true while isPictureInPicturePossible
-        // stays false the whole time — can't download and inspect the built
-        // IPA's actual Info.plist from here (GitHub's artifact API refuses
-        // unauthenticated downloads even for public repos), so have the
-        // installed app read its own bundle and say what UIBackgroundModes
-        // actually contains, straight from the source of truth.
-        let backgroundModes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes")
-        Self.deferredStatus(coordinator.onStatus, "[info] UIBackgroundModes = \(String(describing: backgroundModes))")
-
-        // isPictureInPicturePossible was still false at tap time even after
-        // letting the video play for a while, which rules out "just needs
-        // more time" — watching every change (rather than only its value at
-        // the moment of a tap) should show whether it ever flips true at
-        // all, and isReadyForDisplay is the layer-level property that gates
-        // it, so it's worth watching directly too.
-        coordinator.possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak coordinator] pip, change in
-            let newValue = change.newValue ?? false
-            VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] isPictureInPicturePossible -> \(newValue)")
-            // The button was tapped while this was false; caught it flipping
-            // true on its own (confirmed to actually happen) — start now
-            // instead of leaving the user's tap with no effect.
-            if newValue, coordinator?.wantsToStartPiP == true {
-                coordinator?.wantsToStartPiP = false
-                VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] Diventato possibile — avvio il PiP richiesto in attesa.")
-                pip.startPictureInPicture()
-            }
-        }
-        coordinator.readyForDisplayObservation = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak coordinator] _, change in
-            VideoLayerView.deferredStatus(coordinator?.onStatus, "[kvo] isReadyForDisplay -> \(change.newValue ?? false)")
-        }
+        coordinator.observePossible(on: controller)
         return view
     }
 
     func updateUIView(_ uiView: PlayerLayerUIView, context: Context) {
         uiView.player = player
         uiView.playerLayer.videoGravity = videoGravity
-        context.coordinator.onStatus = onPiPStatus
 
         if pipTrigger > context.coordinator.lastPipTrigger {
             context.coordinator.lastPipTrigger = pipTrigger
-            guard let pip = context.coordinator.pipController else {
-                Self.deferredStatus(onPiPStatus, "[tap] pipController è nil.")
-                return
-            }
+            guard let pip = context.coordinator.pipController else { return }
             if pip.isPictureInPictureActive {
                 context.coordinator.wantsToStartPiP = false
-                Self.deferredStatus(onPiPStatus, "[tap] Era attivo — chiamo stopPictureInPicture().")
                 pip.stopPictureInPicture()
             } else if pip.isPictureInPicturePossible {
-                Self.deferredStatus(onPiPStatus, "[tap] isPictureInPicturePossible = true — chiamo startPictureInPicture().")
                 pip.startPictureInPicture()
             } else {
-                // Confirmed (via the KVO log) that this flips true again on
-                // its own moments later — wait for that instead of giving up
-                // on a tap that landed in an unlucky instant.
+                // Flips true again moments later even during smooth playback
+                // — wait for that instead of giving up on unlucky timing.
                 context.coordinator.wantsToStartPiP = true
-                Self.deferredStatus(onPiPStatus, "[tap] isPictureInPicturePossible = false ora — in attesa che diventi vero.")
             }
         }
     }
