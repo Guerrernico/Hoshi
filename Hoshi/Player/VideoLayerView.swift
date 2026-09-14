@@ -158,6 +158,15 @@ struct VideoLayerView: UIViewRepresentable {
         coordinator.pipController = controller
         Self.deferredStatus(coordinator.onStatus, "[makeUIView] Controller creato con successo.")
 
+        // isReadyForDisplay confirmed true while isPictureInPicturePossible
+        // stays false the whole time — can't download and inspect the built
+        // IPA's actual Info.plist from here (GitHub's artifact API refuses
+        // unauthenticated downloads even for public repos), so have the
+        // installed app read its own bundle and say what UIBackgroundModes
+        // actually contains, straight from the source of truth.
+        let backgroundModes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes")
+        Self.deferredStatus(coordinator.onStatus, "[info] UIBackgroundModes = \(String(describing: backgroundModes))")
+
         // isPictureInPicturePossible was still false at tap time even after
         // letting the video play for a while, which rules out "just needs
         // more time" — watching every change (rather than only its value at
