@@ -8,8 +8,8 @@
 //  Comic Vine for fumetti instead of TMDB. AniList is checked first; Comic
 //  Vine is only queried (and merged in) when AniList found nothing, so a
 //  manga search doesn't come back polluted with Comic Vine's own (irrelevant)
-//  hits for the same name. No recent searches/filters/browse rows yet, and no
-//  tap-to-detail — there's no manga/comic detail screen to open yet either.
+//  hits for the same name. No filters/browse rows yet, and no tap-to-detail —
+//  there's no manga/comic detail screen to open yet either.
 //
 //  Comic Vine results stay empty until ComicVineService.swift has a real API
 //  key configured (see that file) — manga search works right away.
@@ -26,6 +26,20 @@ struct MangaDiscoverView: View {
     /// returned something — shown as a small non-blocking note above the
     /// results instead of hiding a perfectly good half of them.
     @State private var partialFailureMessage: String?
+    @FocusState private var isSearchFieldFocused: Bool
+
+    /// Own storage key — deliberately not DiscoverView's "recentSearches",
+    /// which would mix anime/movie titles into this section's list (and vice
+    /// versa).
+    @AppStorage("gingaRecentSearches") private var recentSearchesData: Data = Data()
+
+    private var recentSearches: [String] {
+        (try? JSONDecoder().decode([String].self, from: recentSearchesData)) ?? []
+    }
+
+    private var isShowingRecentSearches: Bool {
+        isSearchFieldFocused && searchText.isEmpty && !recentSearches.isEmpty
+    }
 
     private let gridColumns = [GridItem(.adaptive(minimum: 100, maximum: 140), spacing: 16)]
 
@@ -89,6 +103,7 @@ struct MangaDiscoverView: View {
             TextField("", text: $searchText, prompt: Text("Cerca manga o fumetti").foregroundColor(.gray))
                 .foregroundStyle(.white)
                 .submitLabel(.search)
+                .focused($isSearchFieldFocused)
                 .onSubmit { performSearch() }
 
             if !searchText.isEmpty {
@@ -105,6 +120,59 @@ struct MangaDiscoverView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
+    private var clearRecentSearchesRow: some View {
+        HStack {
+            Spacer()
+            Button("Cancella ricerche recenti") {
+                clearRecentSearches()
+            }
+            .font(.caption)
+            .foregroundStyle(HoshiPalette.uiAccent)
+        }
+    }
+
+    private var recentSearchesList: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(recentSearches.enumerated()), id: \.offset) { index, query in
+                Button {
+                    selectRecentSearch(query)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "clock")
+                            .foregroundStyle(.gray)
+                            .font(.system(size: 14))
+
+                        Text(query)
+                            .foregroundStyle(.white)
+                            .font(.subheadline)
+                            .lineLimit(1)
+
+                        Spacer()
+
+                        Button {
+                            removeRecentSearch(at: index)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .foregroundStyle(.gray)
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if index < recentSearches.count - 1 {
+                    Divider().background(Color.white.opacity(0.1))
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .background(Color.white.opacity(0.05))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
     @ViewBuilder
     private var resultsContent: some View {
         if isSearching {
@@ -115,12 +183,21 @@ struct MangaDiscoverView: View {
             ContentUnavailableCompat(systemImage: "exclamationmark.triangle", title: "Errore", message: searchErrorMessage)
                 .padding(.top, 40)
         } else if searchText.isEmpty {
-            ContentUnavailableCompat(
-                systemImage: "magnifyingglass",
-                title: "Scopri manga e fumetti",
-                message: "Cerca un titolo per iniziare."
-            )
-            .padding(.top, 40)
+            if isShowingRecentSearches {
+                VStack(spacing: 12) {
+                    clearRecentSearchesRow
+                    recentSearchesList
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+            } else {
+                ContentUnavailableCompat(
+                    systemImage: "magnifyingglass",
+                    title: "Scopri manga e fumetti",
+                    message: "Cerca un titolo per iniziare."
+                )
+                .padding(.top, 40)
+            }
         } else if results.isEmpty {
             ContentUnavailableCompat(
                 systemImage: "questionmark.circle",
@@ -172,6 +249,7 @@ struct MangaDiscoverView: View {
                 await MainActor.run {
                     self.results = manga.items.map(GingaSearchResult.init(manga:))
                     self.isSearching = false
+                    self.addToRecentSearches(trimmed)
                 }
                 return
             }
@@ -181,6 +259,9 @@ struct MangaDiscoverView: View {
                 await MainActor.run {
                     self.results = comics.map(GingaSearchResult.init(comic:))
                     self.isSearching = false
+                    if !comics.isEmpty {
+                        self.addToRecentSearches(trimmed)
+                    }
                     if let mangaError = manga.error {
                         self.partialFailureMessage = "AniList non raggiungibile (\(mangaError)) — risultati solo da Comic Vine."
                     }
@@ -203,6 +284,33 @@ struct MangaDiscoverView: View {
                 }
             }
         }
+    }
+
+    private func selectRecentSearch(_ query: String) {
+        searchText = query
+        isSearchFieldFocused = false
+        performSearch()
+    }
+
+    private func addToRecentSearches(_ query: String) {
+        var updated = recentSearches
+        updated.removeAll { $0.caseInsensitiveCompare(query) == .orderedSame }
+        updated.insert(query, at: 0)
+        if updated.count > 10 {
+            updated = Array(updated.prefix(10))
+        }
+        recentSearchesData = (try? JSONEncoder().encode(updated)) ?? Data()
+    }
+
+    private func removeRecentSearch(at index: Int) {
+        var updated = recentSearches
+        guard index < updated.count else { return }
+        updated.remove(at: index)
+        recentSearchesData = (try? JSONEncoder().encode(updated)) ?? Data()
+    }
+
+    private func clearRecentSearches() {
+        recentSearchesData = Data()
     }
 }
 
