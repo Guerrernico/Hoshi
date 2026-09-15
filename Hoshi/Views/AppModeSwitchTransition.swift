@@ -69,20 +69,38 @@ private struct AppModeWaveRevealModifier: ViewModifier, Animatable {
         set { progress = newValue }
     }
 
+    /// `.transition(.modifier(active:identity:))` keeps applying the
+    /// `identity` configuration (progress 1) for as long as the view stays
+    /// mounted — not just for the instant the insertion animation finishes —
+    /// so a `containerSize`-sized mask here isn't a one-shot animation prop,
+    /// it sits on MangaComicsRootView permanently. `containerSize` is a
+    /// snapshot from whenever the switch button was last tapped; rotating
+    /// the device afterward doesn't re-trigger this transition, so the mask
+    /// stayed at the old (e.g. portrait) width while the content underneath
+    /// actually rotated to landscape — clipping it down to that narrower
+    /// width, black bars down both sides, hiding the leading/trailing
+    /// toolbar buttons in the process. Skipping the mask once the reveal is
+    /// done (progress >= 1) removes anything here that could ever go stale
+    /// relative to content's own current size.
+    @ViewBuilder
     func body(content: Content) -> some View {
-        let radius = waveCoverageRadius(from: origin, in: containerSize)
-        let diameter = max(4, radius * 2 * min(max(progress, 0), 1))
+        if progress >= 1 {
+            content
+        } else {
+            let radius = waveCoverageRadius(from: origin, in: containerSize)
+            let diameter = max(4, radius * 2 * min(max(progress, 0), 1))
 
-        content.mask(
-            Color.clear
-                .frame(width: containerSize.width, height: containerSize.height)
-                .overlay(
-                    Circle()
-                        .frame(width: diameter, height: diameter)
-                        .position(origin)
-                )
-                .ignoresSafeArea()
-        )
+            content.mask(
+                Color.clear
+                    .frame(width: containerSize.width, height: containerSize.height)
+                    .overlay(
+                        Circle()
+                            .frame(width: diameter, height: diameter)
+                            .position(origin)
+                    )
+                    .ignoresSafeArea()
+            )
+        }
     }
 }
 
