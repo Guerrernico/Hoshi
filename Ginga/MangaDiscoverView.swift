@@ -59,29 +59,17 @@ struct MangaDiscoverView: View {
                     .padding(.bottom, 24)
                 }
             }
-            // Applied to the whole screen, not just the ScrollView: the
-            // search field sits at the very top, nowhere near where the
-            // keyboard covers, so nothing here actually needs to shift for
-            // it. Chaining this only on the ScrollView still let the
-            // surrounding NavigationStack (nav bar and its toolbar buttons)
-            // react to the keyboard's safe area on its own — visually
-            // translating them — even after removing navigationTitle fixed
-            // them being genuinely unreachable.
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-            // Deliberately NOT .navigationTitle: even under .inline display
-            // mode, a registered navigation title still arms UIKit's
-            // large-title-collapse tracking, which watches scroll offset and
-            // (on this sparse, barely-scrollable screen) was getting stuck
-            // mid-transition exactly when the keyboard showed/hid from the
-            // search field — leaving the two toolbar buttons displaced
-            // upward and unreachable once the keyboard dismissed. A plain
-            // principal toolbar item renders the same inline-looking title
-            // with none of that machinery attached.
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Scopri").font(.headline).foregroundStyle(.white)
-                }
-            }
+            // Reverted the custom principal-toolbar-title + ignoresSafeArea(.keyboard)
+            // experiment that used to be here (meant to fix the toolbar
+            // buttons getting displaced when the keyboard showed/hid): it
+            // turned out to cause something far worse — content getting
+            // permanently stuck at whichever size was true when this screen
+            // first laid out, never updating again on rotation (black bars
+            // down the sides or top/bottom depending on which way you
+            // rotated first). Back to the plain, standard mechanism every
+            // other screen in the app uses without issue.
+            .navigationTitle("Scopri")
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: searchText) { newValue in
                 if newValue.isEmpty {
                     results = []
