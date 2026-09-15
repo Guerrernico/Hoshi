@@ -59,7 +59,13 @@ struct RootView: View {
         ZStack {
             if appMode.section == .mangaAndComics {
                 MangaComicsRootView()
-                    .transition(.hoshiModeWave(origin: resolvedOrigin, containerSize: containerSize))
+                    // TEMPORARY: swapped from .hoshiModeWave to the same
+                    // no-op transition ContentView uses, to test whether the
+                    // wave transition itself (not just its mask, already
+                    // ruled out) is what's freezing Manga/Comics content size
+                    // across rotation. Restore once that's confirmed either
+                    // way.
+                    .transition(.hoshiModeStatic)
                     .zIndex(1)
             } else {
                 ContentView()
