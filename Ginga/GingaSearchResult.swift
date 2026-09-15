@@ -3,7 +3,7 @@
 //  Hoshi
 //
 //  Common shape MangaDiscoverView's results grid renders, whichever source
-//  (MyAnimeList for manga, Comic Vine for fumetti) a given result came from —
+//  (AniList for manga, Comic Vine for fumetti) a given result came from —
 //  plays the same role MediaCardItem plays for Hoshi's own TMDB-backed search.
 //
 
@@ -21,15 +21,15 @@ struct GingaSearchResult: Identifiable {
     let imageURL: URL?
     let subtitle: String?
 
-    init(manga: MALMangaResult) {
+    init(manga: AniListMedia) {
         id = "manga_\(manga.id)"
         kind = .manga
         title = manga.displayTitle
-        imageURL = manga.images.jpg.imageUrl.flatMap(URL.init(string:))
+        imageURL = (manga.coverImage.large ?? manga.coverImage.medium).flatMap(URL.init(string:))
         if let chapters = manga.chapters, chapters > 0 {
             subtitle = "\(chapters) capitoli"
         } else {
-            subtitle = manga.status
+            subtitle = manga.friendlyStatus
         }
     }
 

@@ -4,13 +4,12 @@
 //
 //  "Scopri" tab of the Manga/Comics section. For now, just the search bar —
 //  same mechanism as Hoshi's own DiscoverView (type, hit search, fetch from
-//  an external source, show results) but pointed at MyAnimeList (via Jikan)
-//  for manga and Comic Vine for fumetti instead of TMDB. MyAnimeList is
-//  checked first; Comic Vine is only queried (and merged in) when the title
-//  isn't already a manga/manhwa/manhua there, so a manga search doesn't come
-//  back polluted with Comic Vine's own (irrelevant) hits for the same name.
-//  No recent searches/filters/browse rows yet, and no tap-to-detail — there's
-//  no manga/comic detail screen to open yet either.
+//  an external source, show results) but pointed at AniList for manga and
+//  Comic Vine for fumetti instead of TMDB. AniList is checked first; Comic
+//  Vine is only queried (and merged in) when AniList found nothing, so a
+//  manga search doesn't come back polluted with Comic Vine's own (irrelevant)
+//  hits for the same name. No recent searches/filters/browse rows yet, and no
+//  tap-to-detail — there's no manga/comic detail screen to open yet either.
 //
 //  Comic Vine results stay empty until ComicVineService.swift has a real API
 //  key configured (see that file) — manga search works right away.
@@ -149,18 +148,13 @@ struct MangaDiscoverView: View {
         }
     }
 
-    /// Manga/manhwa/manhua types Comic Vine's own search is skipped for
-    /// entirely once MyAnimeList has claimed a title under one of them —
-    /// Comic Vine is a general comics database and does catalog manga
-    /// volumes too, but those hits are just noise once MAL already has the
-    /// real thing.
-    private static let mangaFamilyTypes: Set<String> = ["Manga", "Manhwa", "Manhua"]
-
-    /// MyAnimeList is always searched first. If it turns out this title is a
-    /// manga/manhwa/manhua, Comic Vine is never even queried — one source
-    /// failing (MyAnimeList's manga search proxies live to MAL per-request
-    /// and can 504 on its own) still falls through to try Comic Vine, since
-    /// at that point there's no way to know whether it was a manga.
+    /// AniList is always searched first — `AniListService.searchManga`
+    /// already scopes its results to manga/manhwa/manhua only (see that
+    /// file), so any non-empty result here IS the answer and Comic Vine is
+    /// never even queried. One source failing (AniList itself, or before it
+    /// Jikan — see AniListService's header comment) still falls through to
+    /// try Comic Vine, since at that point there's no way to know whether it
+    /// was a manga.
     private func performSearch() {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -170,12 +164,11 @@ struct MangaDiscoverView: View {
         partialFailureMessage = nil
 
         Task {
-            let manga: (items: [MALMangaResult], error: String?)
-            do { manga = (try await MyAnimeListService.shared.searchManga(query: trimmed), nil) }
+            let manga: (items: [AniListMedia], error: String?)
+            do { manga = (try await AniListService.shared.searchManga(query: trimmed), nil) }
             catch { manga = ([], error.localizedDescription) }
 
-            let isMangaFamily = manga.items.contains { $0.type.map(Self.mangaFamilyTypes.contains) ?? false }
-            if isMangaFamily {
+            if !manga.items.isEmpty {
                 await MainActor.run {
                     self.results = manga.items.map(GingaSearchResult.init(manga:))
                     self.isSearching = false
@@ -186,20 +179,26 @@ struct MangaDiscoverView: View {
             do {
                 let comics = try await ComicVineService.shared.searchComics(query: trimmed)
                 await MainActor.run {
-                    self.results = manga.items.map(GingaSearchResult.init(manga:)) + comics.map(GingaSearchResult.init(comic:))
+                    self.results = comics.map(GingaSearchResult.init(comic:))
                     self.isSearching = false
                     if let mangaError = manga.error {
-                        self.partialFailureMessage = "MyAnimeList non raggiungibile (\(mangaError)) — risultati solo da Comic Vine."
+                        self.partialFailureMessage = "AniList non raggiungibile (\(mangaError)) — risultati solo da Comic Vine."
                     }
                 }
             } catch {
+                // Results end up empty either way here (AniList already came
+                // back with nothing, Comic Vine just failed too) — that means
+                // partialFailureMessage would never actually render (it's
+                // only shown alongside a non-empty results list), so this
+                // always goes to searchErrorMessage instead, whichever
+                // source(s) failed.
                 await MainActor.run {
-                    self.results = manga.items.map(GingaSearchResult.init(manga:))
+                    self.results = []
                     self.isSearching = false
                     if let mangaError = manga.error {
-                        self.searchErrorMessage = "MyAnimeList: \(mangaError)\nComic Vine: \(error.localizedDescription)"
+                        self.searchErrorMessage = "AniList: \(mangaError)\nComic Vine: \(error.localizedDescription)"
                     } else {
-                        self.partialFailureMessage = "Comic Vine non raggiungibile (\(error.localizedDescription)) — risultati solo da MyAnimeList."
+                        self.searchErrorMessage = "Comic Vine: \(error.localizedDescription)"
                     }
                 }
             }

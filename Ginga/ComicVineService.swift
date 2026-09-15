@@ -3,7 +3,7 @@
 //  Hoshi
 //
 //  Comic search backed by Comic Vine (comicvine.gamespot.com) — the fumetti
-//  equivalent of MyAnimeListService for manga. Unlike MyAnimeList's Jikan API,
+//  equivalent of AniListService for manga. Unlike AniList's GraphQL API,
 //  Comic Vine requires a personal (free) API key (get one at
 //  https://comicvine.gamespot.com/api/), stored below same as TMDB's own key
 //  in TMDBService.swift. If `apiKey` is ever cleared, searches silently skip
