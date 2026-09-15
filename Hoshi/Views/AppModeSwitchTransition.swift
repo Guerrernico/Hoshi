@@ -3,34 +3,30 @@
 //  Hoshi
 //
 //  Ported from Eclipse-main's own anime<->manga mode switch (SoraApp.swift —
-//  there called Kanzen/"reader mode" vs Eclipse/"media mode"): a circular
-//  wipe that grows or erases from wherever the switch button was tapped,
-//  plus a particle burst radiating from that same point.
+//  there called Kanzen/"reader mode" vs Eclipse/"media mode"): a particle
+//  burst radiating from wherever the switch button was tapped, playing
+//  alongside a plain fade/scale pop-in for whichever section is coming in.
 //
-//  Eclipse always keeps its Kanzen (manga/reader) view on top (zIndex 1)
-//  carrying the animated wipe for BOTH directions, while its Eclipse (media)
-//  view underneath never animates its own opacity (zIndex 0, always fully
-//  visible) — that asymmetry is what makes one pair of transitions look
-//  right switching either way: entering manga, the wipe grows to reveal it
-//  over the static anime view beneath; leaving manga, the wipe erases it
-//  from the same point, uncovering the (already fully visible) anime view
-//  underneath. Hoshi mirrors that exactly: MangaComicsRootView plays the
-//  wave transition, ContentView stays static.
+//  Originally MangaComicsRootView also carried a circular mask "wipe" (grows
+//  on insertion, erases on removal, ā la Eclipse's own Kanzen transition) —
+//  removed after confirming it froze that section's own content size across
+//  device rotation for as long as it stayed mounted. Wrapping real,
+//  persistent content in a custom Animatable ViewModifier + .mask() via
+//  .transition(.modifier(active:identity:)) seems to be the issue generally
+//  (a fix that made the modifier's body render nothing at rest didn't help
+//  either — the problem wasn't what it drew), not anything specific to this
+//  one effect, so it wasn't rebuilt with a different mask shape. The particle
+//  burst below is unaffected — it's a `zIndex(2)` overlay that's never itself
+//  the thing being navigated into, and has no interactive content of its own
+//  to freeze.
 //
-//  Not ported: Eclipse's `modeSwitchAnimationEnabled` settings toggle and
-//  its Reduce Motion opacity-fade fallback for the mask modifiers — the
-//  burst overlay below still checks Reduce Motion, but the wave modifiers
-//  always run since Hoshi has no equivalent settings screen to host a
-//  toggle in and this wasn't asked for.
-//
-//  The mask geometry (origin + container size) is resolved ONCE by RootView,
-//  in plain values, and handed down here — not re-derived per animation frame
-//  via a `GeometryReader` nested inside `.mask()`. That nesting (a
-//  GeometryReader whose named-coordinate-space lookup has to be re-run on
-//  every one of the ~50 frames of an 0.82s transition) is what was locking
-//  the whole app up on tap: the mask's own layout pass depends on the very
-//  ancestor that's mid-transition, and iOS's geometry solver never converges.
-//  Passing already-resolved CGPoint/CGSize values sidesteps that entirely.
+//  The origin/container-size geometry is resolved ONCE by RootView, in plain
+//  values, and handed down here — not re-derived per animation frame via a
+//  `GeometryReader` nested in this overlay. That nesting (a GeometryReader
+//  whose named-coordinate-space lookup has to be re-run on every one of the
+//  ~50 frames of an 0.82s transition) is what was locking the whole app up
+//  on tap, back when this used a mask. Passing already-resolved CGPoint/
+//  CGSize values sidesteps that regardless.
 //
 
 import SwiftUI
@@ -58,82 +54,10 @@ struct AppModeRootFramePreferenceKey: PreferenceKey {
     }
 }
 
-// MARK: - Wave mask modifiers
-
-private struct AppModeWaveRevealModifier: ViewModifier, Animatable {
-    var progress: CGFloat
-    let origin: CGPoint
-    let containerSize: CGSize
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    /// `.transition(.modifier(active:identity:))` keeps applying the
-    /// `identity` configuration (progress 1) for as long as the view stays
-    /// mounted — not just for the instant the insertion animation finishes —
-    /// so a `containerSize`-sized mask here isn't a one-shot animation prop,
-    /// it sits on MangaComicsRootView permanently. `containerSize` is a
-    /// snapshot from whenever the switch button was last tapped; rotating
-    /// the device afterward doesn't re-trigger this transition, so the mask
-    /// stayed at the old (e.g. portrait) width while the content underneath
-    /// actually rotated to landscape — clipping it down to that narrower
-    /// width, black bars down both sides, hiding the leading/trailing
-    /// toolbar buttons in the process. Skipping the mask once the reveal is
-    /// done (progress >= 1) removes anything here that could ever go stale
-    /// relative to content's own current size.
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if progress >= 1 {
-            content
-        } else {
-            let radius = waveCoverageRadius(from: origin, in: containerSize)
-            let diameter = max(4, radius * 2 * min(max(progress, 0), 1))
-
-            content.mask(
-                Color.clear
-                    .frame(width: containerSize.width, height: containerSize.height)
-                    .overlay(
-                        Circle()
-                            .frame(width: diameter, height: diameter)
-                            .position(origin)
-                    )
-                    .ignoresSafeArea()
-            )
-        }
-    }
-}
-
-private struct AppModeWaveCutoutModifier: ViewModifier, Animatable {
-    var progress: CGFloat
-    let origin: CGPoint
-    let containerSize: CGSize
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        let radius = waveCoverageRadius(from: origin, in: containerSize)
-        let diameter = radius * 2 * min(max(progress, 0), 1)
-
-        content.mask(
-            ZStack {
-                Rectangle()
-                Circle()
-                    .frame(width: diameter, height: diameter)
-                    .position(origin)
-                    .blendMode(.destinationOut)
-            }
-            .frame(width: containerSize.width, height: containerSize.height)
-            .compositingGroup()
-            .ignoresSafeArea()
-        )
-    }
-}
+// MARK: - Static-side modifier
 
 /// The static side of the switch — always fully visible, on both insertion
-/// and removal, so only the manga wave transition carries the animation.
+/// and removal, so only whichever section is coming in animates.
 private struct AppModeKeepAliveModifier: ViewModifier, Animatable {
     var progress: CGFloat
     var animatableData: CGFloat {
@@ -157,25 +81,8 @@ private func waveCoverageRadius(from origin: CGPoint, in size: CGSize) -> CGFloa
 }
 
 extension AnyTransition {
-    /// Applied to MangaComicsRootView: grows a circular reveal from `origin`
-    /// on insertion, erases a circular cutout from `origin` on removal.
-    /// `origin` and `containerSize` must already be resolved to RootView's
-    /// own coordinate space — see the note at the top of this file.
-    static func hoshiModeWave(origin: CGPoint, containerSize: CGSize) -> AnyTransition {
-        .asymmetric(
-            insertion: .modifier(
-                active: AppModeWaveRevealModifier(progress: 0, origin: origin, containerSize: containerSize),
-                identity: AppModeWaveRevealModifier(progress: 1, origin: origin, containerSize: containerSize)
-            ),
-            removal: .modifier(
-                active: AppModeWaveCutoutModifier(progress: 1, origin: origin, containerSize: containerSize),
-                identity: AppModeWaveCutoutModifier(progress: 0, origin: origin, containerSize: containerSize)
-            )
-        )
-    }
-
     /// Applied to ContentView: no visual transition of its own — it just
-    /// stays put while the manga view above it wipes in or out.
+    /// stays put while whichever section is coming in animates over it.
     static var hoshiModeStatic: AnyTransition {
         .modifier(
             active: AppModeKeepAliveModifier(progress: 1),

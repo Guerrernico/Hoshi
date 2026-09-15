@@ -3,11 +3,19 @@
 //  Hoshi
 //
 //  Top-level switch between Hoshi's two sections — see AppMode.swift. The
-//  switch itself plays the circular-wave transition ported from Eclipse-main
-//  (see Views/AppModeSwitchTransition.swift): MangaComicsRootView always
-//  carries the animated wipe, ContentView always stays static underneath,
-//  which is what makes the same transition pair read correctly in both
-//  switch directions.
+//  switch plays the particle burst ported from Eclipse-main (see
+//  Views/AppModeSwitchTransition.swift) plus a fade/scale pop for whichever
+//  section is coming in; ContentView always stays static underneath.
+//
+//  MangaComicsRootView used to carry a circular-wave *mask* transition
+//  instead of the fade/scale — confirmed (by testing) to freeze that
+//  section's own content size across device rotation for as long as it
+//  stayed mounted, evidently something about wrapping real, persistent
+//  content in a custom Animatable ViewModifier + .mask() via
+//  .transition(.modifier(active:identity:)), not specific to what that
+//  modifier actually drew (a fix that made it draw nothing at rest didn't
+//  help either). Swapped to a plain, built-in SwiftUI transition, which
+//  doesn't have this problem.
 //
 //  RootView's own frame (in `.global` coordinates) is measured once here,
 //  outside the transitioning content, and used to turn the switch button's
@@ -59,13 +67,10 @@ struct RootView: View {
         ZStack {
             if appMode.section == .mangaAndComics {
                 MangaComicsRootView()
-                    // TEMPORARY: swapped from .hoshiModeWave to the same
-                    // no-op transition ContentView uses, to test whether the
-                    // wave transition itself (not just its mask, already
-                    // ruled out) is what's freezing Manga/Comics content size
-                    // across rotation. Restore once that's confirmed either
-                    // way.
-                    .transition(.hoshiModeStatic)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .center)),
+                        removal: .opacity
+                    ))
                     .zIndex(1)
             } else {
                 ContentView()
