@@ -12,6 +12,7 @@ struct MoviesLibraryView: View {
     @State private var newFolderName = ""
     @State private var renamingFolderId: UUID?
     @State private var renameText = ""
+    @State private var sortOption: LibrarySortOption = .byAddedDesc
 
     private var rootItems: [LibraryItem] {
         libraryManager.data.movieItems
@@ -25,13 +26,14 @@ struct MoviesLibraryView: View {
         rootItems.isEmpty && folders.isEmpty
     }
 
-    /// Root items and top-level folders pooled into one ordered list, newest
-    /// first — the same LibrarySorter/LibraryFolderDisplayEntry mechanism
+    /// Root items and top-level folders pooled into one ordered list — the
+    /// same LibrarySorter/LibraryFolderDisplayEntry mechanism
     /// LibraryFolderDetailView already uses to mix a folder's own items and
-    /// subfolders, reused here so the library reads as a single list instead
-    /// of a separate "I tuoi titoli" shelf sitting above the folders.
+    /// subfolders (same sort menu too), reused here so the library reads as
+    /// a single list instead of a separate "I tuoi titoli" shelf sitting
+    /// above the folders.
     private var sortedEntries: [LibraryFolderDisplayEntry] {
-        LibrarySorter.sort(items: rootItems, subfolders: folders, by: .byAddedDesc)
+        LibrarySorter.sort(items: rootItems, subfolders: folders, by: sortOption)
     }
 
     var body: some View {
@@ -58,6 +60,25 @@ struct MoviesLibraryView: View {
             .navigationTitle("Film e Serie TV")
             .hoshiSwitchToMangaButton()
             .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        ForEach(LibrarySortOption.allCases, id: \.self) { option in
+                            Button {
+                                sortOption = option
+                            } label: {
+                                if sortOption == option {
+                                    Label(option.label, systemImage: "checkmark")
+                                } else {
+                                    Text(option.label)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Ordina")
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showingCreateFolder = true
