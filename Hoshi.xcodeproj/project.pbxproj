@@ -83,6 +83,18 @@
 		AA0000000000000000000203 /* ComicVineModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000204 /* ComicVineModels.swift */; };
 		AA0000000000000000000205 /* ComicVineService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000206 /* ComicVineService.swift */; };
 		AA0000000000000000000207 /* GingaSearchResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000208 /* GingaSearchResult.swift */; };
+		AA0000000000000000000300 /* MangaLibraryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000301 /* MangaLibraryManager.swift */; };
+		AA0000000000000000000302 /* MangaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000303 /* MangaDetailView.swift */; };
+		AA0000000000000000000304 /* MangaReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000305 /* MangaReaderView.swift */; };
+		AA0000000000000000000306 /* MangaJSController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000307 /* MangaJSController.swift */; };
+		AA0000000000000000000308 /* MangaJSController-Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000309 /* MangaJSController-Search.swift */; };
+		AA0000000000000000000310 /* MangaJSController-Chapters.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000311 /* MangaJSController-Chapters.swift */; };
+		AA0000000000000000000312 /* MangaJSController-Pages.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000313 /* MangaJSController-Pages.swift */; };
+		AA0000000000000000000314 /* MangaServicesEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000315 /* MangaServicesEntity.swift */; };
+		AA0000000000000000000316 /* MangaServiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000317 /* MangaServiceStore.swift */; };
+		AA0000000000000000000318 /* MangaServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000319 /* MangaServiceManager.swift */; };
+		AA0000000000000000000320 /* MangaFeaturedModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000321 /* MangaFeaturedModules.swift */; };
+		AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */; };
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
@@ -175,6 +187,18 @@
 		AA0000000000000000000204 /* ComicVineModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicVineModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000206 /* ComicVineService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicVineService.swift; sourceTree = "<group>"; };
 		AA0000000000000000000208 /* GingaSearchResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaSearchResult.swift; sourceTree = "<group>"; };
+		AA0000000000000000000301 /* MangaLibraryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaLibraryManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000303 /* MangaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaDetailView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000305 /* MangaReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaReaderView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000307 /* MangaJSController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaJSController.swift; sourceTree = "<group>"; };
+		AA0000000000000000000309 /* MangaJSController-Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MangaJSController-Search.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000311 /* MangaJSController-Chapters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MangaJSController-Chapters.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000313 /* MangaJSController-Pages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MangaJSController-Pages.swift"; sourceTree = "<group>"; };
+		AA0000000000000000000315 /* MangaServicesEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServicesEntity.swift; sourceTree = "<group>"; };
+		AA0000000000000000000317 /* MangaServiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceStore.swift; sourceTree = "<group>"; };
+		AA0000000000000000000319 /* MangaServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000321 /* MangaFeaturedModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaFeaturedModules.swift; sourceTree = "<group>"; };
+		AA0000000000000000000324 /* MangaServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = MangaServiceModels.xcdatamodel; sourceTree = "<group>"; };
 		AA0000000000000000000209 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
@@ -307,6 +331,22 @@
 			path = Modules;
 			sourceTree = "<group>";
 		};
+		AA0000000000000000000322 /* Modules */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000307 /* MangaJSController.swift */,
+				AA0000000000000000000309 /* MangaJSController-Search.swift */,
+				AA0000000000000000000311 /* MangaJSController-Chapters.swift */,
+				AA0000000000000000000313 /* MangaJSController-Pages.swift */,
+				AA0000000000000000000315 /* MangaServicesEntity.swift */,
+				AA0000000000000000000317 /* MangaServiceStore.swift */,
+				AA0000000000000000000319 /* MangaServiceManager.swift */,
+				AA0000000000000000000321 /* MangaFeaturedModules.swift */,
+				AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */,
+			);
+			path = Modules;
+			sourceTree = "<group>";
+		};
 		AA0000000000000000000074 /* Algorithm */ = {
 			isa = PBXGroup;
 			children = (
@@ -366,6 +406,10 @@
 				AA0000000000000000000204 /* ComicVineModels.swift */,
 				AA0000000000000000000206 /* ComicVineService.swift */,
 				AA0000000000000000000208 /* GingaSearchResult.swift */,
+				AA0000000000000000000301 /* MangaLibraryManager.swift */,
+				AA0000000000000000000303 /* MangaDetailView.swift */,
+				AA0000000000000000000305 /* MangaReaderView.swift */,
+				AA0000000000000000000322 /* Modules */,
 			);
 			path = Ginga;
 			sourceTree = "<group>";
@@ -419,6 +463,16 @@
 			);
 			currentVersion = AA0000000000000000000098 /* ServiceModels.xcdatamodel */;
 			path = ServiceModels.xcdatamodeld;
+			sourceTree = "<group>";
+			versionGroupType = wrapper.xcdatamodel;
+		};
+		AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */ = {
+			isa = XCVersionGroup;
+			children = (
+				AA0000000000000000000324 /* MangaServiceModels.xcdatamodel */,
+			);
+			currentVersion = AA0000000000000000000324 /* MangaServiceModels.xcdatamodel */;
+			path = MangaServiceModels.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;
 		};
@@ -565,6 +619,18 @@
 				AA0000000000000000000203 /* ComicVineModels.swift in Sources */,
 				AA0000000000000000000205 /* ComicVineService.swift in Sources */,
 				AA0000000000000000000207 /* GingaSearchResult.swift in Sources */,
+				AA0000000000000000000300 /* MangaLibraryManager.swift in Sources */,
+				AA0000000000000000000302 /* MangaDetailView.swift in Sources */,
+				AA0000000000000000000304 /* MangaReaderView.swift in Sources */,
+				AA0000000000000000000306 /* MangaJSController.swift in Sources */,
+				AA0000000000000000000308 /* MangaJSController-Search.swift in Sources */,
+				AA0000000000000000000310 /* MangaJSController-Chapters.swift in Sources */,
+				AA0000000000000000000312 /* MangaJSController-Pages.swift in Sources */,
+				AA0000000000000000000314 /* MangaServicesEntity.swift in Sources */,
+				AA0000000000000000000316 /* MangaServiceStore.swift in Sources */,
+				AA0000000000000000000318 /* MangaServiceManager.swift in Sources */,
+				AA0000000000000000000320 /* MangaFeaturedModules.swift in Sources */,
+				AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */,
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,

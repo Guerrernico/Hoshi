@@ -1,0 +1,257 @@
+//
+//  MangaDetailView.swift
+//  Hoshi
+//
+//  The manga counterpart to Hoshi's own MediaDetailView — much simpler by
+//  design (rudimentary-but-functional first pass): cover, title, save/
+//  remove from library, and a chapter list. Unlike the anime side (TMDB
+//  gives a season/episode structure ahead of time, independent of any
+//  module), AniList's own chapter count is frequently null for anything
+//  still ongoing (One Piece included) — so instead of a two-step "abstract
+//  chapter list, then resolve a source per tap", this searches every active
+//  manga module for the title up front and builds the chapter list directly
+//  from whichever matched, merging by chapter number so a chapter more than
+//  one module has shows a source picker instead of just picking one
+//  silently.
+//
+
+import SwiftUI
+
+struct MangaChapterSource: Identifiable {
+    let id = UUID()
+    let service: MangaService
+    let href: String
+}
+
+private struct MangaChapterEntry: Identifiable {
+    let number: Double
+    var sources: [MangaChapterSource]
+    var id: Double { number }
+}
+
+struct MangaDetailView: View {
+    let mangaId: Int
+    let title: String
+    let coverURL: String?
+    let statusText: String?
+
+    @StateObject private var serviceManager = MangaServiceManager.shared
+    @StateObject private var libraryManager = MangaLibraryManager.shared
+
+    @State private var isSearching = true
+    @State private var chapters: [MangaChapterEntry] = []
+    @State private var pendingSourcePicker: MangaChapterEntry?
+    @State private var readerTarget: MangaReaderTarget?
+
+    private var isSaved: Bool { libraryManager.isSaved(id: mangaId) }
+
+    var body: some View {
+        ZStack {
+            HoshiBackground()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    chaptersSection
+                }
+                .padding()
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .task { await searchModules() }
+        .confirmationDialog("Scegli la fonte", isPresented: isShowingSourcePicker, titleVisibility: .visible) {
+            sourcePickerButtons
+        }
+        .fullScreenCover(item: $readerTarget) { target in
+            MangaReaderView(mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
+        }
+        .tint(.white)
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 16) {
+            AsyncImage(url: coverURL.flatMap(URL.init(string:))) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.1))
+                        .overlay(Image(systemName: "book").foregroundStyle(.white.opacity(0.4)))
+                }
+            }
+            .frame(width: 110, height: 165)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
+
+                if let statusText {
+                    Text(statusText)
+                        .font(.caption)
+                        .foregroundStyle(.gray)
+                }
+
+                Button {
+                    libraryManager.toggle(MangaLibraryItem(id: mangaId, title: title, coverURL: coverURL, totalChapters: chapters.map(\.number).max().map { Int($0) }))
+                } label: {
+                    Label(isSaved ? "Nella libreria" : "Aggiungi alla libreria", systemImage: isSaved ? "checkmark.circle.fill" : "plus.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isSaved ? .green : HoshiPalette.uiAccent)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var chaptersSection: some View {
+        if isSearching {
+            HStack {
+                Spacer()
+                ProgressView("Ricerca fonti...").tint(.white).foregroundStyle(.white)
+                Spacer()
+            }
+            .padding(.top, 24)
+        } else if serviceManager.activeServices.isEmpty {
+            ContentUnavailableCompat(
+                systemImage: "square.stack.3d.up",
+                title: "Nessun modulo attivo",
+                message: "Vai su Moduli, nella sezione Scopri, per aggiungerne e attivarne uno."
+            )
+            .padding(.top, 24)
+        } else if chapters.isEmpty {
+            ContentUnavailableCompat(
+                systemImage: "questionmark.circle",
+                title: "Nessuna fonte trovata",
+                message: "Nessun modulo attivo ha trovato \"\(title)\"."
+            )
+            .padding(.top, 24)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Capitoli")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(.bottom, 8)
+
+                ForEach(chapters.reversed()) { entry in
+                    Button {
+                        selectChapter(entry)
+                    } label: {
+                        HStack {
+                            Text("Capitolo \(formattedNumber(entry.number))")
+                                .foregroundStyle(.white)
+                            if entry.sources.count > 1 {
+                                Text("\(entry.sources.count) fonti")
+                                    .font(.caption2)
+                                    .foregroundStyle(.gray)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.gray)
+                        }
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Divider().background(Color.white.opacity(0.1))
+                }
+            }
+        }
+    }
+
+    private var isShowingSourcePicker: Binding<Bool> {
+        Binding(get: { pendingSourcePicker != nil }, set: { if !$0 { pendingSourcePicker = nil } })
+    }
+
+    @ViewBuilder
+    private var sourcePickerButtons: some View {
+        if let pendingSourcePicker {
+            ForEach(pendingSourcePicker.sources) { source in
+                Button(source.service.metadata.sourceName) {
+                    self.pendingSourcePicker = nil
+                    readerTarget = MangaReaderTarget(chapterNumber: pendingSourcePicker.number, source: source)
+                }
+            }
+        }
+        Button("Annulla", role: .cancel) { pendingSourcePicker = nil }
+    }
+
+    private func selectChapter(_ entry: MangaChapterEntry) {
+        if entry.sources.count == 1, let source = entry.sources.first {
+            readerTarget = MangaReaderTarget(chapterNumber: entry.number, source: source)
+        } else {
+            pendingSourcePicker = entry
+        }
+    }
+
+    private func formattedNumber(_ number: Double) -> String {
+        number.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(number)) : String(number)
+    }
+
+    /// Searches every active module for `title`, keeps each module's best
+    /// match by similarity (no fixed quality bar — with usually just one or
+    /// two modules active, a lenient floor beats silently finding nothing),
+    /// then fetches that match's own chapter list and merges everything by
+    /// chapter number.
+    ///
+    /// `@MainActor` so the `chapters`/`isSearching` writes at the end are
+    /// guaranteed on the main actor regardless of which thread the group's
+    /// tasks (or the completion-handler-driven continuations inside them)
+    /// happened to resume on — those inner tasks still run concurrently
+    /// off-main themselves, since `group.addTask` closures are independently
+    /// scheduled `@Sendable` work, not isolated by this function's own actor.
+    @MainActor
+    private func searchModules() async {
+        let results = await serviceManager.searchInActiveServices(query: title)
+
+        // Each task returns its own (service, chapters) pair rather than
+        // mutating a shared dictionary — group.addTask closures run
+        // concurrently, so merging happens afterward, sequentially, in the
+        // `for await` loop below instead.
+        var perServiceChapters: [(service: MangaService, chapters: [MangaChapterLink])] = []
+
+        await withTaskGroup(of: (MangaService, [MangaChapterLink])?.self) { group in
+            for (service, items) in results {
+                guard let best = bestMatch(in: items) else { continue }
+                group.addTask {
+                    let controller = MangaJSController()
+                    controller.loadScript(service.jsScript)
+                    let list: [MangaChapterLink] = await withCheckedContinuation { continuation in
+                        controller.fetchChapters(url: best.href) { continuation.resume(returning: $0) }
+                    }
+                    return list.isEmpty ? nil : (service, list)
+                }
+            }
+            for await result in group {
+                if let result { perServiceChapters.append(result) }
+            }
+        }
+
+        var merged: [Double: [MangaChapterSource]] = [:]
+        for (service, list) in perServiceChapters {
+            for chapter in list {
+                merged[chapter.number, default: []].append(MangaChapterSource(service: service, href: chapter.href))
+            }
+        }
+
+        chapters = merged.map { MangaChapterEntry(number: $0.key, sources: $0.value) }.sorted { $0.number < $1.number }
+        isSearching = false
+    }
+
+    private func bestMatch(in items: [MangaSearchItem]) -> MangaSearchItem? {
+        items.map { (item: $0, score: AlgorithmManager.shared.calculateSimilarity(original: title, result: $0.title)) }
+            .filter { $0.score >= 0.3 }
+            .max { $0.score < $1.score }?
+            .item
+    }
+}
+
+struct MangaReaderTarget: Identifiable {
+    let id = UUID()
+    let chapterNumber: Double
+    let source: MangaChapterSource
+}

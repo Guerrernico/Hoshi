@@ -8,8 +8,9 @@
 //  Comic Vine for fumetti instead of TMDB. AniList is checked first; Comic
 //  Vine is only queried (and merged in) when AniList found nothing, so a
 //  manga search doesn't come back polluted with Comic Vine's own (irrelevant)
-//  hits for the same name. No filters/browse rows yet, and no tap-to-detail —
-//  there's no manga/comic detail screen to open yet either.
+//  hits for the same name. No filters/browse rows yet. Tapping a manga
+//  result opens MangaDetailView; comics don't go anywhere yet — no detail
+//  screen or modules for them (out of scope for now).
 //
 //  Comic Vine results stay empty until ComicVineService.swift has a real API
 //  key configured (see that file) — manga search works right away.
@@ -32,6 +33,7 @@ struct MangaDiscoverView: View {
     /// which would mix anime/movie titles into this section's list (and vice
     /// versa).
     @AppStorage("gingaRecentSearches") private var recentSearchesData: Data = Data()
+    @State private var selectedResult: GingaSearchResult?
 
     private var recentSearches: [String] {
         (try? JSONDecoder().decode([String].self, from: recentSearchesData)) ?? []
@@ -79,8 +81,23 @@ struct MangaDiscoverView: View {
             }
             .hoshiSwitchToAnimeButton()
             .hoshiMangaModulesToolbarButton()
+            .navigationDestination(isPresented: isShowingDetail) {
+                if let selectedResult, let mangaId = selectedResult.mangaId {
+                    MangaDetailView(mangaId: mangaId, title: selectedResult.title, coverURL: selectedResult.imageURL?.absoluteString, statusText: selectedResult.statusText)
+                }
+            }
         }
         .tint(.white)
+    }
+
+    /// `.navigationDestination(item:)` needs iOS 17; this bridges the same
+    /// behavior down to Hoshi's iOS 16 deployment target — same pattern
+    /// DiscoverView/AnimeLibraryView already use.
+    private var isShowingDetail: Binding<Bool> {
+        Binding(
+            get: { selectedResult != nil },
+            set: { isPresented in if !isPresented { selectedResult = nil } }
+        )
     }
 
     private var searchBar: some View {
@@ -206,6 +223,12 @@ struct MangaDiscoverView: View {
                 LazyVGrid(columns: gridColumns, spacing: 16) {
                     ForEach(results) { result in
                         GingaResultCard(result: result)
+                            // Comics have nowhere to go yet — no detail
+                            // screen, no comic modules (out of scope for
+                            // now, see the file header).
+                            .onTapGesture {
+                                if result.kind == .manga { selectedResult = result }
+                            }
                     }
                 }
                 .padding(.horizontal)
