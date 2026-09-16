@@ -43,7 +43,25 @@ struct MangaDetailView: View {
     @State private var pendingSourcePicker: MangaChapterEntry?
     @State private var readerTarget: MangaReaderTarget?
 
+    /// What's actually sent to the modules — starts as `title` (AniList's
+    /// own) but can be overridden, same idea as ModulesSearchResultsSheet's
+    /// title editor on the anime side: AniList sometimes only has the
+    /// English name for a title modules only index under its Italian one
+    /// (or vice versa), so the displayed title and the search query need to
+    /// be free to diverge.
+    @State private var searchTitle: String
+    @State private var showingTitleEditor = false
+    @State private var titleEditorText = ""
+
     private var isSaved: Bool { libraryManager.isSaved(id: mangaId) }
+
+    init(mangaId: Int, title: String, coverURL: String?, statusText: String?) {
+        self.mangaId = mangaId
+        self.title = title
+        self.coverURL = coverURL
+        self.statusText = statusText
+        _searchTitle = State(initialValue: title)
+    }
 
     var body: some View {
         ZStack {
@@ -67,6 +85,18 @@ struct MangaDetailView: View {
         .fullScreenCover(item: $readerTarget) { target in
             MangaReaderView(mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
         }
+        .alert("Modifica titolo di ricerca", isPresented: $showingTitleEditor) {
+            TextField("Titolo per la ricerca nei moduli", text: $titleEditorText)
+            Button("Cerca") {
+                let trimmed = titleEditorText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                searchTitle = trimmed
+                Task { await searchModules() }
+            }
+            Button("Annulla", role: .cancel) {}
+        } message: {
+            Text("Usato solo per cercare nei moduli — utile se AniList e i moduli hanno il titolo in lingue diverse.")
+        }
         .tint(.white)
     }
 
@@ -85,9 +115,26 @@ struct MangaDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
+                Button {
+                    titleEditorText = searchTitle
+                    showingTitleEditor = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.white)
+                        Image(systemName: "pencil.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(HoshiPalette.uiAccent)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                if searchTitle != title {
+                    Text("Ricerca moduli: \"\(searchTitle)\"")
+                        .font(.caption2)
+                        .foregroundStyle(HoshiPalette.uiAccent)
+                }
 
                 if let statusText {
                     Text(statusText)
@@ -127,7 +174,7 @@ struct MangaDetailView: View {
             ContentUnavailableCompat(
                 systemImage: "questionmark.circle",
                 title: "Nessuna fonte trovata",
-                message: "Nessun modulo attivo ha trovato \"\(title)\"."
+                message: "Nessun modulo attivo ha trovato \"\(searchTitle)\"."
             )
             .padding(.top, 24)
         } else {
@@ -192,11 +239,14 @@ struct MangaDetailView: View {
         number.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(number)) : String(number)
     }
 
-    /// Searches every active module for `title`, keeps each module's best
-    /// match by similarity (no fixed quality bar — with usually just one or
-    /// two modules active, a lenient floor beats silently finding nothing),
-    /// then fetches that match's own chapter list and merges everything by
-    /// chapter number.
+    /// Searches every active module for `searchTitle` (defaults to `title`,
+    /// AniList's own — see the title-editor button in `header`), keeps each
+    /// module's best match by similarity (no fixed quality bar — with
+    /// usually just one or two modules active, a lenient floor beats
+    /// silently finding nothing), then fetches that match's own chapter
+    /// list and merges everything by chapter number. Also callable again
+    /// after the title editor commits a new `searchTitle`, so it resets the
+    /// previous results first rather than just appending to them.
     ///
     /// `@MainActor` so the `chapters`/`isSearching` writes at the end are
     /// guaranteed on the main actor regardless of which thread the group's
@@ -206,7 +256,10 @@ struct MangaDetailView: View {
     /// scheduled `@Sendable` work, not isolated by this function's own actor.
     @MainActor
     private func searchModules() async {
-        let results = await serviceManager.searchInActiveServices(query: title)
+        isSearching = true
+        chapters = []
+
+        let results = await serviceManager.searchInActiveServices(query: searchTitle)
 
         // Each task returns its own (service, chapters) pair rather than
         // mutating a shared dictionary — group.addTask closures run
@@ -243,7 +296,7 @@ struct MangaDetailView: View {
     }
 
     private func bestMatch(in items: [MangaSearchItem]) -> MangaSearchItem? {
-        items.map { (item: $0, score: AlgorithmManager.shared.calculateSimilarity(original: title, result: $0.title)) }
+        items.map { (item: $0, score: AlgorithmManager.shared.calculateSimilarity(original: searchTitle, result: $0.title)) }
             .filter { $0.score >= 0.3 }
             .max { $0.score < $1.score }?
             .item
