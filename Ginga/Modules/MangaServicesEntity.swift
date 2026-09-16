@@ -34,10 +34,6 @@ public struct MangaService: Identifiable, Hashable, Codable {
     let url: String
     let isActive: Bool
     let sortIndex: Int64
-
-    /// Same `bundled://` marker convention as the video Service — see
-    /// MangaFeaturedModules.
-    var isBundled: Bool { url.hasPrefix("bundled://") }
 }
 
 @objc(MangaServiceEntity)

@@ -125,8 +125,42 @@ struct MangaReaderView: View {
             loadError = "Impossibile caricare le pagine di questo capitolo."
         } else {
             pages = result
+            prefetchPages(result)
         }
         isLoading = false
+    }
+
+    /// AsyncImage only starts downloading a page once it's about to scroll
+    /// into view, so every page felt like waiting on its own fresh request.
+    /// Warms the shared URLCache (already configured app-wide, see
+    /// TMDBService.configureSharedImageCache) for the whole chapter up
+    /// front, a handful of pages at a time, so by the time the reader
+    /// actually needs one it's usually already downloaded — AsyncImage
+    /// still does the real display/decoding, this just gets the bytes in
+    /// place early. Not scoped to `@MainActor`: purely a background cache
+    /// warm-up, touches no view state.
+    private nonisolated func prefetchPages(_ urls: [String]) {
+        Task.detached(priority: .utility) {
+            await withTaskGroup(of: Void.self) { group in
+                var iterator = urls.makeIterator()
+                // Bounded concurrency — downloading all ~15-20 pages at once
+                // would fight the pages actually on screen for bandwidth.
+                for _ in 0..<4 {
+                    guard let next = iterator.next() else { break }
+                    group.addTask { await Self.prefetch(next) }
+                }
+                while await group.next() != nil {
+                    if let next = iterator.next() {
+                        group.addTask { await Self.prefetch(next) }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func prefetch(_ urlString: String) async {
+        guard let url = URL(string: urlString) else { return }
+        _ = try? await URLSession.shared.data(from: url)
     }
 
     private func formattedNumber(_ number: Double) -> String {

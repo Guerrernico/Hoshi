@@ -93,7 +93,6 @@
 		AA0000000000000000000314 /* MangaServicesEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000315 /* MangaServicesEntity.swift */; };
 		AA0000000000000000000316 /* MangaServiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000317 /* MangaServiceStore.swift */; };
 		AA0000000000000000000318 /* MangaServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000319 /* MangaServiceManager.swift */; };
-		AA0000000000000000000320 /* MangaFeaturedModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000321 /* MangaFeaturedModules.swift */; };
 		AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */; };
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
@@ -197,7 +196,6 @@
 		AA0000000000000000000315 /* MangaServicesEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServicesEntity.swift; sourceTree = "<group>"; };
 		AA0000000000000000000317 /* MangaServiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000319 /* MangaServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceManager.swift; sourceTree = "<group>"; };
-		AA0000000000000000000321 /* MangaFeaturedModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaFeaturedModules.swift; sourceTree = "<group>"; };
 		AA0000000000000000000324 /* MangaServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = MangaServiceModels.xcdatamodel; sourceTree = "<group>"; };
 		AA0000000000000000000209 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
@@ -341,7 +339,6 @@
 				AA0000000000000000000315 /* MangaServicesEntity.swift */,
 				AA0000000000000000000317 /* MangaServiceStore.swift */,
 				AA0000000000000000000319 /* MangaServiceManager.swift */,
-				AA0000000000000000000321 /* MangaFeaturedModules.swift */,
 				AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */,
 			);
 			path = Modules;
@@ -629,7 +626,6 @@
 				AA0000000000000000000314 /* MangaServicesEntity.swift in Sources */,
 				AA0000000000000000000316 /* MangaServiceStore.swift in Sources */,
 				AA0000000000000000000318 /* MangaServiceManager.swift in Sources */,
-				AA0000000000000000000320 /* MangaFeaturedModules.swift in Sources */,
 				AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */,
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,

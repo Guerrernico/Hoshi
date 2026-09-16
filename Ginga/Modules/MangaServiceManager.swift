@@ -8,6 +8,12 @@
 //  built UI for it either), no bulk "update all" or manual reordering. Just
 //  what the manga read pipeline actually needs.
 //
+//  Deliberately no bundled/auto-installed module, unlike the video side's
+//  three featured ones — Mangaworld's own module.json + script live as
+//  plain files in the Moduli/ folder (same two-file shape as every other
+//  module there), installed the same way any external module is: paste its
+//  manifest URL in with the + button. Nothing here special-cases it.
+//
 
 import CryptoKit
 import Foundation
@@ -20,27 +26,13 @@ final class MangaServiceManager: ObservableObject {
     @Published var isDownloading = false
     @Published var downloadMessage = ""
 
-    private static let hasBootstrappedKey = "hasBootstrappedMangaFeaturedModules"
     private static let searchTimeoutNanoseconds: UInt64 = 20_000_000_000
 
     private init() {
         loadServices()
-        bootstrapFeaturedModulesIfNeeded()
     }
 
     var activeServices: [MangaService] { services.filter(\.isActive) }
-
-    /// Installs the bundled Mangaworld module (see MangaFeaturedModules.swift)
-    /// once, ever, per device — same idea as the video side's own bootstrap.
-    private func bootstrapFeaturedModulesIfNeeded() {
-        guard !UserDefaults.standard.bool(forKey: Self.hasBootstrappedKey) else { return }
-        UserDefaults.standard.set(true, forKey: Self.hasBootstrappedKey)
-        Task {
-            for metadata in MangaFeaturedModules.all {
-                await addFeaturedModule(metadata)
-            }
-        }
-    }
 
     func downloadService(from jsonURL: String) async {
         isDownloading = true
@@ -64,22 +56,6 @@ final class MangaServiceManager: ObservableObject {
             loadServices()
         } catch {
             Logger.shared.log("Failed to download manga service: \(error.localizedDescription)", type: "MangaServiceManager")
-        }
-    }
-
-    func addFeaturedModule(_ metadata: MangaServiceMetadata) async {
-        do {
-            let jsContent = try await downloadScript(from: metadata.scriptUrl)
-            MangaServiceStore.shared.storeService(
-                id: serviceUUID(for: metadata),
-                url: "bundled://\(metadata.sourceName)",
-                jsonMetadata: String(data: try JSONEncoder().encode(metadata), encoding: .utf8) ?? "",
-                jsScript: jsContent,
-                isActive: false
-            )
-            loadServices()
-        } catch {
-            Logger.shared.log("Failed to add featured manga module: \(error.localizedDescription)", type: "MangaServiceManager")
         }
     }
 
