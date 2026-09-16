@@ -99,6 +99,8 @@ private struct MangaModuleRow: View {
     let service: MangaService
     @ObservedObject var serviceManager: MangaServiceManager
 
+    @State private var showingCloudflareSolver = false
+
     private var isServiceActive: Bool {
         serviceManager.services.first(where: { $0.id == service.id })?.isActive ?? service.isActive
     }
@@ -134,6 +136,20 @@ private struct MangaModuleRow: View {
 
             Spacer()
 
+            // For a module whose site sits behind a Cloudflare "Verifying
+            // you are human" check — fetch/fetchv2 run in JavaScriptCore,
+            // which can never solve that itself. Opens a real, visible
+            // WKWebView so the user can solve it by hand once; the
+            // resulting cookies get copied into the shared cookie jar
+            // fetch/fetchv2 already read from, no per-module setup needed.
+            Button {
+                showingCloudflareSolver = true
+            } label: {
+                Image(systemName: "shield.checkerboard")
+                    .foregroundStyle(.gray)
+            }
+            .buttonStyle(.plain)
+
             if isServiceActive {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(HoshiPalette.uiAccent)
@@ -143,6 +159,11 @@ private struct MangaModuleRow: View {
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.2)) {
                 serviceManager.setServiceState(service, isActive: !isServiceActive)
+            }
+        }
+        .sheet(isPresented: $showingCloudflareSolver) {
+            if let url = URL(string: service.metadata.baseUrl) {
+                CloudflareSolverView(url: url, siteName: service.metadata.sourceName) {}
             }
         }
     }

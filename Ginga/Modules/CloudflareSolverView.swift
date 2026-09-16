@@ -1,0 +1,118 @@
+//
+//  CloudflareSolverView.swift
+//  Hoshi
+//
+//  A real, visible WKWebView (not the headless one JSController-NetworkFetch
+//  already has for JS-heavy-but-not-bot-gated sites) so the user can solve a
+//  site's Cloudflare "Verifying you are human" challenge themselves — this
+//  engine's fetch/fetchv2 run in JavaScriptCore, which has no DOM/rendering
+//  at all and can never pass a challenge that's checking for a real browser.
+//  A human solving it in an actual WebKit engine is legitimate (it's exactly
+//  who that check exists to let through); this just carries the resulting
+//  cookies over to the plain HTTP requests modules make afterward.
+//
+//  Generic — not tied to any one module/site. Works for any `baseUrl` a
+//  module's search/chapters/pages calls keep failing against.
+//
+
+import SwiftUI
+import WebKit
+
+struct CloudflareSolverView: View {
+    let url: URL
+    let siteName: String
+    /// Called once, when the user taps "Fatto" — after the cookies (if any
+    /// were set) have already been copied into HTTPCookieStorage.shared, so
+    /// a retry started right after this returns will actually see them.
+    let onDone: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var isLoading = true
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                CloudflareWebView(url: url, isLoading: $isLoading)
+
+                if isLoading {
+                    ProgressView().tint(.white)
+                }
+            }
+            .navigationTitle(siteName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Annulla") { dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Fatto") {
+                        harvestCookies {
+                            onDone()
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Text("Completa la verifica \"Verifying you are human\" qui sotto, poi tocca Fatto in alto.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(.ultraThinMaterial)
+            }
+        }
+    }
+
+    /// Copies every cookie WKWebView picked up for `url`'s host (and its
+    /// parent domains — Cloudflare's own clearance cookie is usually set on
+    /// the registrable domain, e.g. `.readcomicsonline.ru`) into
+    /// HTTPCookieStorage.shared, the jar URLSession.custom (and so
+    /// fetch/fetchv2) already reads from automatically — no changes needed
+    /// on the JS/module side at all.
+    private func harvestCookies(completion: @escaping () -> Void) {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
+            guard let host = url.host else {
+                DispatchQueue.main.async { completion() }
+                return
+            }
+            for cookie in cookies where host.hasSuffix(cookie.domain) || cookie.domain.hasSuffix(host) {
+                HTTPCookieStorage.shared.setCookie(cookie)
+            }
+            DispatchQueue.main.async { completion() }
+        }
+    }
+}
+
+private struct CloudflareWebView: UIViewRepresentable {
+    let url: URL
+    @Binding var isLoading: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(isLoading: $isLoading) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView(frame: .zero)
+        webView.navigationDelegate = context.coordinator
+        webView.customUserAgent = URLSession.randomUserAgent
+        webView.load(URLRequest(url: url))
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    class Coordinator: NSObject, WKNavigationDelegate {
+        @Binding var isLoading: Bool
+        init(isLoading: Binding<Bool>) { _isLoading = isLoading }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            isLoading = false
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            isLoading = false
+        }
+    }
+}
