@@ -123,14 +123,15 @@ struct LibraryEntryRow: View {
     }
 }
 
-/// The row a subfolder shows inside its parent folder's list — the same
-/// fanned-poster-stack idea as the top-level LibraryFolderRow card, but
-/// scaled to match LibraryEntryRow's own row height exactly (posters here
-/// are the same 70×105 size items use) so subfolder and title rows line up
-/// in the same list. The name floats over the covers instead of sitting in
-/// its own line above them — same "rectangle behind text" badge look as
-/// MediaDetailView's "Completato" badge — since there's no spare vertical
-/// room to give it a separate row without growing past that shared height.
+/// The row a folder shows inside a list of titles — both a top-level
+/// library's own folders (AnimeLibraryView/MoviesLibraryView) and a folder's
+/// subfolders (LibraryFolderDetailView) — a fanned poster stack scaled to
+/// match LibraryEntryRow's own row height exactly (posters here are the same
+/// 70×105 size items use) so folder and title rows line up in the same list.
+/// The name floats over the covers instead of sitting in its own line above
+/// them — same "rectangle behind text" badge look as MediaDetailView's
+/// "Completato" badge — since there's no spare vertical room to give it a
+/// separate row without growing past that shared height.
 struct LibrarySubfolderRow: View {
     let subfolder: LibraryFolder
 
