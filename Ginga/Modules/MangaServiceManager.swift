@@ -34,6 +34,14 @@ final class MangaServiceManager: ObservableObject {
 
     var activeServices: [MangaService] { services.filter(\.isActive) }
 
+    /// Active modules tagged for `kind` — Manga's own detail screen only
+    /// ever wants to search manga modules against a comic module (and vice
+    /// versa), even once both kinds of module are commonly installed
+    /// together.
+    func activeServices(kind: GingaModuleKind) -> [MangaService] {
+        activeServices.filter { $0.metadata.moduleKind == kind }
+    }
+
     func downloadService(from jsonURL: String) async {
         isDownloading = true
         downloadMessage = "Download in corso..."
@@ -71,11 +79,12 @@ final class MangaServiceManager: ObservableObject {
         loadServices()
     }
 
-    /// Searches every active module for `query`, waits for all of them, and
-    /// returns each one's results alongside it — no progressive per-module
-    /// streaming, this is a "spinner then a list" UI's worth of complexity.
-    func searchInActiveServices(query: String) async -> [(service: MangaService, results: [MangaSearchItem])] {
-        let activeList = activeServices
+    /// Searches every active module of `kind` for `query`, waits for all of
+    /// them, and returns each one's results alongside it — no progressive
+    /// per-module streaming, this is a "spinner then a list" UI's worth of
+    /// complexity.
+    func searchInActiveServices(query: String, kind: GingaModuleKind) async -> [(service: MangaService, results: [MangaSearchItem])] {
+        let activeList = activeServices(kind: kind)
         guard !activeList.isEmpty else { return [] }
 
         var resultsMap: [UUID: [MangaSearchItem]] = [:]

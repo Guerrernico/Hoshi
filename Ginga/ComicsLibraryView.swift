@@ -2,27 +2,163 @@
 //  ComicsLibraryView.swift
 //  Hoshi
 //
-//  "Comics" tab of the Manga/Comics section — placeholder for now.
+//  "Comics" tab of the Manga/Comics section — root items and top-level
+//  folders pooled into one sorted list, same shape as MangaLibraryView (see
+//  GingaLibraryManager/GingaLibrarySorter). No comic module works yet (see
+//  MangaServiceManager's header comment) but saving/organizing comics from
+//  Comic Vine search results already does.
 //
 
 import SwiftUI
 
 struct ComicsLibraryView: View {
+    @ObservedObject private var libraryManager = GingaLibraryManager.shared
+    @State private var selectedItem: GingaLibraryItem?
+    @State private var showingCreateFolder = false
+    @State private var newFolderName = ""
+    @State private var renamingFolderId: UUID?
+    @State private var renameText = ""
+    @State private var sortOption: LibrarySortOption = .byAddedDesc
+
+    private var rootItems: [GingaLibraryItem] { libraryManager.data.comicItems }
+    private var folders: [GingaLibraryFolder] { libraryManager.data.comicFolders }
+    private var isEmpty: Bool { rootItems.isEmpty && folders.isEmpty }
+
+    private var sortedEntries: [GingaLibraryDisplayEntry] {
+        GingaLibrarySorter.sort(items: rootItems, subfolders: folders, by: sortOption)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 HoshiBackground()
 
-                ContentUnavailableCompat(
-                    systemImage: "text.book.closed",
-                    title: "La tua libreria fumetti è vuota",
-                    message: "I fumetti che leggi compariranno qui."
-                )
+                if isEmpty {
+                    ContentUnavailableCompat(
+                        systemImage: "text.book.closed",
+                        title: "La tua libreria fumetti è vuota",
+                        message: "I fumetti che salvi dalla ricerca compariranno qui."
+                    )
+                } else {
+                    List {
+                        ForEach(sortedEntries) { entry in
+                            entryRow(entry)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                }
             }
             .navigationTitle("Comics")
             .hoshiSwitchToAnimeButton()
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        ForEach(LibrarySortOption.allCases, id: \.self) { option in
+                            Button {
+                                sortOption = option
+                            } label: {
+                                if sortOption == option {
+                                    Label(option.label, systemImage: "checkmark")
+                                } else {
+                                    Text(option.label)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Ordina")
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showingCreateFolder = true
+                    } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Nuova cartella")
+                }
+            }
+            .navigationDestination(isPresented: isShowingDetail) {
+                if let selectedItem {
+                    GingaDetailView(itemId: selectedItem.id, title: selectedItem.title, coverURL: selectedItem.coverURL, statusText: nil, kind: .comic)
+                }
+            }
         }
         .tint(.white)
+        .alert("Nuova cartella", isPresented: $showingCreateFolder) {
+            TextField("Nome cartella", text: $newFolderName)
+            Button("Crea") {
+                libraryManager.createFolder(name: newFolderName, kind: .comic)
+                newFolderName = ""
+            }
+            Button("Annulla", role: .cancel) { newFolderName = "" }
+        }
+        .alert(
+            "Rinomina cartella",
+            isPresented: Binding(
+                get: { renamingFolderId != nil },
+                set: { if !$0 { renamingFolderId = nil } }
+            )
+        ) {
+            TextField("Nome cartella", text: $renameText)
+            Button("Salva") {
+                if let id = renamingFolderId {
+                    libraryManager.rename(folderId: id, to: renameText)
+                }
+            }
+            Button("Annulla", role: .cancel) {}
+        }
+    }
+
+    private var isShowingDetail: Binding<Bool> {
+        Binding(
+            get: { selectedItem != nil },
+            set: { isPresented in if !isPresented { selectedItem = nil } }
+        )
+    }
+
+    @ViewBuilder
+    private func entryRow(_ entry: GingaLibraryDisplayEntry) -> some View {
+        switch entry {
+        case .item(let item):
+            Button {
+                selectedItem = item
+            } label: {
+                GingaLibraryEntryRow(item: item, kind: .comic)
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
+            .contextMenu {
+                Button(role: .destructive) {
+                    libraryManager.removeFromRoot(id: item.id, kind: .comic)
+                } label: {
+                    Label("Rimuovi dalla libreria", systemImage: "trash")
+                }
+            }
+        case .subfolder(let folder):
+            NavigationLink {
+                GingaLibraryFolderDetailView(folderId: folder.id, kind: .comic)
+            } label: {
+                GingaLibrarySubfolderRow(subfolder: folder, kind: .comic)
+            }
+            .listRowBackground(Color.clear)
+            .contextMenu {
+                Button {
+                    renameText = folder.name
+                    renamingFolderId = folder.id
+                } label: {
+                    Label("Rinomina", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    libraryManager.deleteFolder(id: folder.id)
+                } label: {
+                    Label("Elimina", systemImage: "trash")
+                }
+            }
+        }
     }
 }
 

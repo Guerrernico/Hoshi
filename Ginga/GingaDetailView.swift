@@ -1,18 +1,23 @@
 //
-//  MangaDetailView.swift
+//  GingaDetailView.swift
 //  Hoshi
 //
-//  The manga counterpart to Hoshi's own MediaDetailView — much simpler by
-//  design (rudimentary-but-functional first pass): cover, title, save/
-//  remove from library, and a chapter list. Unlike the anime side (TMDB
-//  gives a season/episode structure ahead of time, independent of any
-//  module), AniList's own chapter count is frequently null for anything
-//  still ongoing (One Piece included) — so instead of a two-step "abstract
-//  chapter list, then resolve a source per tap", this searches every active
-//  manga module for the title up front and builds the chapter list directly
-//  from whichever matched, merging by chapter number so a chapter more than
-//  one module has shows a source picker instead of just picking one
-//  silently.
+//  The manga/comics counterpart to Hoshi's own MediaDetailView — much
+//  simpler by design (rudimentary-but-functional first pass): cover, title,
+//  save to library (choose where, like anime/movies), and a chapter list.
+//  Used for both manga and comics (see `kind`) — the only things that
+//  actually differ between them are which modules get searched and which
+//  library the save button offers, everything else is identical.
+//
+//  Unlike the anime side (TMDB gives a season/episode structure ahead of
+//  time, independent of any module), AniList's own chapter count is
+//  frequently null for anything still ongoing (One Piece included), and
+//  Comic Vine doesn't give an issue count in a form this app reads either —
+//  so instead of a two-step "abstract chapter list, then resolve a source
+//  per tap", this searches every active module of the right kind for the
+//  title up front and builds the chapter list directly from whichever
+//  matched, merging by chapter number so a chapter more than one module has
+//  shows a source picker instead of just picking one silently.
 //
 
 import SwiftUI
@@ -29,37 +34,41 @@ private struct MangaChapterEntry: Identifiable {
     var id: Double { number }
 }
 
-struct MangaDetailView: View {
-    let mangaId: Int
+struct GingaDetailView: View {
+    let itemId: Int
     let title: String
     let coverURL: String?
     let statusText: String?
+    let kind: GingaModuleKind
 
     @StateObject private var serviceManager = MangaServiceManager.shared
-    @StateObject private var libraryManager = MangaLibraryManager.shared
+    @StateObject private var libraryManager = GingaLibraryManager.shared
 
     @State private var isSearching = true
     @State private var chapters: [MangaChapterEntry] = []
     @State private var pendingSourcePicker: MangaChapterEntry?
     @State private var readerTarget: MangaReaderTarget?
+    @State private var showingAddToLibrary = false
 
-    /// What's actually sent to the modules — starts as `title` (AniList's
-    /// own) but can be overridden, same idea as ModulesSearchResultsSheet's
-    /// title editor on the anime side: AniList sometimes only has the
-    /// English name for a title modules only index under its Italian one
-    /// (or vice versa), so the displayed title and the search query need to
-    /// be free to diverge.
+    /// What's actually sent to the modules — starts as `title` (AniList's/
+    /// Comic Vine's own) but can be overridden, same idea as
+    /// ModulesSearchResultsSheet's title editor on the anime side: the
+    /// metadata source sometimes only has a title in a different language
+    /// than what modules index under, so the displayed title and the actual
+    /// search query need to be free to diverge.
     @State private var searchTitle: String
     @State private var showingTitleEditor = false
     @State private var titleEditorText = ""
 
-    private var isSaved: Bool { libraryManager.isSaved(id: mangaId) }
+    private var chapterWord: String { kind == .manga ? "Capitolo" : "Numero" }
+    private var chaptersWord: String { kind == .manga ? "Capitoli" : "Numeri" }
 
-    init(mangaId: Int, title: String, coverURL: String?, statusText: String?) {
-        self.mangaId = mangaId
+    init(itemId: Int, title: String, coverURL: String?, statusText: String?, kind: GingaModuleKind) {
+        self.itemId = itemId
         self.title = title
         self.coverURL = coverURL
         self.statusText = statusText
+        self.kind = kind
         _searchTitle = State(initialValue: title)
     }
 
@@ -85,6 +94,12 @@ struct MangaDetailView: View {
         .fullScreenCover(item: $readerTarget) { target in
             MangaReaderView(mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
         }
+        .sheet(isPresented: $showingAddToLibrary) {
+            GingaAddToLibrarySheet(
+                item: GingaLibraryItem(id: itemId, title: title, coverURL: coverURL, totalChapters: chapters.map(\.number).max().map { Int($0) }),
+                kind: kind
+            )
+        }
         .alert("Modifica titolo di ricerca", isPresented: $showingTitleEditor) {
             TextField("Titolo per la ricerca nei moduli", text: $titleEditorText)
             Button("Cerca") {
@@ -95,7 +110,7 @@ struct MangaDetailView: View {
             }
             Button("Annulla", role: .cancel) {}
         } message: {
-            Text("Usato solo per cercare nei moduli — utile se AniList e i moduli hanno il titolo in lingue diverse.")
+            Text("Usato solo per cercare nei moduli — utile se la fonte del titolo e i moduli usano lingue diverse.")
         }
         .tint(.white)
     }
@@ -108,7 +123,7 @@ struct MangaDetailView: View {
                 } else {
                     Rectangle()
                         .fill(Color.white.opacity(0.1))
-                        .overlay(Image(systemName: "book").foregroundStyle(.white.opacity(0.4)))
+                        .overlay(Image(systemName: kind == .manga ? "book" : "text.book.closed").foregroundStyle(.white.opacity(0.4)))
                 }
             }
             .frame(width: 110, height: 165)
@@ -143,11 +158,14 @@ struct MangaDetailView: View {
                 }
 
                 Button {
-                    libraryManager.toggle(MangaLibraryItem(id: mangaId, title: title, coverURL: coverURL, totalChapters: chapters.map(\.number).max().map { Int($0) }))
+                    showingAddToLibrary = true
                 } label: {
-                    Label(isSaved ? "Nella libreria" : "Aggiungi alla libreria", systemImage: isSaved ? "checkmark.circle.fill" : "plus.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isSaved ? .green : HoshiPalette.uiAccent)
+                    Label(
+                        libraryManager.isSavedAnywhere(id: itemId, kind: kind) ? "Nella libreria" : "Aggiungi alla libreria",
+                        systemImage: libraryManager.isSavedAnywhere(id: itemId, kind: kind) ? "checkmark.circle.fill" : "plus.circle"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(libraryManager.isSavedAnywhere(id: itemId, kind: kind) ? .green : HoshiPalette.uiAccent)
                 }
                 .buttonStyle(.plain)
             }
@@ -163,7 +181,7 @@ struct MangaDetailView: View {
                 Spacer()
             }
             .padding(.top, 24)
-        } else if serviceManager.activeServices.isEmpty {
+        } else if serviceManager.activeServices(kind: kind).isEmpty {
             ContentUnavailableCompat(
                 systemImage: "square.stack.3d.up",
                 title: "Nessun modulo attivo",
@@ -179,7 +197,7 @@ struct MangaDetailView: View {
             .padding(.top, 24)
         } else {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Capitoli")
+                Text(chaptersWord)
                     .font(.headline)
                     .foregroundStyle(.white)
                     .padding(.bottom, 8)
@@ -189,7 +207,7 @@ struct MangaDetailView: View {
                         selectChapter(entry)
                     } label: {
                         HStack {
-                            Text("Capitolo \(formattedNumber(entry.number))")
+                            Text("\(chapterWord) \(formattedNumber(entry.number))")
                                 .foregroundStyle(.white)
                             if entry.sources.count > 1 {
                                 Text("\(entry.sources.count) fonti")
@@ -239,8 +257,8 @@ struct MangaDetailView: View {
         number.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(number)) : String(number)
     }
 
-    /// Searches every active module for `searchTitle` (defaults to `title`,
-    /// AniList's own — see the title-editor button in `header`), keeps each
+    /// Searches every active module of `kind` for `searchTitle` (defaults to
+    /// `title` — see the title-editor button in `header`), keeps each
     /// module's best match by similarity (no fixed quality bar — with
     /// usually just one or two modules active, a lenient floor beats
     /// silently finding nothing), then fetches that match's own chapter
@@ -259,7 +277,7 @@ struct MangaDetailView: View {
         isSearching = true
         chapters = []
 
-        let results = await serviceManager.searchInActiveServices(query: searchTitle)
+        let results = await serviceManager.searchInActiveServices(query: searchTitle, kind: kind)
 
         // Each task returns its own (service, chapters) pair rather than
         // mutating a shared dictionary — group.addTask closures run

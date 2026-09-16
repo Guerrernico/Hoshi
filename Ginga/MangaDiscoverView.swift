@@ -8,9 +8,10 @@
 //  Comic Vine for fumetti instead of TMDB. AniList is checked first; Comic
 //  Vine is only queried (and merged in) when AniList found nothing, so a
 //  manga search doesn't come back polluted with Comic Vine's own (irrelevant)
-//  hits for the same name. No filters/browse rows yet. Tapping a manga
-//  result opens MangaDetailView; comics don't go anywhere yet — no detail
-//  screen or modules for them (out of scope for now).
+//  hits for the same name. No filters/browse rows yet. Tapping any result
+//  opens GingaDetailView — no comic module works yet (see
+//  MangaServiceManager's header comment), so a comic's own chapter list
+//  will just come back empty until one does.
 //
 //  Comic Vine results stay empty until ComicVineService.swift has a real API
 //  key configured (see that file) — manga search works right away.
@@ -82,8 +83,14 @@ struct MangaDiscoverView: View {
             .hoshiSwitchToAnimeButton()
             .hoshiMangaModulesToolbarButton()
             .navigationDestination(isPresented: isShowingDetail) {
-                if let selectedResult, let mangaId = selectedResult.mangaId {
-                    MangaDetailView(mangaId: mangaId, title: selectedResult.title, coverURL: selectedResult.imageURL?.absoluteString, statusText: selectedResult.statusText)
+                if let selectedResult {
+                    GingaDetailView(
+                        itemId: selectedResult.contentId,
+                        title: selectedResult.title,
+                        coverURL: selectedResult.imageURL?.absoluteString,
+                        statusText: selectedResult.statusText,
+                        kind: selectedResult.kind == .manga ? .manga : .comic
+                    )
                 }
             }
         }
@@ -223,12 +230,7 @@ struct MangaDiscoverView: View {
                 LazyVGrid(columns: gridColumns, spacing: 16) {
                     ForEach(results) { result in
                         GingaResultCard(result: result)
-                            // Comics have nowhere to go yet — no detail
-                            // screen, no comic modules (out of scope for
-                            // now, see the file header).
-                            .onTapGesture {
-                                if result.kind == .manga { selectedResult = result }
-                            }
+                            .onTapGesture { selectedResult = result }
                     }
                 }
                 .padding(.horizontal)

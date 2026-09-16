@@ -13,7 +13,7 @@ import SwiftUI
 struct MangaReaderView: View {
     let mangaTitle: String
     /// Every chapter known for this title, ascending by number, each with
-    /// every module that had it — same shape MangaDetailView built its list
+    /// every module that had it — same shape GingaDetailView built its list
     /// from, so prev/next here doesn't need to re-search anything.
     let chapters: [(number: Double, sources: [MangaChapterSource])]
     let startChapterNumber: Double

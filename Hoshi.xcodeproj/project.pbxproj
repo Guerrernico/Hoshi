@@ -83,8 +83,12 @@
 		AA0000000000000000000203 /* ComicVineModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000204 /* ComicVineModels.swift */; };
 		AA0000000000000000000205 /* ComicVineService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000206 /* ComicVineService.swift */; };
 		AA0000000000000000000207 /* GingaSearchResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000208 /* GingaSearchResult.swift */; };
-		AA0000000000000000000300 /* MangaLibraryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000301 /* MangaLibraryManager.swift */; };
-		AA0000000000000000000302 /* MangaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000303 /* MangaDetailView.swift */; };
+		AA0000000000000000000300 /* GingaLibraryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000301 /* GingaLibraryManager.swift */; };
+		AA0000000000000000000302 /* GingaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000303 /* GingaDetailView.swift */; };
+		AA0000000000000000000400 /* GingaLibrarySorting.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000401 /* GingaLibrarySorting.swift */; };
+		AA0000000000000000000402 /* GingaAddToLibrarySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000403 /* GingaAddToLibrarySheet.swift */; };
+		AA0000000000000000000404 /* GingaLibraryRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000405 /* GingaLibraryRows.swift */; };
+		AA0000000000000000000406 /* GingaLibraryFolderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000407 /* GingaLibraryFolderDetailView.swift */; };
 		AA0000000000000000000304 /* MangaReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000305 /* MangaReaderView.swift */; };
 		AA0000000000000000000306 /* MangaJSController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000307 /* MangaJSController.swift */; };
 		AA0000000000000000000308 /* MangaJSController-Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000309 /* MangaJSController-Search.swift */; };
@@ -186,8 +190,12 @@
 		AA0000000000000000000204 /* ComicVineModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicVineModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000206 /* ComicVineService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicVineService.swift; sourceTree = "<group>"; };
 		AA0000000000000000000208 /* GingaSearchResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaSearchResult.swift; sourceTree = "<group>"; };
-		AA0000000000000000000301 /* MangaLibraryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaLibraryManager.swift; sourceTree = "<group>"; };
-		AA0000000000000000000303 /* MangaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaDetailView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000301 /* GingaLibraryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaLibraryManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000303 /* GingaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaDetailView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000401 /* GingaLibrarySorting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaLibrarySorting.swift; sourceTree = "<group>"; };
+		AA0000000000000000000403 /* GingaAddToLibrarySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaAddToLibrarySheet.swift; sourceTree = "<group>"; };
+		AA0000000000000000000405 /* GingaLibraryRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaLibraryRows.swift; sourceTree = "<group>"; };
+		AA0000000000000000000407 /* GingaLibraryFolderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaLibraryFolderDetailView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000305 /* MangaReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaReaderView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000307 /* MangaJSController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaJSController.swift; sourceTree = "<group>"; };
 		AA0000000000000000000309 /* MangaJSController-Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MangaJSController-Search.swift"; sourceTree = "<group>"; };
@@ -403,8 +411,12 @@
 				AA0000000000000000000204 /* ComicVineModels.swift */,
 				AA0000000000000000000206 /* ComicVineService.swift */,
 				AA0000000000000000000208 /* GingaSearchResult.swift */,
-				AA0000000000000000000301 /* MangaLibraryManager.swift */,
-				AA0000000000000000000303 /* MangaDetailView.swift */,
+				AA0000000000000000000301 /* GingaLibraryManager.swift */,
+				AA0000000000000000000303 /* GingaDetailView.swift */,
+				AA0000000000000000000401 /* GingaLibrarySorting.swift */,
+				AA0000000000000000000403 /* GingaAddToLibrarySheet.swift */,
+				AA0000000000000000000405 /* GingaLibraryRows.swift */,
+				AA0000000000000000000407 /* GingaLibraryFolderDetailView.swift */,
 				AA0000000000000000000305 /* MangaReaderView.swift */,
 				AA0000000000000000000322 /* Modules */,
 			);
@@ -616,8 +628,12 @@
 				AA0000000000000000000203 /* ComicVineModels.swift in Sources */,
 				AA0000000000000000000205 /* ComicVineService.swift in Sources */,
 				AA0000000000000000000207 /* GingaSearchResult.swift in Sources */,
-				AA0000000000000000000300 /* MangaLibraryManager.swift in Sources */,
-				AA0000000000000000000302 /* MangaDetailView.swift in Sources */,
+				AA0000000000000000000300 /* GingaLibraryManager.swift in Sources */,
+				AA0000000000000000000302 /* GingaDetailView.swift in Sources */,
+				AA0000000000000000000400 /* GingaLibrarySorting.swift in Sources */,
+				AA0000000000000000000402 /* GingaAddToLibrarySheet.swift in Sources */,
+				AA0000000000000000000404 /* GingaLibraryRows.swift in Sources */,
+				AA0000000000000000000406 /* GingaLibraryFolderDetailView.swift in Sources */,
 				AA0000000000000000000304 /* MangaReaderView.swift in Sources */,
 				AA0000000000000000000306 /* MangaJSController.swift in Sources */,
 				AA0000000000000000000308 /* MangaJSController-Search.swift in Sources */,

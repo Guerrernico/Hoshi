@@ -7,9 +7,22 @@
 //  actually needs (no streamType/quality/softsub/multiStream, all video-
 //  specific).
 //
+//  This same engine now serves both Ginga content types — manga modules
+//  (Mangaworld) and comic modules (none working yet, see MangaServiceManager)
+//  — so a module tags which one it is via `kind`. Optional rather than
+//  required: it's stored inline as part of the JSON-encoded jsonMetadata
+//  string on MangaServiceEntity (not a separate Core Data attribute), so any
+//  module.json fetched before this field existed decodes fine and just
+//  defaults to manga via `moduleKind`.
+//
 
 import Foundation
 import CoreData
+
+enum GingaModuleKind: String, Codable {
+    case manga
+    case comic
+}
 
 public struct MangaServiceMetadata: Codable, Hashable {
     let sourceName: String
@@ -20,6 +33,9 @@ public struct MangaServiceMetadata: Codable, Hashable {
     let baseUrl: String
     let searchBaseUrl: String
     let scriptUrl: String
+    let kind: String?
+
+    var moduleKind: GingaModuleKind { kind.flatMap(GingaModuleKind.init(rawValue:)) ?? .manga }
 
     struct Author: Codable, Hashable {
         let name: String
