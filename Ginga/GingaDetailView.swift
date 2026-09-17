@@ -50,6 +50,14 @@ struct GingaDetailView: View {
     @State private var readerTarget: MangaReaderTarget?
     @State private var showingAddToLibrary = false
 
+    /// Per-service breakdown of the last search — no active module found a
+    /// match vs. a match was found but 0 chapters came back from it. Shown
+    /// only when `chapters` ends up empty, since that's the only case where
+    /// it isn't obvious which of those two happened (see chaptersSection) —
+    /// there's no console access on an installed build, so this is the only
+    /// way to tell which stage of a module actually broke.
+    @State private var diagnosticInfo: String?
+
     /// What's actually sent to the modules — starts as `title` (AniList's/
     /// Comic Vine's own) but can be overridden, same idea as
     /// ModulesSearchResultsSheet's title editor on the anime side: the
@@ -188,11 +196,21 @@ struct GingaDetailView: View {
             )
             .padding(.top, 24)
         } else if chapters.isEmpty {
-            ContentUnavailableCompat(
-                systemImage: "questionmark.circle",
-                title: "Nessuna fonte trovata",
-                message: "Nessun modulo attivo ha trovato \"\(searchTitle)\"."
-            )
+            VStack(spacing: 8) {
+                ContentUnavailableCompat(
+                    systemImage: "questionmark.circle",
+                    title: "Nessuna fonte trovata",
+                    message: "Nessun modulo attivo ha trovato \"\(searchTitle)\"."
+                )
+                if let diagnosticInfo {
+                    Text(diagnosticInfo)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.gray)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal)
+                }
+            }
             .padding(.top, 24)
         } else {
             VStack(alignment: .leading, spacing: 0) {
@@ -275,31 +293,46 @@ struct GingaDetailView: View {
     private func searchModules() async {
         isSearching = true
         chapters = []
+        diagnosticInfo = nil
 
         let results = await serviceManager.searchInActiveServices(query: searchTitle, kind: kind)
 
-        // Each task returns its own (service, chapters) pair rather than
-        // mutating a shared dictionary — group.addTask closures run
-        // concurrently, so merging happens afterward, sequentially, in the
-        // `for await` loop below instead.
+        var diagnosticLines: [String] = []
+        var matchedServices: [(service: MangaService, match: MangaSearchItem)] = []
+        for (service, items) in results {
+            guard let best = bestMatch(in: items) else {
+                diagnosticLines.append("\(service.metadata.sourceName): \(items.count) risultati di ricerca, nessuna corrispondenza per \"\(searchTitle)\".")
+                continue
+            }
+            matchedServices.append((service, best))
+        }
+
+        // Each task returns its own (service, match, chapters) triple rather
+        // than mutating a shared dictionary — group.addTask closures run
+        // concurrently, so merging (and diagnostic-line collection) happens
+        // afterward, sequentially, in the `for await` loop below instead.
         var perServiceChapters: [(service: MangaService, chapters: [MangaChapterLink])] = []
 
-        await withTaskGroup(of: (MangaService, [MangaChapterLink])?.self) { group in
-            for (service, items) in results {
-                guard let best = bestMatch(in: items) else { continue }
+        await withTaskGroup(of: (MangaService, MangaSearchItem, [MangaChapterLink]).self) { group in
+            for (service, match) in matchedServices {
                 group.addTask {
                     let controller = MangaJSController()
                     controller.loadScript(service.jsScript)
                     let list: [MangaChapterLink] = await withCheckedContinuation { continuation in
-                        controller.fetchChapters(url: best.href) { continuation.resume(returning: $0) }
+                        controller.fetchChapters(url: match.href) { continuation.resume(returning: $0) }
                     }
-                    return list.isEmpty ? nil : (service, list)
+                    return (service, match, list)
                 }
             }
-            for await result in group {
-                if let result { perServiceChapters.append(result) }
+            for await (service, match, list) in group {
+                diagnosticLines.append("\(service.metadata.sourceName): trovato \"\(match.title)\" — \(list.count) capitoli estratti.")
+                if !list.isEmpty {
+                    perServiceChapters.append((service, list))
+                }
             }
         }
+
+        diagnosticInfo = diagnosticLines.isEmpty ? nil : diagnosticLines.joined(separator: "\n")
 
         var merged: [Double: [MangaChapterSource]] = [:]
         for (service, list) in perServiceChapters {
