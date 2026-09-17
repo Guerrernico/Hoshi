@@ -300,6 +300,16 @@ struct GingaDetailView: View {
         var diagnosticLines: [String] = []
         var matchedServices: [(service: MangaService, match: MangaSearchItem)] = []
         for (service, items) in results {
+            // A module can push one pseudo-result titled "⚠️ DEBUG: ..."
+            // instead of an empty array when its own search request itself
+            // failed or came back in an unexpected shape — surfaced
+            // verbatim here rather than folded into "0 risultati", since
+            // those are different bugs (see readcomicsonline.js's
+            // searchResults for the convention).
+            if let debugItem = items.first(where: { $0.title.hasPrefix("⚠️ DEBUG") }) {
+                diagnosticLines.append("\(service.metadata.sourceName): \(debugItem.title)")
+                continue
+            }
             guard let best = bestMatch(in: items) else {
                 diagnosticLines.append("\(service.metadata.sourceName): \(items.count) risultati di ricerca, nessuna corrispondenza per \"\(searchTitle)\".")
                 continue
