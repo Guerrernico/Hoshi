@@ -173,10 +173,22 @@ private struct MangaModuleRow: View {
             }
         }
         .sheet(isPresented: $showingCloudflareSolver) {
-            if let url = URL(string: service.metadata.baseUrl) {
+            if let url = cloudflareSolveURL {
                 CloudflareSolverView(url: url, siteName: service.metadata.sourceName) {}
             }
         }
+    }
+
+    /// Solves on the actual endpoint a module's own requests go through
+    /// (its search URL), not just the site's homepage — some sites scope
+    /// their Cloudflare protection per path (a search/autocomplete endpoint
+    /// being a common target), so a challenge solved on `/` doesn't
+    /// necessarily grant clearance for `/search`, which is what searches
+    /// actually hit. Falls back to the plain base URL if a module has no
+    /// usable search URL to build one from.
+    private var cloudflareSolveURL: URL? {
+        let searchURL = service.metadata.searchBaseUrl.replacingOccurrences(of: "%s", with: "test")
+        return URL(string: searchURL) ?? URL(string: service.metadata.baseUrl)
     }
 }
 
