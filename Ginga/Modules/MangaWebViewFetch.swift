@@ -54,8 +54,9 @@ final class MangaWebViewFetchManager: NSObject {
             return
         }
 
-        let work = { [weak self] in
-            self?.performFetch(url: url, host: host, headers: headers, method: method, body: body, completion: completion)
+        let work: () -> Void = { [weak self] in
+            guard let self else { return }
+            self.performFetch(url: url, host: host, headers: headers, method: method, body: body, completion: completion)
         }
 
         if busyHosts.contains(host) {
