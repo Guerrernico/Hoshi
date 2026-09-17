@@ -33,7 +33,7 @@ final class MangaWebViewFetchManager: NSObject {
 
     private var webViewsByHost: [String: WKWebView] = [:]
     private var readyHosts: Set<String> = []
-    private var pendingLoads: [String: [(Bool) -> Void]] = [:]
+    private var pendingLoads: [String: [(Bool, String?) -> Void]] = [:]
     private var loadDelegates: [String: HomeLoadDelegate] = [:]
 
     private override init() { super.init() }
@@ -44,9 +44,9 @@ final class MangaWebViewFetchManager: NSObject {
             return
         }
 
-        ensureHomeLoaded(host: host, scheme: scheme) { [weak self] success in
+        ensureHomeLoaded(host: host, scheme: scheme) { [weak self] success, failureReason in
             guard let self, success, let webView = self.webViewsByHost[host] else {
-                completion(0, nil, "Impossibile caricare \(host) nella WebView nascosta")
+                completion(0, nil, failureReason ?? "Impossibile caricare \(host) nella WebView nascosta")
                 return
             }
 
@@ -84,10 +84,16 @@ final class MangaWebViewFetchManager: NSObject {
     /// WKWebView so it picks up cookies/passes any challenge exactly like a
     /// real visit would, then reuses that same instance — and its now-
     /// same-origin JS context — for every subsequent `fetch` call rather
-    /// than reloading per request.
-    private func ensureHomeLoaded(host: String, scheme: String, completion: @escaping (Bool) -> Void) {
+    /// than reloading per request. A page load "succeeding" isn't enough on
+    /// its own — Cloudflare's own challenge interstitial is itself a
+    /// complete, successfully-loading page (titled "Just a moment..."), so
+    /// a hidden WKWebView with an expired/never-granted clearance cookie
+    /// would silently sit on that page forever with no human around to
+    /// click through it. Checking the loaded title tells the two apart
+    /// instead of quietly treating the challenge page as "ready".
+    private func ensureHomeLoaded(host: String, scheme: String, completion: @escaping (Bool, String?) -> Void) {
         if readyHosts.contains(host) {
-            completion(true)
+            completion(true, nil)
             return
         }
 
@@ -100,18 +106,18 @@ final class MangaWebViewFetchManager: NSObject {
         let webView = webViewsByHost[host] ?? WKWebView(frame: .zero)
         webViewsByHost[host] = webView
 
-        let delegate = HomeLoadDelegate { [weak self] success in
+        let delegate = HomeLoadDelegate { [weak self] success, failureReason in
             guard let self else { return }
             if success { self.readyHosts.insert(host) }
             let waiters = self.pendingLoads.removeValue(forKey: host) ?? []
             self.loadDelegates.removeValue(forKey: host)
-            for waiter in waiters { waiter(success) }
+            for waiter in waiters { waiter(success, failureReason) }
         }
         loadDelegates[host] = delegate
         webView.navigationDelegate = delegate
 
         guard let homeURL = URL(string: "\(scheme)://\(host)/") else {
-            delegate.finish(success: false)
+            delegate.finish(success: false, failureReason: "URL della home page non valido")
             return
         }
         webView.load(URLRequest(url: homeURL))
@@ -149,29 +155,36 @@ final class MangaWebViewFetchManager: NSObject {
 }
 
 private final class HomeLoadDelegate: NSObject, WKNavigationDelegate {
-    private let completion: (Bool) -> Void
+    private let completion: (Bool, String?) -> Void
     private var didFinish = false
 
-    init(completion: @escaping (Bool) -> Void) {
+    init(completion: @escaping (Bool, String?) -> Void) {
         self.completion = completion
     }
 
-    func finish(success: Bool) {
+    func finish(success: Bool, failureReason: String? = nil) {
         guard !didFinish else { return }
         didFinish = true
-        completion(success)
+        completion(success, failureReason)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        finish(success: true)
+        webView.evaluateJavaScript("document.title") { [weak self] result, _ in
+            let title = (result as? String) ?? ""
+            if title.localizedCaseInsensitiveContains("just a moment") {
+                self?.finish(success: false, failureReason: "⚠️ DEBUG: la WebView nascosta è ancora sulla pagina di verifica Cloudflare (cookie scaduto o mai ottenuto) — risolvi di nuovo con l'icona scudo e riprova subito dopo")
+            } else {
+                self?.finish(success: true)
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        finish(success: false)
+        finish(success: false, failureReason: "⚠️ DEBUG: caricamento della home page fallito — \(error.localizedDescription)")
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        finish(success: false)
+        finish(success: false, failureReason: "⚠️ DEBUG: caricamento della home page fallito — \(error.localizedDescription)")
     }
 }
 

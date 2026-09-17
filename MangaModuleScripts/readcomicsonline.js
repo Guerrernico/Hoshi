@@ -29,6 +29,14 @@ async function rcoFetch(url, options = { headers: {}, method: "GET", body: null,
             if (response && typeof response.status === "number" && response.status !== 0) {
                 return response;
             }
+            if (response && typeof response.error === "string" && response.error.indexOf("DEBUG") !== -1) {
+                // A specific, actionable diagnostic from pageFetch itself
+                // (e.g. the hidden WebView is still stuck on Cloudflare's
+                // own challenge page) — surfaced as-is below instead of
+                // masking it behind a second, likely-also-failing fetchv2
+                // attempt.
+                return response;
+            }
         } catch (e) {
             // Falls through to fetchv2/fetch below.
         }
@@ -58,6 +66,15 @@ async function searchResults(keyword) {
         const response = await rcoFetch(`${baseUrl}/search?query=${encodeURIComponent(keyword)}`);
         if (!response) {
             results.push({ title: "⚠️ DEBUG: fetch/fetchv2 non ha restituito risposta", image: "", href: "" });
+            return JSON.stringify(results);
+        }
+        if (response.error) {
+            const message = String(response.error);
+            results.push({
+                title: message.indexOf("DEBUG") !== -1 ? message : `⚠️ DEBUG: ${message}`,
+                image: "",
+                href: "",
+            });
             return JSON.stringify(results);
         }
 
