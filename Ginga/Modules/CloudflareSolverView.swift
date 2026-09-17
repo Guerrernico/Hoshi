@@ -96,7 +96,15 @@ private struct CloudflareWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView(frame: .zero)
         webView.navigationDelegate = context.coordinator
-        webView.customUserAgent = URLSession.randomUserAgent
+        // Deliberately NOT spoofing a User-Agent here, unlike the JS-engine
+        // fetch/fetchv2 paths elsewhere — those run in JavaScriptCore with no
+        // real browser networking stack behind them, so claiming a browser's
+        // UA is the only way to get past basic UA sniffing. This is a real
+        // WKWebView with a genuine WebKit/CFNetwork TLS fingerprint; claiming
+        // to be some other browser creates exactly the UA/fingerprint
+        // mismatch Cloudflare's bot detection is built to catch, which turns
+        // "solve it once" into an endless re-challenge loop even for an
+        // actual human. Its own default UA is the correct, consistent one.
         webView.load(URLRequest(url: url))
         return webView
     }
