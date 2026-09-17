@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AA0000000000000000000600 /* AidokuRunner in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000601 /* AidokuRunner */; };
+		AA0000000000000000000610 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000611 /* ZIPFoundation */; };
 		AA0000000000000000000001 /* HoshiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000009 /* HoshiApp.swift */; };
 		AA0000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000010 /* ContentView.swift */; };
 		AA0000000000000000000003 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000011 /* AppTheme.swift */; };
@@ -99,6 +100,7 @@
 		AA0000000000000000000500 /* CloudflareSolverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000501 /* CloudflareSolverView.swift */; };
 		AA0000000000000000000502 /* CloudflareUserAgentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000503 /* CloudflareUserAgentStore.swift */; };
 		AA0000000000000000000504 /* MangaWebViewFetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000505 /* MangaWebViewFetch.swift */; };
+		AA0000000000000000000506 /* AidokuModuleManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000507 /* AidokuModuleManager.swift */; };
 		AA0000000000000000000316 /* MangaServiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000317 /* MangaServiceStore.swift */; };
 		AA0000000000000000000318 /* MangaServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000319 /* MangaServiceManager.swift */; };
 		AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */; };
@@ -209,6 +211,7 @@
 		AA0000000000000000000501 /* CloudflareSolverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareSolverView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000503 /* CloudflareUserAgentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareUserAgentStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000505 /* MangaWebViewFetch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaWebViewFetch.swift; sourceTree = "<group>"; };
+		AA0000000000000000000507 /* AidokuModuleManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AidokuModuleManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000317 /* MangaServiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000319 /* MangaServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000324 /* MangaServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = MangaServiceModels.xcdatamodel; sourceTree = "<group>"; };
@@ -233,6 +236,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000000000000000000600 /* AidokuRunner in Frameworks */,
+				AA0000000000000000000610 /* ZIPFoundation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -356,6 +360,7 @@
 				AA0000000000000000000501 /* CloudflareSolverView.swift */,
 				AA0000000000000000000503 /* CloudflareUserAgentStore.swift */,
 				AA0000000000000000000505 /* MangaWebViewFetch.swift */,
+				AA0000000000000000000507 /* AidokuModuleManager.swift */,
 				AA0000000000000000000317 /* MangaServiceStore.swift */,
 				AA0000000000000000000319 /* MangaServiceManager.swift */,
 				AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */,
@@ -514,6 +519,7 @@
 			name = Hoshi;
 			packageProductDependencies = (
 				AA0000000000000000000601 /* AidokuRunner */,
+				AA0000000000000000000611 /* ZIPFoundation */,
 			);
 			productName = Hoshi;
 			productReference = AA0000000000000000000017 /* Hoshi.app */;
@@ -544,6 +550,7 @@
 			mainGroup = AA0000000000000000000018;
 			packageReferences = (
 				AA0000000000000000000602 /* XCRemoteSwiftPackageReference "AidokuRunner" */,
+				AA0000000000000000000612 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
 			);
 			productRefGroup = AA0000000000000000000022 /* Products */;
 			projectDirPath = "";
@@ -660,6 +667,7 @@
 				AA0000000000000000000500 /* CloudflareSolverView.swift in Sources */,
 				AA0000000000000000000502 /* CloudflareUserAgentStore.swift in Sources */,
 				AA0000000000000000000504 /* MangaWebViewFetch.swift in Sources */,
+				AA0000000000000000000506 /* AidokuModuleManager.swift in Sources */,
 				AA0000000000000000000316 /* MangaServiceStore.swift in Sources */,
 				AA0000000000000000000318 /* MangaServiceManager.swift in Sources */,
 				AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */,
@@ -815,6 +823,14 @@
 				revision = cc4d06ff399e7169b9c647bccede7cb29bc805c6;
 			};
 		};
+		AA0000000000000000000612 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.9.20;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -822,6 +838,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AA0000000000000000000602 /* XCRemoteSwiftPackageReference "AidokuRunner" */;
 			productName = AidokuRunner;
+		};
+		AA0000000000000000000611 /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000612 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

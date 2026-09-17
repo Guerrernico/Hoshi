@@ -20,12 +20,27 @@
 //  shows a source picker instead of just picking one silently.
 //
 
+import AidokuRunner
 import SwiftUI
+
+/// A single chapter can come from either kind of module — a plain JS one
+/// (MangaJSController, a URL string) or an Aidoku .aix one (AidokuRunner,
+/// which needs the full Manga+Chapter objects back, not just a URL, to
+/// fetch pages later).
+enum MangaChapterOrigin {
+    case js(service: MangaService, href: String)
+    case aidoku(sourceKey: String, manga: AidokuRunner.Manga, chapter: AidokuRunner.Chapter)
+}
 
 struct MangaChapterSource: Identifiable {
     let id = UUID()
-    let service: MangaService
-    let href: String
+    let origin: MangaChapterOrigin
+    /// Resolved once at creation time (searchModules() is already
+    /// @MainActor) rather than as a computed property that would need to
+    /// look an Aidoku source's name up from AidokuModuleManager (itself
+    /// @MainActor) every time it's read — simpler than reasoning about
+    /// actor isolation on a plain, non-isolated struct's getter.
+    let sourceName: String
 }
 
 private struct MangaChapterEntry: Identifiable {
@@ -42,6 +57,7 @@ struct GingaDetailView: View {
     let kind: GingaModuleKind
 
     @StateObject private var serviceManager = MangaServiceManager.shared
+    @StateObject private var aidokuManager = AidokuModuleManager.shared
     @StateObject private var libraryManager = GingaLibraryManager.shared
 
     @State private var isSearching = true
@@ -188,7 +204,7 @@ struct GingaDetailView: View {
                 Spacer()
             }
             .padding(.top, 24)
-        } else if serviceManager.activeServices(kind: kind).isEmpty {
+        } else if serviceManager.activeServices(kind: kind).isEmpty && aidokuManager.activeSources(kind: kind).isEmpty {
             ContentUnavailableCompat(
                 systemImage: "square.stack.3d.up",
                 title: "Nessun modulo attivo",
@@ -253,7 +269,7 @@ struct GingaDetailView: View {
     private var sourcePickerButtons: some View {
         if let pendingSourcePicker {
             ForEach(pendingSourcePicker.sources) { source in
-                Button(source.service.metadata.sourceName) {
+                Button(source.sourceName) {
                     self.pendingSourcePicker = nil
                     readerTarget = MangaReaderTarget(chapterNumber: pendingSourcePicker.number, source: source)
                 }
@@ -295,9 +311,36 @@ struct GingaDetailView: View {
         chapters = []
         diagnosticInfo = nil
 
+        // Each search returns its own independent (diagnostic lines, merged
+        // chapters) pair rather than writing into shared state — runs the
+        // two module kinds concurrently via `async let` with no risk of one
+        // racing the other, then combines the two results sequentially
+        // below.
+        async let jsResult = searchJSModules()
+        async let aidokuResult = searchAidokuModules()
+        let (jsLines, jsMerged) = await jsResult
+        let (aidokuLines, aidokuMerged) = await aidokuResult
+
+        var merged = jsMerged
+        for (number, sources) in aidokuMerged {
+            merged[number, default: []].append(contentsOf: sources)
+        }
+
+        let diagnosticLines = jsLines + aidokuLines
+        diagnosticInfo = diagnosticLines.isEmpty ? nil : diagnosticLines.joined(separator: "\n")
+        chapters = merged.map { MangaChapterEntry(number: $0.key, sources: $0.value) }.sorted { $0.number < $1.number }
+        isSearching = false
+    }
+
+    /// JS-module search+chapters — unchanged from before Aidoku support was
+    /// added, just returning what it found for the caller to merge instead
+    /// of writing into `chapters` directly.
+    private func searchJSModules() async -> ([String], [Double: [MangaChapterSource]]) {
+        var diagnosticLines: [String] = []
+        var merged: [Double: [MangaChapterSource]] = [:]
+
         let results = await serviceManager.searchInActiveServices(query: searchTitle, kind: kind)
 
-        var diagnosticLines: [String] = []
         var matchedServices: [(service: MangaService, match: MangaSearchItem)] = []
         for (service, items) in results {
             // A module can push one pseudo-result titled "⚠️ DEBUG: ..."
@@ -342,20 +385,71 @@ struct GingaDetailView: View {
             }
         }
 
-        diagnosticInfo = diagnosticLines.isEmpty ? nil : diagnosticLines.joined(separator: "\n")
-
-        var merged: [Double: [MangaChapterSource]] = [:]
         for (service, list) in perServiceChapters {
             for chapter in list {
-                merged[chapter.number, default: []].append(MangaChapterSource(service: service, href: chapter.href))
+                merged[chapter.number, default: []].append(
+                    MangaChapterSource(origin: .js(service: service, href: chapter.href), sourceName: service.metadata.sourceName)
+                )
             }
         }
 
-        chapters = merged.map { MangaChapterEntry(number: $0.key, sources: $0.value) }.sorted { $0.number < $1.number }
-        isSearching = false
+        return (diagnosticLines, merged)
+    }
+
+    /// Aidoku (.aix) module search+chapters — same shape as searchJSModules,
+    /// but AidokuRunner's getMangaUpdate needs the full Manga object back
+    /// (not just a URL) to later fetch pages, so each match is carried
+    /// through whole rather than reduced to a href string.
+    private func searchAidokuModules() async -> ([String], [Double: [MangaChapterSource]]) {
+        var diagnosticLines: [String] = []
+        var merged: [Double: [MangaChapterSource]] = [:]
+
+        let results = await AidokuModuleManager.shared.searchInActiveSources(query: searchTitle, kind: kind)
+
+        var matched: [(source: AidokuInstalledSource, manga: AidokuRunner.Manga)] = []
+        for (source, items) in results {
+            guard let best = bestMatchAidoku(in: items) else {
+                diagnosticLines.append("\(source.name): \(items.count) risultati di ricerca, nessuna corrispondenza per \"\(searchTitle)\".")
+                continue
+            }
+            matched.append((source, best))
+        }
+
+        await withTaskGroup(of: (AidokuInstalledSource, AidokuRunner.Manga, [AidokuRunner.Chapter])?.self) { group in
+            for (source, manga) in matched {
+                group.addTask {
+                    do {
+                        let runnerSource = try await AidokuModuleManager.shared.loadedSource(for: source.key)
+                        let updated = try await runnerSource.getMangaUpdate(manga: manga, needsDetails: false, needsChapters: true)
+                        return (source, manga, updated.chapters ?? [])
+                    } catch {
+                        return (source, manga, [])
+                    }
+                }
+            }
+            for await result in group {
+                guard let (source, manga, chapterList) = result else { continue }
+                diagnosticLines.append("\(source.name): trovato \"\(manga.title)\" — \(chapterList.count) capitoli estratti.")
+                for chapter in chapterList {
+                    guard let number = chapter.chapterNumber, number.isFinite else { continue }
+                    merged[Double(number), default: []].append(
+                        MangaChapterSource(origin: .aidoku(sourceKey: source.key, manga: manga, chapter: chapter), sourceName: source.name)
+                    )
+                }
+            }
+        }
+
+        return (diagnosticLines, merged)
     }
 
     private func bestMatch(in items: [MangaSearchItem]) -> MangaSearchItem? {
+        items.map { (item: $0, score: AlgorithmManager.shared.calculateSimilarity(original: searchTitle, result: $0.title)) }
+            .filter { $0.score >= 0.3 }
+            .max { $0.score < $1.score }?
+            .item
+    }
+
+    private func bestMatchAidoku(in items: [AidokuRunner.Manga]) -> AidokuRunner.Manga? {
         items.map { (item: $0, score: AlgorithmManager.shared.calculateSimilarity(original: searchTitle, result: $0.title)) }
             .filter { $0.score >= 0.3 }
             .max { $0.score < $1.score }?

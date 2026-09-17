@@ -8,6 +8,7 @@
 //  tracking yet.
 //
 
+import AidokuRunner
 import SwiftUI
 
 struct MangaReaderView: View {
@@ -115,10 +116,31 @@ struct MangaReaderView: View {
         isLoading = true
         loadError = nil
 
-        let controller = MangaJSController()
-        controller.loadScript(currentSource.service.jsScript)
-        let result: [String] = await withCheckedContinuation { continuation in
-            controller.fetchPages(chapterUrl: currentSource.href) { continuation.resume(returning: $0) }
+        let result: [String]
+        switch currentSource.origin {
+        case .js(let service, let href):
+            let controller = MangaJSController()
+            controller.loadScript(service.jsScript)
+            result = await withCheckedContinuation { continuation in
+                controller.fetchPages(chapterUrl: href) { continuation.resume(returning: $0) }
+            }
+        case .aidoku(let sourceKey, let manga, let chapter):
+            // Only the .url page-content case is handled — a source that
+            // returns .text/.image/.zipFile pages instead (client-side
+            // composited images, embedded text, etc.) would come back
+            // empty here rather than actually rendering those; none of the
+            // sources this was built against (MangaFire included) use
+            // those cases, but a future one might.
+            do {
+                let runnerSource = try await AidokuModuleManager.shared.loadedSource(for: sourceKey)
+                let pageList = try await runnerSource.getPageList(manga: manga, chapter: chapter)
+                result = pageList.compactMap { page in
+                    if case .url(let url, _) = page.content { return url.absoluteString }
+                    return nil
+                }
+            } catch {
+                result = []
+            }
         }
 
         if result.isEmpty {

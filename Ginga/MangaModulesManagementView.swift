@@ -5,17 +5,35 @@
 //  Install/activate/remove manga modules — mirrors Hoshi's own
 //  ModulesManagementView, trimmed down (no per-module settings, no backup
 //  export/import, no manual reordering) to match MangaServiceManager's own
-//  reduced scope.
+//  reduced scope. Also lists/installs Aidoku .aix modules (AidokuModuleManager)
+//  alongside the plain JS ones — a different install mechanism (import a
+//  local file, or paste a URL to one) since a .aix isn't a JSON manifest.
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MangaModulesManagementView: View {
     @StateObject private var serviceManager = MangaServiceManager.shared
+    @StateObject private var aidokuManager = AidokuModuleManager.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingAddModuleAlert = false
     @State private var moduleURLText = ""
+
+    @State private var showingAidokuFileImporter = false
+    @State private var showingAidokuURLAlert = false
+    @State private var aidokuURLText = ""
+    /// Neither a .aix's own source.json nor a pasted URL says whether a
+    /// module is for manga or comics — that's a Ginga-only distinction
+    /// AidokuRunner has no concept of — so it's asked for right after
+    /// picking a file/URL, before actually installing.
+    @State private var pendingAidokuInstall: PendingAidokuInstall?
+
+    private enum PendingAidokuInstall {
+        case file(URL)
+        case url(String)
+    }
 
     var body: some View {
         NavigationStack {
@@ -23,22 +41,35 @@ struct MangaModulesManagementView: View {
                 HoshiBackground()
 
                 List {
-                    if serviceManager.services.isEmpty {
-                        Text("Nessun modulo installato. Incolla l'URL di un modulo con il pulsante in alto.")
+                    if serviceManager.services.isEmpty && aidokuManager.installedSources.isEmpty {
+                        Text("Nessun modulo installato. Aggiungine uno con il pulsante in alto.")
                             .font(.subheadline)
                             .foregroundStyle(.gray)
                             .listRowBackground(Color.clear)
                     } else {
-                        ForEach(serviceManager.services) { service in
-                            MangaModuleRow(service: service, serviceManager: serviceManager)
+                        if !serviceManager.services.isEmpty {
+                            Section("Moduli JS") {
+                                ForEach(serviceManager.services) { service in
+                                    MangaModuleRow(service: service, serviceManager: serviceManager)
+                                }
+                                .onDelete(perform: deleteServices)
+                            }
+                            .listRowBackground(Color.white.opacity(0.06))
                         }
-                        .onDelete(perform: deleteServices)
-                        .listRowBackground(Color.white.opacity(0.06))
+                        if !aidokuManager.installedSources.isEmpty {
+                            Section("Moduli .aix (Aidoku)") {
+                                ForEach(aidokuManager.installedSources) { source in
+                                    AidokuModuleRow(source: source, aidokuManager: aidokuManager)
+                                }
+                                .onDelete(perform: deleteAidokuSources)
+                            }
+                            .listRowBackground(Color.white.opacity(0.06))
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
 
-                if serviceManager.isDownloading {
+                if serviceManager.isDownloading || aidokuManager.isInstalling {
                     downloadOverlay
                 }
             }
@@ -51,9 +82,24 @@ struct MangaModulesManagementView: View {
                         .foregroundStyle(.white)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        moduleURLText = ""
-                        showingAddModuleAlert = true
+                    Menu {
+                        Button {
+                            moduleURLText = ""
+                            showingAddModuleAlert = true
+                        } label: {
+                            Label("Incolla URL modulo (.js)", systemImage: "link")
+                        }
+                        Button {
+                            showingAidokuFileImporter = true
+                        } label: {
+                            Label("Importa modulo .aix da file", systemImage: "doc.badge.plus")
+                        }
+                        Button {
+                            aidokuURLText = ""
+                            showingAidokuURLAlert = true
+                        } label: {
+                            Label("Incolla URL modulo .aix", systemImage: "link.badge.plus")
+                        }
                     } label: {
                         Image(systemName: "plus.app")
                             .foregroundStyle(.white)
@@ -86,12 +132,56 @@ struct MangaModulesManagementView: View {
         } message: {
             Text(serviceManager.downloadErrorMessage ?? "")
         }
+        .fileImporter(
+            isPresented: $showingAidokuFileImporter,
+            allowedContentTypes: [UTType(filenameExtension: "aix") ?? .zip, .zip]
+        ) { result in
+            if case .success(let url) = result {
+                pendingAidokuInstall = .file(url)
+            }
+        }
+        .alert("Aggiungi modulo .aix", isPresented: $showingAidokuURLAlert) {
+            TextField("", text: $aidokuURLText, prompt: Text("https://esempio.it/modulo.aix").foregroundColor(.gray))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            Button("Aggiungi") {
+                let url = aidokuURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !url.isEmpty else { return }
+                pendingAidokuInstall = .url(url)
+            }
+            Button("Annulla", role: .cancel) {}
+        } message: {
+            Text("Inserisci l'URL del file .aix del modulo.")
+        }
+        .confirmationDialog(
+            "È un modulo per manga o per fumetti?",
+            isPresented: Binding(
+                get: { pendingAidokuInstall != nil },
+                set: { if !$0 { pendingAidokuInstall = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Manga") { performPendingAidokuInstall(kind: .manga) }
+            Button("Comics") { performPendingAidokuInstall(kind: .comic) }
+            Button("Annulla", role: .cancel) { pendingAidokuInstall = nil }
+        }
+        .alert(
+            "Impossibile aggiungere il modulo",
+            isPresented: Binding(
+                get: { aidokuManager.installErrorMessage != nil },
+                set: { if !$0 { aidokuManager.installErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(aidokuManager.installErrorMessage ?? "")
+        }
     }
 
     private var downloadOverlay: some View {
         VStack(spacing: 16) {
             ProgressView().tint(.white)
-            Text(serviceManager.downloadMessage)
+            Text(serviceManager.isDownloading ? serviceManager.downloadMessage : "Installazione in corso...")
                 .font(.caption)
                 .foregroundStyle(.white)
         }
@@ -102,6 +192,23 @@ struct MangaModulesManagementView: View {
     private func deleteServices(offsets: IndexSet) {
         for index in offsets {
             serviceManager.removeService(serviceManager.services[index])
+        }
+    }
+
+    private func deleteAidokuSources(offsets: IndexSet) {
+        for index in offsets {
+            aidokuManager.remove(key: aidokuManager.installedSources[index].key)
+        }
+    }
+
+    private func performPendingAidokuInstall(kind: GingaModuleKind) {
+        guard let pending = pendingAidokuInstall else { return }
+        pendingAidokuInstall = nil
+        switch pending {
+        case .file(let url):
+            Task { await aidokuManager.installFromFile(url: url, kind: kind) }
+        case .url(let urlString):
+            Task { await aidokuManager.installFromURL(urlString: urlString, kind: kind) }
         }
     }
 }
@@ -189,6 +296,47 @@ private struct MangaModuleRow: View {
     private var cloudflareSolveURL: URL? {
         let searchURL = service.metadata.searchBaseUrl.replacingOccurrences(of: "%s", with: "test")
         return URL(string: searchURL) ?? URL(string: service.metadata.baseUrl)
+    }
+}
+
+private struct AidokuModuleRow: View {
+    let source: AidokuInstalledSource
+    @ObservedObject var aidokuManager: AidokuModuleManager
+
+    private var isSourceActive: Bool {
+        aidokuManager.installedSources.first(where: { $0.key == source.key })?.isActive ?? source.isActive
+    }
+
+    var body: some View {
+        HStack {
+            Image(systemName: source.kind == .manga ? "book.closed" : "text.book.closed")
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Color.white.opacity(0.1))
+                .clipShape(Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(source.name)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Text(source.kind == .manga ? "Manga · .aix" : "Comics · .aix")
+                    .font(.caption)
+                    .foregroundStyle(.gray)
+            }
+
+            Spacer()
+
+            if isSourceActive {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(HoshiPalette.uiAccent)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                aidokuManager.setActive(key: source.key, isActive: !isSourceActive)
+            }
+        }
     }
 }
 
