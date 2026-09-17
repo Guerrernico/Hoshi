@@ -101,6 +101,7 @@
 		AA0000000000000000000502 /* CloudflareUserAgentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000503 /* CloudflareUserAgentStore.swift */; };
 		AA0000000000000000000504 /* MangaWebViewFetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000505 /* MangaWebViewFetch.swift */; };
 		AA0000000000000000000506 /* AidokuModuleManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000507 /* AidokuModuleManager.swift */; };
+		AA0000000000000000000508 /* GingaReadProgressManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000509 /* GingaReadProgressManager.swift */; };
 		AA0000000000000000000316 /* MangaServiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000317 /* MangaServiceStore.swift */; };
 		AA0000000000000000000318 /* MangaServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000319 /* MangaServiceManager.swift */; };
 		AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */; };
@@ -212,6 +213,7 @@
 		AA0000000000000000000503 /* CloudflareUserAgentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareUserAgentStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000505 /* MangaWebViewFetch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaWebViewFetch.swift; sourceTree = "<group>"; };
 		AA0000000000000000000507 /* AidokuModuleManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AidokuModuleManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000509 /* GingaReadProgressManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaReadProgressManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000317 /* MangaServiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000319 /* MangaServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaServiceManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000324 /* MangaServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = MangaServiceModels.xcdatamodel; sourceTree = "<group>"; };
@@ -428,6 +430,7 @@
 				AA0000000000000000000206 /* ComicVineService.swift */,
 				AA0000000000000000000208 /* GingaSearchResult.swift */,
 				AA0000000000000000000301 /* GingaLibraryManager.swift */,
+				AA0000000000000000000509 /* GingaReadProgressManager.swift */,
 				AA0000000000000000000303 /* GingaDetailView.swift */,
 				AA0000000000000000000401 /* GingaLibrarySorting.swift */,
 				AA0000000000000000000403 /* GingaAddToLibrarySheet.swift */,
@@ -668,6 +671,7 @@
 				AA0000000000000000000502 /* CloudflareUserAgentStore.swift in Sources */,
 				AA0000000000000000000504 /* MangaWebViewFetch.swift in Sources */,
 				AA0000000000000000000506 /* AidokuModuleManager.swift in Sources */,
+				AA0000000000000000000508 /* GingaReadProgressManager.swift in Sources */,
 				AA0000000000000000000316 /* MangaServiceStore.swift in Sources */,
 				AA0000000000000000000318 /* MangaServiceManager.swift in Sources */,
 				AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */,

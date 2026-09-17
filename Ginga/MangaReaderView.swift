@@ -51,6 +51,10 @@ private func buildPageRequest(for page: MangaPageRef) async -> URLRequest? {
 }
 
 struct MangaReaderView: View {
+    /// AniList/Comic Vine id of the title being read — the key
+    /// GingaReadProgressManager marks completed chapters under, same one
+    /// GingaLibraryItem already uses.
+    let itemId: Int
     let mangaTitle: String
     /// Every chapter known for this title, ascending by number, each with
     /// every module that had it — same shape GingaDetailView built its list
@@ -60,13 +64,15 @@ struct MangaReaderView: View {
     let startSource: MangaChapterSource
 
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var readProgress = GingaReadProgressManager.shared
     @State private var currentIndex: Int
     @State private var currentSource: MangaChapterSource
     @State private var pages: [MangaPageRef] = []
     @State private var isLoading = true
     @State private var loadError: String?
 
-    init(mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
+    init(itemId: Int, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
+        self.itemId = itemId
         self.mangaTitle = mangaTitle
         self.chapters = chapters
         self.startChapterNumber = startChapterNumber
@@ -93,8 +99,19 @@ struct MangaReaderView: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(pages) { page in
+                            ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                                 PageImageView(page: page)
+                                    .onAppear {
+                                        // The chapter counts as "finished" once its
+                                        // last page has actually scrolled into view —
+                                        // no per-page position is kept (see
+                                        // GingaReadProgressManager), just this one
+                                        // signal, same as reaching the end of any
+                                        // other reader.
+                                        if index == pages.count - 1 {
+                                            readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
+                                        }
+                                    }
                             }
                         }
                     }

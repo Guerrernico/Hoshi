@@ -59,6 +59,7 @@ struct GingaDetailView: View {
     @StateObject private var serviceManager = MangaServiceManager.shared
     @StateObject private var aidokuManager = AidokuModuleManager.shared
     @StateObject private var libraryManager = GingaLibraryManager.shared
+    @StateObject private var readProgress = GingaReadProgressManager.shared
 
     @State private var isSearching = true
     @State private var chapters: [MangaChapterEntry] = []
@@ -116,7 +117,7 @@ struct GingaDetailView: View {
             sourcePickerButtons
         }
         .fullScreenCover(item: $readerTarget) { target in
-            MangaReaderView(mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
+            MangaReaderView(itemId: itemId, mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
         }
         .sheet(isPresented: $showingAddToLibrary) {
             GingaAddToLibrarySheet(
@@ -236,6 +237,7 @@ struct GingaDetailView: View {
                     .padding(.bottom, 8)
 
                 ForEach(chapters.reversed()) { entry in
+                    let isRead = readProgress.isRead(itemId: itemId, chapterNumber: entry.number)
                     Button {
                         selectChapter(entry)
                     } label: {
@@ -248,10 +250,16 @@ struct GingaDetailView: View {
                                     .foregroundStyle(.gray)
                             }
                             Spacer()
+                            if isRead {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(HoshiPalette.uiAccent)
+                            }
                             Image(systemName: "chevron.right").foregroundStyle(.gray)
                         }
                         .padding(.vertical, 10)
                         .contentShape(Rectangle())
+                        .opacity(isRead ? 0.55 : 1)
                     }
                     .buttonStyle(.plain)
 
