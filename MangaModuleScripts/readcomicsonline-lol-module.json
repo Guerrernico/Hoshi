@@ -1,0 +1,11 @@
+{
+    "sourceName": "ReadComicsOnline.lol",
+    "iconUrl": "https://readcomicsonline.lol/favicon.ico",
+    "author": { "name": "Nicola", "icon": "" },
+    "version": "1.0.0",
+    "language": "English",
+    "baseUrl": "https://readcomicsonline.lol",
+    "searchBaseUrl": "https://readcomicsonline.lol/api/search?q=%s",
+    "scriptUrl": "https://raw.githubusercontent.com/Guerrernico/Hoshi/main/MangaModuleScripts/readcomicsonline-lol.js",
+    "kind": "comic"
+}
