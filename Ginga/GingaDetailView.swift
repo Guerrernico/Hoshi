@@ -105,7 +105,6 @@ struct GingaDetailView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     chaptersSection
-                    continueReadingButtonProminent
                 }
                 .padding()
             }
@@ -194,16 +193,26 @@ struct GingaDetailView: View {
                 }
                 .buttonStyle(.plain)
 
+                // The Spacer + matching the image's own height is what
+                // pushes this down to align its bottom edge with the
+                // cover's bottom edge, instead of just sitting right
+                // under the library button.
+                Spacer(minLength: 4)
                 continueReadingButtonCompact
             }
+            .frame(minHeight: 165, alignment: .top)
         }
     }
 
     /// First chapter not yet marked read, ascending — or the very first
     /// chapter (`chapters` is already sorted ascending) if every one
-    /// already is. Backs both "Continua a leggere" buttons below.
+    /// already is. Backs the "Continua/Inizia a leggere" button below.
     private var continueEntry: MangaChapterEntry? {
         chapters.first { !readProgress.isRead(itemId: itemId, chapterNumber: $0.number) } ?? chapters.first
+    }
+
+    private var hasReadAnyChapter: Bool {
+        !(readProgress.readChapters[itemId] ?? []).isEmpty
     }
 
     @ViewBuilder
@@ -212,27 +221,17 @@ struct GingaDetailView: View {
             Button {
                 selectChapter(continueEntry)
             } label: {
-                Label("Continua a leggere", systemImage: "play.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HoshiPalette.uiAccent)
-            }
-            .buttonStyle(.plain)
-            .contextMenu { resetAllProgressButton }
-        }
-    }
-
-    @ViewBuilder
-    private var continueReadingButtonProminent: some View {
-        if let continueEntry {
-            Button {
-                selectChapter(continueEntry)
-            } label: {
-                Label("Continua a leggere", systemImage: "play.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(HoshiPalette.uiAccent, in: RoundedRectangle(cornerRadius: 12))
+                HStack(spacing: 6) {
+                    Image(systemName: "play.fill")
+                    Text(hasReadAnyChapter ? "Continua a leggere" : "Inizia a leggere")
+                        .fontWeight(.semibold)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .hoshiFrostedBackground()
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
             .contextMenu { resetAllProgressButton }
