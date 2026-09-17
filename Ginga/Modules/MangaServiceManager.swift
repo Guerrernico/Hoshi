@@ -25,6 +25,11 @@ final class MangaServiceManager: ObservableObject {
     @Published var services: [MangaService] = []
     @Published var isDownloading = false
     @Published var downloadMessage = ""
+    /// Set whenever downloadService(from:) fails — Logger.shared.log is
+    /// #if DEBUG-only, so without this an install failure was completely
+    /// silent in a build installed outside Xcode: the alert just closed and
+    /// nothing happened, no way to tell why.
+    @Published var downloadErrorMessage: String?
 
     private static let searchTimeoutNanoseconds: UInt64 = 20_000_000_000
 
@@ -45,25 +50,41 @@ final class MangaServiceManager: ObservableObject {
     func downloadService(from jsonURL: String) async {
         isDownloading = true
         downloadMessage = "Download in corso..."
+        downloadErrorMessage = nil
         defer { isDownloading = false; downloadMessage = "" }
 
         do {
-            guard let url = URL(string: jsonURL) else { throw MangaServiceError.invalidURL }
+            let trimmedURL = jsonURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let url = URL(string: trimmedURL) else { throw MangaServiceError.invalidURL }
+
             let (metadataData, metadataResponse) = try await URLSession.shared.data(from: url)
-            guard (metadataResponse as? HTTPURLResponse)?.statusCode == 200 else { throw MangaServiceError.downloadFailed }
-            let metadata = try JSONDecoder().decode(MangaServiceMetadata.self, from: metadataData)
+            guard let httpResponse = metadataResponse as? HTTPURLResponse else {
+                throw MangaServiceError.downloadFailed
+            }
+            guard (200...299).contains(httpResponse.statusCode) else {
+                throw MangaServiceError.downloadFailedStatus(httpResponse.statusCode)
+            }
+
+            let metadata: MangaServiceMetadata
+            do {
+                metadata = try JSONDecoder().decode(MangaServiceMetadata.self, from: metadataData)
+            } catch {
+                throw MangaServiceError.invalidManifest(error.localizedDescription)
+            }
 
             let jsContent = try await downloadScript(from: metadata.scriptUrl)
             MangaServiceStore.shared.storeService(
                 id: serviceUUID(for: metadata),
-                url: jsonURL,
+                url: trimmedURL,
                 jsonMetadata: String(data: try JSONEncoder().encode(metadata), encoding: .utf8) ?? "",
                 jsScript: jsContent,
                 isActive: false
             )
             loadServices()
         } catch {
-            Logger.shared.log("Failed to download manga service: \(error.localizedDescription)", type: "MangaServiceManager")
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Logger.shared.log("Failed to download manga service: \(message)", type: "MangaServiceManager")
+            downloadErrorMessage = message
         }
     }
 
@@ -122,7 +143,10 @@ final class MangaServiceManager: ObservableObject {
     private func downloadScript(from urlString: String) async throws -> String {
         guard let url = URL(string: urlString) else { throw MangaServiceError.invalidScriptURL }
         let (data, response) = try await URLSession.shared.data(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw MangaServiceError.scriptDownloadFailed }
+        guard let httpResponse = response as? HTTPURLResponse else { throw MangaServiceError.scriptDownloadFailed(nil) }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw MangaServiceError.scriptDownloadFailed(httpResponse.statusCode)
+        }
         guard let content = String(data: data, encoding: .utf8) else { throw MangaServiceError.invalidScriptContent }
         return content
     }
@@ -151,14 +175,24 @@ final class MangaServiceManager: ObservableObject {
 }
 
 enum MangaServiceError: LocalizedError {
-    case invalidURL, invalidScriptURL, downloadFailed, scriptDownloadFailed, invalidScriptContent
+    case invalidURL
+    case invalidScriptURL
+    case downloadFailed
+    case downloadFailedStatus(Int)
+    case invalidManifest(String)
+    case scriptDownloadFailed(Int?)
+    case invalidScriptContent
 
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "URL non valido."
         case .invalidScriptURL: return "URL dello script non valido nel manifesto."
         case .downloadFailed: return "Impossibile scaricare il manifesto del modulo."
-        case .scriptDownloadFailed: return "Impossibile scaricare lo script del modulo."
+        case .downloadFailedStatus(let code): return "Il manifesto ha risposto con codice \(code)."
+        case .invalidManifest(let detail): return "Manifesto del modulo non valido: \(detail)"
+        case .scriptDownloadFailed(let code):
+            if let code { return "Lo script del modulo ha risposto con codice \(code)." }
+            return "Impossibile scaricare lo script del modulo."
         case .invalidScriptContent: return "Contenuto dello script non valido."
         }
     }

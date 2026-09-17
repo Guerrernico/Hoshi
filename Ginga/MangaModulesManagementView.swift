@@ -75,6 +75,17 @@ struct MangaModulesManagementView: View {
         } message: {
             Text("Inserisci l'URL del file JSON del modulo.")
         }
+        .alert(
+            "Impossibile aggiungere il modulo",
+            isPresented: Binding(
+                get: { serviceManager.downloadErrorMessage != nil },
+                set: { if !$0 { serviceManager.downloadErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(serviceManager.downloadErrorMessage ?? "")
+        }
     }
 
     private var downloadOverlay: some View {
