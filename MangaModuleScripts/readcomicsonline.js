@@ -1,12 +1,17 @@
 // readcomicsonline.ru sits behind an active Cloudflare "Verifying you are
-// human" challenge — fetch/fetchv2 (JavaScriptCore, no real browser/DOM)
-// can't solve that on their own. Hoshi's Moduli screen has a "Risolvi
-// Cloudflare" button per module (shield icon) that opens a real WKWebView
-// so a human can solve the challenge once; the resulting cookies land in
-// the same cookie jar fetch/fetchv2 already read from automatically, so
-// nothing below needs to know any of that happened — it just starts
-// working once the challenge has been solved that way. If requests are
-// failing/empty, solve it again there first.
+// human" challenge. Hoshi's Moduli screen has a "Risolvi Cloudflare" button
+// per module (shield icon) that opens a real WKWebView so a human can solve
+// the challenge once. Plain fetch/fetchv2 (JavaScriptCore, no real
+// browser/DOM) still couldn't get through afterward even presenting the
+// resulting cf_clearance cookie and a matching User-Agent — Cloudflare's
+// bot detection here also weighs network-level signals (TLS/HTTP
+// fingerprint) a plain URLSession request can't replicate no matter how
+// correct its headers look. rcoFetch's real fix is `pageFetch` — every
+// request goes out through a real, hidden WKWebView's own JS `fetch()`
+// instead (see MangaWebViewFetch.swift), genuinely indistinguishable from
+// the user's own browsing, sharing the same cookie jar the visible solver
+// used. fetchv2/fetch are kept only as a fallback for whenever pageFetch
+// isn't available (e.g. running against an older build of the app).
 //
 // Search/chapters/pages verified against real archived HTML (Wayback
 // Machine snapshots of readcomicsonline.ru, since the live site itself
@@ -15,10 +20,19 @@
 // search config (serviceUrl: "/search", onSelect building
 // "/comic/" + suggestion.data). The search endpoint's exact response shape
 // is inferred from that plugin's own defaults ({suggestions: [{value,
-// data}]}), not seen directly — if search comes back empty despite chapters
-// working fine for a direct link, that's the most likely place to check.
+// data}]}), not seen directly.
 
 async function rcoFetch(url, options = { headers: {}, method: "GET", body: null, encoding: "utf-8" }) {
+    if (typeof pageFetch === "function") {
+        try {
+            const response = await pageFetch(url, options.headers ?? {}, options.method ?? "GET", options.body ?? null);
+            if (response && typeof response.status === "number" && response.status !== 0) {
+                return response;
+            }
+        } catch (e) {
+            // Falls through to fetchv2/fetch below.
+        }
+    }
     try {
         return await fetchv2(url, options.headers ?? {}, options.method ?? "GET", options.body ?? null, true, options.encoding ?? "utf-8");
     } catch (e) {

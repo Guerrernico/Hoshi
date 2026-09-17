@@ -22,11 +22,13 @@ final class MangaJSController: NSObject {
         self.context = JSContext()
         super.init()
         context.setupJavaScriptEnvironment()
+        context.setupMangaPageFetch()
     }
 
     func loadScript(_ script: String) {
         context = JSContext()
         context.setupJavaScriptEnvironment()
+        context.setupMangaPageFetch()
         context.evaluateScript(script)
         if let exception = context.exception {
             Logger.shared.log("Error loading manga module script: \(exception)", type: "Error")
