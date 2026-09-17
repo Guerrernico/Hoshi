@@ -430,8 +430,30 @@ struct GingaDetailView: View {
             for await result in group {
                 guard let (source, manga, chapterList) = result else { continue }
                 diagnosticLines.append("\(source.name): trovato \"\(manga.title)\" — \(chapterList.count) capitoli estratti.")
-                for chapter in chapterList {
+
+                // Some sources (MangaFire included, per its own languages
+                // list in source.json) host every chapter in several
+                // languages, and/or the same chapter number more than once
+                // from different scanlation groups — without filtering,
+                // one chapter number would show up as several "sources"
+                // that are really just the same chapter in Japanese,
+                // Spanish, etc. English (or untagged, for a source that
+                // never sets a language at all) only; "official" scanlator
+                // entries are kept over others when both exist for the
+                // same number, mirroring how Tachiyomi's own MangaFire
+                // extension resolves this same ambiguity.
+                let englishChapters = chapterList.filter { $0.language == nil || $0.language == "en" }
+                let ordered = englishChapters.sorted { lhs, rhs in
+                    let lhsOfficial = lhs.scanlators?.contains { $0.caseInsensitiveCompare("official") == .orderedSame } ?? false
+                    let rhsOfficial = rhs.scanlators?.contains { $0.caseInsensitiveCompare("official") == .orderedSame } ?? false
+                    return lhsOfficial && !rhsOfficial
+                }
+
+                var seenNumbers = Set<Float>()
+                for chapter in ordered {
                     guard let number = chapter.chapterNumber, number.isFinite else { continue }
+                    guard !seenNumbers.contains(number) else { continue }
+                    seenNumbers.insert(number)
                     merged[Double(number), default: []].append(
                         MangaChapterSource(origin: .aidoku(sourceKey: source.key, manga: manga, chapter: chapter), sourceName: source.name)
                     )
