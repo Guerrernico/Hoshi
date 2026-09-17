@@ -22,7 +22,32 @@ import UIKit
 struct MangaPageRef: Identifiable, Hashable {
     let urlString: String
     let headers: [String: String]
+    /// Set only for an Aidoku-origin page — some sources (`features.
+    /// providesImageRequests`) need to build/sign the actual image
+    /// request themselves (a token beyond a static header, refreshed per
+    /// request) rather than the app just attaching `headers` to a plain
+    /// one; this is how the image loader knows which loaded Source to ask.
+    let aidokuSourceKey: String?
     var id: String { urlString }
+}
+
+/// Builds the request to actually fetch a page's image with — asks the
+/// owning Aidoku source to build/sign it itself when it declares that
+/// capability, since a static header isn't always enough (MangaFire's own
+/// request-signing scheme is why this exists at all); falls back to a
+/// plain request carrying just `page.headers` otherwise, which is all a JS
+/// module's page (or an Aidoku one without this feature) ever needs.
+private func buildPageRequest(for page: MangaPageRef) async -> URLRequest? {
+    if let sourceKey = page.aidokuSourceKey,
+       let source = try? await AidokuModuleManager.shared.loadedSource(for: sourceKey),
+       source.features.providesImageRequests,
+       let signed = try? await source.getImageRequest(url: page.urlString, context: page.headers.isEmpty ? nil : page.headers) {
+        return signed
+    }
+    guard let url = URL(string: page.urlString) else { return nil }
+    var request = URLRequest(url: url)
+    for (key, value) in page.headers { request.setValue(value, forHTTPHeaderField: key) }
+    return request
 }
 
 struct MangaReaderView: View {
@@ -126,7 +151,7 @@ struct MangaReaderView: View {
             let urls: [String] = await withCheckedContinuation { continuation in
                 controller.fetchPages(chapterUrl: href) { continuation.resume(returning: $0) }
             }
-            result = urls.map { MangaPageRef(urlString: $0, headers: [:]) }
+            result = urls.map { MangaPageRef(urlString: $0, headers: [:], aidokuSourceKey: nil) }
         case .aidoku(let sourceKey, let manga, let chapter):
             // Only the .url page-content case is handled — a source that
             // returns .text/.image/.zipFile pages instead (client-side
@@ -145,7 +170,7 @@ struct MangaReaderView: View {
                 let pageList = try await runnerSource.getPageList(manga: manga, chapter: chapter)
                 result = pageList.compactMap { page -> MangaPageRef? in
                     if case .url(let url, let context) = page.content {
-                        return MangaPageRef(urlString: url.absoluteString, headers: context ?? [:])
+                        return MangaPageRef(urlString: url.absoluteString, headers: context ?? [:], aidokuSourceKey: sourceKey)
                     }
                     return nil
                 }
@@ -198,9 +223,7 @@ struct MangaReaderView: View {
     }
 
     private static func prefetch(_ page: MangaPageRef) async {
-        guard let url = URL(string: page.urlString) else { return }
-        var request = URLRequest(url: url)
-        for (key, value) in page.headers { request.setValue(value, forHTTPHeaderField: key) }
+        guard let request = await buildPageRequest(for: page) else { return }
         _ = try? await URLSession.shared.data(for: request)
     }
 
@@ -240,12 +263,10 @@ private struct PageImageView: View {
     }
 
     private func load() async {
-        guard let url = URL(string: page.urlString) else {
+        guard let request = await buildPageRequest(for: page) else {
             failed = true
             return
         }
-        var request = URLRequest(url: url)
-        for (key, value) in page.headers { request.setValue(value, forHTTPHeaderField: key) }
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             if let loaded = UIImage(data: data) {

@@ -433,17 +433,27 @@ struct GingaDetailView: View {
 
                 // Some sources (MangaFire included, per its own languages
                 // list in source.json) host every chapter in several
-                // languages, and/or the same chapter number more than once
-                // from different scanlation groups — without filtering,
-                // one chapter number would show up as several "sources"
-                // that are really just the same chapter in Japanese,
-                // Spanish, etc. English (or untagged, for a source that
-                // never sets a language at all) only; "official" scanlator
-                // entries are kept over others when both exist for the
-                // same number, mirroring how Tachiyomi's own MangaFire
-                // extension resolves this same ambiguity.
-                let englishChapters = chapterList.filter { $0.language == nil || $0.language == "en" }
-                let ordered = englishChapters.sorted { lhs, rhs in
+                // languages — without filtering, one chapter number would
+                // show up as several "sources" that are really just the
+                // same chapter in Japanese, Spanish, etc. Only prefer
+                // English when it's actually on offer alongside others —
+                // a single-language, non-English source (Mangaworld, e.g.,
+                // Italian-only) would otherwise have every one of its
+                // chapters filtered out and show 0 results instead.
+                let availableLanguages = Set(chapterList.compactMap(\.language))
+                let languageFiltered: [AidokuRunner.Chapter]
+                if availableLanguages.contains("en") && availableLanguages.count > 1 {
+                    languageFiltered = chapterList.filter { $0.language == nil || $0.language == "en" }
+                } else {
+                    languageFiltered = chapterList
+                }
+
+                // The same chapter number can also appear more than once
+                // within one language from different scanlation groups;
+                // "official" entries are kept over others when both exist
+                // for the same number, mirroring how Tachiyomi's own
+                // MangaFire extension resolves this same ambiguity.
+                let ordered = languageFiltered.sorted { lhs, rhs in
                     let lhsOfficial = lhs.scanlators?.contains { $0.caseInsensitiveCompare("official") == .orderedSame } ?? false
                     let rhsOfficial = rhs.scanlators?.contains { $0.caseInsensitiveCompare("official") == .orderedSame } ?? false
                     return lhsOfficial && !rhsOfficial
