@@ -23,6 +23,17 @@ struct GingaExtraInfo: Codable, Equatable {
     /// further to check recency against, or a request that failed) —
     /// left blank rather than guessed either way.
     var isOngoing: Bool?
+    /// AniList's own `genres` for manga; Comic Vine has no genre concept
+    /// at all for a volume, so its closest equivalent — the volume's most
+    /// prominent characters — is used instead (see ComicVineService).
+    /// Optional (not just possibly-empty) so an old cached entry from
+    /// before this field existed decodes as "not fetched" rather than
+    /// "fetched, found none".
+    var tags: [String]?
+    /// Already HTML-stripped (see String.strippingGingaHTML below) —
+    /// both AniList's and Comic Vine's own description fields come back
+    /// with raw `<br>`/`<p>` tags in them either way.
+    var synopsis: String?
 
     var yearRangeText: String? {
         guard let startYear else { return nil }
@@ -38,6 +49,33 @@ struct GingaExtraInfo: Codable, Equatable {
     var statusLineText: String? {
         guard let isOngoing else { return nil }
         return isOngoing ? "In corso" : "Terminato"
+    }
+
+    var tagsLineText: String? {
+        guard let tags, !tags.isEmpty else { return nil }
+        return tags.joined(separator: ", ")
+    }
+}
+
+extension String {
+    /// Best-effort HTML → plain text for AniList's/Comic Vine's own
+    /// description fields, both simple enough (`<br>`, `<p>`, the odd
+    /// `<i>`/`<a>`) that a real HTML parser (NSAttributedString's own HTML
+    /// document type needs the main thread, which an async network
+    /// fetch's continuation isn't guaranteed to be on) would be overkill.
+    var strippingGingaHTML: String {
+        var result = self
+        result = result.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: .regularExpression)
+        result = result.replacingOccurrences(of: "</p>", with: "\n\n", options: .regularExpression, range: nil)
+        result = result.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        // AniList's own spoiler-hiding markup — shown plainly rather than
+        // building a real disclosure control just for a synopsis line.
+        result = result.replacingOccurrences(of: "~!", with: "")
+        result = result.replacingOccurrences(of: "!~", with: "")
+        result = result.replacingOccurrences(of: "&amp;", with: "&")
+        result = result.replacingOccurrences(of: "&quot;", with: "\"")
+        result = result.replacingOccurrences(of: "&#039;", with: "'")
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

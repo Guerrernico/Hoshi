@@ -67,17 +67,31 @@ struct ComicVineVolumeDetail: Codable {
     let countOfIssues: Int?
     let people: [ComicVinePerson]?
     let lastIssue: ComicVineIssueRef?
+    /// Comic Vine has no genre/tag concept at all for a volume — its most
+    /// prominent recurring characters are used as the closest equivalent
+    /// (see ComicVineService.fetchExtraInfo, which sorts these by
+    /// `count`, an appearance tally the search endpoint doesn't include).
+    let characters: [ComicVineCharacter]?
+    let description: String?
 
     enum CodingKeys: String, CodingKey {
         case startYear = "start_year"
         case countOfIssues = "count_of_issues"
         case people
         case lastIssue = "last_issue"
+        case characters
+        case description
     }
 }
 
 struct ComicVinePerson: Codable {
     let name: String?
+}
+
+struct ComicVineCharacter: Codable {
+    let name: String?
+    /// A string in Comic Vine's own response ("1269"), not a number.
+    let count: String?
 }
 
 struct ComicVineIssueRef: Codable {

@@ -123,6 +123,8 @@ final class AniListService {
             startDate { year }
             endDate { year }
             staff(perPage: 3) { edges { node { name { full } } } }
+            genres
+            description(asHtml: false)
         }
     }
     """
@@ -144,6 +146,8 @@ final class AniListService {
             let startDate: FuzzyDate?
             let endDate: FuzzyDate?
             let staff: StaffConnection?
+            let genres: [String]?
+            let description: String?
         }
         struct FuzzyDate: Decodable { let year: Int? }
         struct StaffConnection: Decodable { let edges: [StaffEdge] }
@@ -187,6 +191,14 @@ final class AniListService {
             isOngoing = nil
         }
 
-        return GingaExtraInfo(author: author, startYear: media.startDate?.year, endYear: media.endDate?.year, isOngoing: isOngoing)
+        let synopsis = media.description?.strippingGingaHTML
+        return GingaExtraInfo(
+            author: author,
+            startYear: media.startDate?.year,
+            endYear: media.endDate?.year,
+            isOngoing: isOngoing,
+            tags: media.genres,
+            synopsis: (synopsis?.isEmpty ?? true) ? nil : synopsis
+        )
     }
 }

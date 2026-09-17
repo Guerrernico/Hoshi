@@ -58,6 +58,12 @@ struct GingaLibraryEntryRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let tagsLine = info?.tagsLineText {
+                    Text(tagsLine)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -85,7 +85,7 @@ final class ComicVineService {
     func fetchExtraInfo(id: Int) async -> GingaExtraInfo? {
         guard !apiKey.isEmpty else { return nil }
 
-        guard let volumeURL = URL(string: "\(baseURL)/volume/4050-\(id)/?api_key=\(apiKey)&format=json&field_list=start_year,count_of_issues,people,last_issue") else {
+        guard let volumeURL = URL(string: "\(baseURL)/volume/4050-\(id)/?api_key=\(apiKey)&format=json&field_list=start_year,count_of_issues,people,last_issue,characters,description") else {
             return nil
         }
         var volumeRequest = URLRequest(url: volumeURL)
@@ -101,13 +101,32 @@ final class ComicVineService {
         let startYear = volume.startYear.flatMap { Int($0) }
         let author = volume.people?.first?.name
 
+        // Sorted by appearance count (a string in Comic Vine's own
+        // response) since the order volumes list characters in isn't
+        // otherwise meaningful — top 5 mirrors AniList's own genre lists,
+        // which rarely run much longer than that either.
+        let tags = (volume.characters ?? [])
+            .compactMap { character -> (String, Int)? in
+                guard let name = character.name else { return nil }
+                return (name, Int(character.count ?? "") ?? 0)
+            }
+            .sorted { $0.1 > $1.1 }
+            .prefix(5)
+            .map(\.0)
+
+        let synopsis = volume.description?.strippingGingaHTML
+        let synopsisText = (synopsis?.isEmpty ?? true) ? nil : synopsis
+
         guard let lastIssue = volume.lastIssue, (volume.countOfIssues ?? 0) > 1 else {
             let isOneShot = (volume.countOfIssues ?? 0) <= 1
-            return GingaExtraInfo(author: author, startYear: startYear, endYear: isOneShot ? startYear : nil, isOngoing: isOneShot ? false : nil)
+            return GingaExtraInfo(
+                author: author, startYear: startYear, endYear: isOneShot ? startYear : nil,
+                isOngoing: isOneShot ? false : nil, tags: tags, synopsis: synopsisText
+            )
         }
 
         guard let issueURL = URL(string: "\(baseURL)/issue/4000-\(lastIssue.id)/?api_key=\(apiKey)&format=json&field_list=cover_date") else {
-            return GingaExtraInfo(author: author, startYear: startYear, endYear: nil, isOngoing: nil)
+            return GingaExtraInfo(author: author, startYear: startYear, endYear: nil, isOngoing: nil, tags: tags, synopsis: synopsisText)
         }
         var issueRequest = URLRequest(url: issueURL)
         issueRequest.setValue(URLSession.randomUserAgent, forHTTPHeaderField: "User-Agent")
@@ -117,13 +136,13 @@ final class ComicVineService {
               let issueDecoded = try? JSONDecoder().decode(ComicVineIssueDetailResponse.self, from: issueData),
               let coverDate = issueDecoded.results.coverDate,
               let parsedDate = Self.coverDateFormatter.date(from: coverDate) else {
-            return GingaExtraInfo(author: author, startYear: startYear, endYear: nil, isOngoing: nil)
+            return GingaExtraInfo(author: author, startYear: startYear, endYear: nil, isOngoing: nil, tags: tags, synopsis: synopsisText)
         }
 
         let daysSinceLastIssue = Date().timeIntervalSince(parsedDate) / 86400
         let isOngoing = daysSinceLastIssue < 548
         let endYear = isOngoing ? nil : Calendar.current.component(.year, from: parsedDate)
-        return GingaExtraInfo(author: author, startYear: startYear, endYear: endYear, isOngoing: isOngoing)
+        return GingaExtraInfo(author: author, startYear: startYear, endYear: endYear, isOngoing: isOngoing, tags: tags, synopsis: synopsisText)
     }
 
     private static let coverDateFormatter: DateFormatter = {

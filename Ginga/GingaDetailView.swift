@@ -87,6 +87,7 @@ struct GingaDetailView: View {
     @State private var searchTitle: String
     @State private var showingTitleEditor = false
     @State private var titleEditorText = ""
+    @State private var showFullSynopsis = false
 
     private var chapterWord: String { kind == .manga ? "Capitolo" : "Numero" }
     private var chaptersWord: String { kind == .manga ? "Capitoli" : "Numeri" }
@@ -107,6 +108,7 @@ struct GingaDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     header
+                    synopsisSection
                     chaptersSection
                 }
                 .padding()
@@ -207,6 +209,12 @@ struct GingaDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.gray)
                 }
+                if let tagsLine = extraInfo?.tagsLineText {
+                    Text(tagsLine)
+                        .font(.caption2)
+                        .foregroundStyle(.gray)
+                        .lineLimit(2)
+                }
 
                 // The Spacer + matching the image's own height is what
                 // pushes this down to align its bottom edge with the
@@ -216,6 +224,25 @@ struct GingaDetailView: View {
                 continueReadingButtonCompact
             }
             .frame(minHeight: 165, alignment: .top)
+        }
+    }
+
+    /// Same collapsed-to-a-few-lines/tap-to-expand idea as Hoshi's own
+    /// MediaDetailView.synopsisSection, against the by-id synopsis
+    /// GingaMetadataCache fetched (search results never carry one).
+    @ViewBuilder
+    private var synopsisSection: some View {
+        if let synopsis = extraInfo?.synopsis, !synopsis.isEmpty {
+            Text(showFullSynopsis ? synopsis : String(synopsis.prefix(200)) + (synopsis.count > 200 ? "…" : ""))
+                .font(.body)
+                .foregroundStyle(.white)
+                .lineLimit(showFullSynopsis ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
+                .onTapGesture {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        showFullSynopsis.toggle()
+                    }
+                }
         }
     }
 
