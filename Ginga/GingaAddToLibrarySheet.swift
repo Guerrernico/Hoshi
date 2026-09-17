@@ -3,32 +3,26 @@
 //  Hoshi
 //
 //  The "where do you want to save this" sheet GingaDetailView's save button
-//  opens — single-kind version of Hoshi/Library/AddToLibrarySheet.swift
-//  (that one shows Anime AND Film e Serie TV together since MediaDetailView
-//  can't tell which the item is; here the kind is already known from which
-//  detail screen opened it, manga or comics, so there's just one section).
+//  opens — mirrors Hoshi/Library/AddToLibrarySheet.swift, showing both
+//  libraries (Manga and Comics) together rather than picking one for the
+//  caller: which library a title came from (AniList vs Comic Vine search)
+//  doesn't have to dictate which one it gets filed under — a comic found
+//  via AniList, or a manga found via Comic Vine, can still go wherever the
+//  user actually wants it.
 //
 
 import SwiftUI
 
 struct GingaAddToLibrarySheet: View {
     let item: GingaLibraryItem
-    let kind: GingaModuleKind
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var libraryManager = GingaLibraryManager.shared
 
     @State private var expandedFolders: Set<UUID> = []
-    @State private var showingCreateFolder = false
+    @State private var creatingFolderKind: GingaModuleKind?
     @State private var creatingSubfolderFor: UUID?
     @State private var newFolderName = ""
-
-    private var folders: [GingaLibraryFolder] {
-        kind == .manga ? libraryManager.data.mangaFolders : libraryManager.data.comicFolders
-    }
-
-    private var rootTitle: String { kind == .manga ? "Libreria Manga" : "Libreria Comics" }
-    private var rootSystemImage: String { kind == .manga ? "book.closed" : "text.book.closed" }
 
     var body: some View {
         NavigationStack {
@@ -36,20 +30,20 @@ struct GingaAddToLibrarySheet: View {
                 HoshiBackground()
 
                 List {
-                    Section(rootTitle) {
-                        destinationRow(title: rootTitle, systemImage: rootSystemImage, destination: .root(kind))
-
-                        ForEach(folders) { folder in
-                            folderBlock(folder)
-                        }
-
-                        Button {
-                            showingCreateFolder = true
-                        } label: {
-                            Label("Crea nuova cartella", systemImage: "folder.badge.plus")
-                        }
-                    }
-                    .listRowBackground(Color.white.opacity(0.06))
+                    librarySection(
+                        title: "Libreria Manga",
+                        rootSystemImage: "book.closed",
+                        rootDestination: .root(.manga),
+                        folders: libraryManager.data.mangaFolders,
+                        kind: .manga
+                    )
+                    librarySection(
+                        title: "Libreria Comics",
+                        rootSystemImage: "text.book.closed",
+                        rootDestination: .root(.comic),
+                        folders: libraryManager.data.comicFolders,
+                        kind: .comic
+                    )
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -64,10 +58,18 @@ struct GingaAddToLibrarySheet: View {
             }
         }
         .tint(.white)
-        .alert("Nuova cartella", isPresented: $showingCreateFolder) {
+        .alert(
+            "Nuova cartella",
+            isPresented: Binding(
+                get: { creatingFolderKind != nil },
+                set: { if !$0 { creatingFolderKind = nil } }
+            )
+        ) {
             TextField("Nome cartella", text: $newFolderName)
             Button("Crea") {
-                libraryManager.createFolder(name: newFolderName, kind: kind)
+                if let kind = creatingFolderKind {
+                    libraryManager.createFolder(name: newFolderName, kind: kind)
+                }
                 newFolderName = ""
             }
             Button("Annulla", role: .cancel) { newFolderName = "" }
@@ -93,6 +95,30 @@ struct GingaAddToLibrarySheet: View {
         } message: {
             Text("Scegli un nome per la nuova sottocartella")
         }
+    }
+
+    @ViewBuilder
+    private func librarySection(
+        title: String,
+        rootSystemImage: String,
+        rootDestination: GingaLibraryDestination,
+        folders: [GingaLibraryFolder],
+        kind: GingaModuleKind
+    ) -> some View {
+        Section(title) {
+            destinationRow(title: title, systemImage: rootSystemImage, destination: rootDestination)
+
+            ForEach(folders) { folder in
+                folderBlock(folder)
+            }
+
+            Button {
+                creatingFolderKind = kind
+            } label: {
+                Label("Crea nuova cartella", systemImage: "folder.badge.plus")
+            }
+        }
+        .listRowBackground(Color.white.opacity(0.06))
     }
 
     @ViewBuilder

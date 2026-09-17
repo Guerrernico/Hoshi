@@ -108,13 +108,16 @@ final class GingaLibraryManager: ObservableObject {
         }
     }
 
-    /// True if `id` is saved anywhere for `kind` — root or any folder — used
-    /// by the detail screen's save button, which doesn't need to know
-    /// exactly where.
-    func isSavedAnywhere(id: Int, kind: GingaModuleKind) -> Bool {
-        let (items, folders) = kind == .manga ? (data.mangaItems, data.mangaFolders) : (data.comicItems, data.comicFolders)
-        if items.contains(where: { $0.id == id }) { return true }
-        return folders.contains { $0.allItems.contains { $0.id == id } }
+    /// True if `id` is saved anywhere at all — either library, root or any
+    /// folder. Used by the detail screen's save button, which offers both
+    /// libraries at once (see GingaAddToLibrarySheet) and so shouldn't care
+    /// which one actually holds it, only that it's saved somewhere.
+    func isSavedAnywhereAtAll(id: Int) -> Bool {
+        if data.mangaItems.contains(where: { $0.id == id }) { return true }
+        if data.comicItems.contains(where: { $0.id == id }) { return true }
+        if data.mangaFolders.contains(where: { $0.allItems.contains { $0.id == id } }) { return true }
+        if data.comicFolders.contains(where: { $0.allItems.contains { $0.id == id } }) { return true }
+        return false
     }
 
     /// Toggles `item`'s membership in `destination` — matches LibraryManager's

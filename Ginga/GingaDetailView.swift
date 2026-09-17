@@ -96,8 +96,7 @@ struct GingaDetailView: View {
         }
         .sheet(isPresented: $showingAddToLibrary) {
             GingaAddToLibrarySheet(
-                item: GingaLibraryItem(id: itemId, title: title, coverURL: coverURL, totalChapters: chapters.map(\.number).max().map { Int($0) }),
-                kind: kind
+                item: GingaLibraryItem(id: itemId, title: title, coverURL: coverURL, totalChapters: chapters.map(\.number).max().map { Int($0) })
             )
         }
         .alert("Modifica titolo di ricerca", isPresented: $showingTitleEditor) {
@@ -161,11 +160,11 @@ struct GingaDetailView: View {
                     showingAddToLibrary = true
                 } label: {
                     Label(
-                        libraryManager.isSavedAnywhere(id: itemId, kind: kind) ? "Nella libreria" : "Aggiungi alla libreria",
-                        systemImage: libraryManager.isSavedAnywhere(id: itemId, kind: kind) ? "checkmark.circle.fill" : "plus.circle"
+                        libraryManager.isSavedAnywhereAtAll(id: itemId) ? "Nella libreria" : "Aggiungi alla libreria",
+                        systemImage: libraryManager.isSavedAnywhereAtAll(id: itemId) ? "checkmark.circle.fill" : "plus.circle"
                     )
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(libraryManager.isSavedAnywhere(id: itemId, kind: kind) ? .green : HoshiPalette.uiAccent)
+                    .foregroundStyle(libraryManager.isSavedAnywhereAtAll(id: itemId) ? .green : HoshiPalette.uiAccent)
                 }
                 .buttonStyle(.plain)
             }

@@ -4,30 +4,33 @@
 //
 //  "Scopri" tab of the Manga/Comics section. For now, just the search bar —
 //  same mechanism as Hoshi's own DiscoverView (type, hit search, fetch from
-//  an external source, show results) but pointed at AniList for manga and
-//  Comic Vine for fumetti instead of TMDB. AniList is checked first; Comic
-//  Vine is only queried (and merged in) when AniList found nothing, so a
-//  manga search doesn't come back polluted with Comic Vine's own (irrelevant)
-//  hits for the same name. No filters/browse rows yet. Tapping any result
-//  opens GingaDetailView — no comic module works yet (see
-//  MangaServiceManager's header comment), so a comic's own chapter list
-//  will just come back empty until one does.
+//  an external source, show results) but pointed at AniList or Comic Vine
+//  instead of TMDB — a segmented filter below the search bar picks which one
+//  explicitly (previously AniList always ran first and Comic Vine was just
+//  the fallback when it found nothing; asked to make that an explicit choice
+//  instead, since a title Comic Vine has can still be worth searching for
+//  even when AniList also happens to have something under a similar name).
+//  No browse rows yet. Tapping any result opens GingaDetailView — no comic
+//  module works yet (see MangaServiceManager's header comment), so a
+//  comic's own chapter list will just come back empty until one does.
 //
 //  Comic Vine results stay empty until ComicVineService.swift has a real API
-//  key configured (see that file) — manga search works right away.
+//  key configured (see that file) — AniList search works right away.
 //
 
 import SwiftUI
 
+enum GingaSearchSource: String, CaseIterable {
+    case aniList = "AniList"
+    case comicVine = "Comic Vine"
+}
+
 struct MangaDiscoverView: View {
     @State private var searchText = ""
+    @State private var searchSource: GingaSearchSource = .aniList
     @State private var results: [GingaSearchResult] = []
     @State private var isSearching = false
     @State private var searchErrorMessage: String?
-    /// Set when exactly one of the two sources failed but the other still
-    /// returned something — shown as a small non-blocking note above the
-    /// results instead of hiding a perfectly good half of them.
-    @State private var partialFailureMessage: String?
     @FocusState private var isSearchFieldFocused: Bool
 
     /// Own storage key — deliberately not DiscoverView's "recentSearches",
@@ -57,6 +60,9 @@ struct MangaDiscoverView: View {
                             .padding(.horizontal)
                             .padding(.top, 8)
 
+                        sourcePicker
+                            .padding(.horizontal)
+
                         resultsContent
                     }
                     .padding(.bottom, 24)
@@ -77,7 +83,14 @@ struct MangaDiscoverView: View {
                 if newValue.isEmpty {
                     results = []
                     searchErrorMessage = nil
-                    partialFailureMessage = nil
+                }
+            }
+            .onChange(of: searchSource) { _ in
+                if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    performSearch()
+                } else {
+                    results = []
+                    searchErrorMessage = nil
                 }
             }
             .hoshiSwitchToAnimeButton()
@@ -130,6 +143,15 @@ struct MangaDiscoverView: View {
         .padding(10)
         .background(Color.white.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var sourcePicker: some View {
+        Picker("Fonte", selection: $searchSource) {
+            ForEach(GingaSearchSource.allCases, id: \.self) { source in
+                Text(source.rawValue).tag(source)
+            }
+        }
+        .pickerStyle(.segmented)
     }
 
     private var clearRecentSearchesRow: some View {
@@ -214,19 +236,11 @@ struct MangaDiscoverView: View {
             ContentUnavailableCompat(
                 systemImage: "questionmark.circle",
                 title: "Nessun risultato",
-                message: "Nessun manga o fumetto trovato per \"\(searchText)\"."
+                message: "Nessun risultato trovato per \"\(searchText)\" su \(searchSource.rawValue)."
             )
             .padding(.top, 40)
         } else {
             VStack(spacing: 12) {
-                if let partialFailureMessage {
-                    Text(partialFailureMessage)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                }
-
                 LazyVGrid(columns: gridColumns, spacing: 16) {
                     ForEach(results) { result in
                         GingaResultCard(result: result)
@@ -238,60 +252,50 @@ struct MangaDiscoverView: View {
         }
     }
 
-    /// AniList is always searched first — `AniListService.searchManga`
-    /// already scopes its results to manga/manhwa/manhua only (see that
-    /// file), so any non-empty result here IS the answer and Comic Vine is
-    /// never even queried. One source failing (AniList itself, or before it
-    /// Jikan — see AniListService's header comment) still falls through to
-    /// try Comic Vine, since at that point there's no way to know whether it
-    /// was a manga.
+    /// Searches whichever source `sourcePicker` has selected — explicit,
+    /// not the automatic AniList-first-Comic-Vine-as-fallback this used to
+    /// do: a title Comic Vine has can still be worth searching for even
+    /// when AniList also happens to have something under a similar name, so
+    /// letting AniList silently win whenever it found anything at all
+    /// wasn't actually what was wanted.
     private func performSearch() {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
         isSearching = true
         searchErrorMessage = nil
-        partialFailureMessage = nil
 
-        Task {
-            let manga: (items: [AniListMedia], error: String?)
-            do { manga = (try await AniListService.shared.searchManga(query: trimmed), nil) }
-            catch { manga = ([], error.localizedDescription) }
-
-            if !manga.items.isEmpty {
-                await MainActor.run {
-                    self.results = manga.items.map(GingaSearchResult.init(manga:))
-                    self.isSearching = false
-                    self.addToRecentSearches(trimmed)
+        switch searchSource {
+        case .aniList:
+            Task {
+                do {
+                    let items = try await AniListService.shared.searchManga(query: trimmed)
+                    await MainActor.run {
+                        self.results = items.map(GingaSearchResult.init(manga:))
+                        self.isSearching = false
+                        if !items.isEmpty { self.addToRecentSearches(trimmed) }
+                    }
+                } catch {
+                    await MainActor.run {
+                        self.results = []
+                        self.isSearching = false
+                        self.searchErrorMessage = "AniList: \(error.localizedDescription)"
+                    }
                 }
-                return
             }
-
-            do {
-                let comics = try await ComicVineService.shared.searchComics(query: trimmed)
-                await MainActor.run {
-                    self.results = comics.map(GingaSearchResult.init(comic:))
-                    self.isSearching = false
-                    if !comics.isEmpty {
-                        self.addToRecentSearches(trimmed)
+        case .comicVine:
+            Task {
+                do {
+                    let items = try await ComicVineService.shared.searchComics(query: trimmed)
+                    await MainActor.run {
+                        self.results = items.map(GingaSearchResult.init(comic:))
+                        self.isSearching = false
+                        if !items.isEmpty { self.addToRecentSearches(trimmed) }
                     }
-                    if let mangaError = manga.error {
-                        self.partialFailureMessage = "AniList non raggiungibile (\(mangaError)) — risultati solo da Comic Vine."
-                    }
-                }
-            } catch {
-                // Results end up empty either way here (AniList already came
-                // back with nothing, Comic Vine just failed too) — that means
-                // partialFailureMessage would never actually render (it's
-                // only shown alongside a non-empty results list), so this
-                // always goes to searchErrorMessage instead, whichever
-                // source(s) failed.
-                await MainActor.run {
-                    self.results = []
-                    self.isSearching = false
-                    if let mangaError = manga.error {
-                        self.searchErrorMessage = "AniList: \(mangaError)\nComic Vine: \(error.localizedDescription)"
-                    } else {
+                } catch {
+                    await MainActor.run {
+                        self.results = []
+                        self.isSearching = false
                         self.searchErrorMessage = "Comic Vine: \(error.localizedDescription)"
                     }
                 }
