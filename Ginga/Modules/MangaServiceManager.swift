@@ -57,7 +57,7 @@ final class MangaServiceManager: ObservableObject {
             let trimmedURL = jsonURL.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let url = URL(string: trimmedURL) else { throw MangaServiceError.invalidURL }
 
-            let (metadataData, metadataResponse) = try await URLSession.shared.data(from: url)
+            let (metadataData, metadataResponse) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
             guard let httpResponse = metadataResponse as? HTTPURLResponse else {
                 throw MangaServiceError.downloadFailed
             }
@@ -142,7 +142,12 @@ final class MangaServiceManager: ObservableObject {
 
     private func downloadScript(from urlString: String) async throws -> String {
         guard let url = URL(string: urlString) else { throw MangaServiceError.invalidScriptURL }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        // Ignores URLCache.shared entirely — a raw.githubusercontent.com 404
+        // ships its own short Expires header, so a transient CDN edge miss
+        // right after a module's files are pushed could otherwise get cached
+        // on-device and keep failing on retry for up to a few minutes even
+        // after the file is reachable again everywhere else.
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
         guard let httpResponse = response as? HTTPURLResponse else { throw MangaServiceError.scriptDownloadFailed(nil) }
         guard (200...299).contains(httpResponse.statusCode) else {
             throw MangaServiceError.scriptDownloadFailed(httpResponse.statusCode)
