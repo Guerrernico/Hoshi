@@ -1,26 +1,24 @@
 // readcomicsonline.ru sits behind an active Cloudflare "Verifying you are
 // human" challenge. Hoshi's Moduli screen has a "Risolvi Cloudflare" button
 // per module (shield icon) that opens a real WKWebView so a human can solve
-// the challenge once. Plain fetch/fetchv2 (JavaScriptCore, no real
-// browser/DOM) still couldn't get through afterward even presenting the
-// resulting cf_clearance cookie and a matching User-Agent — Cloudflare's
-// bot detection here also weighs network-level signals (TLS/HTTP
-// fingerprint) a plain URLSession request can't replicate no matter how
-// correct its headers look. rcoFetch's real fix is `pageFetch` — every
-// request goes out through a real, hidden WKWebView's own JS `fetch()`
-// instead (see MangaWebViewFetch.swift), genuinely indistinguishable from
-// the user's own browsing, sharing the same cookie jar the visible solver
-// used. fetchv2/fetch are kept only as a fallback for whenever pageFetch
-// isn't available (e.g. running against an older build of the app).
+// the challenge once — and does so on the module's own search URL, not just
+// the homepage, since this site's protection turned out to be scoped
+// per-path rather than site-wide. Plain fetch/fetchv2 (JavaScriptCore, no
+// real browser/DOM) never got through even with a matching cf_clearance
+// cookie and User-Agent, and — confirmed live — even a `fetch()` call made
+// from JS *inside* an already-loaded, already-cleared page of the site
+// still got blocked. Only a genuine top-level navigation to the URL (what
+// the Cloudflare solver itself does, and what `pageFetch` now does too, via
+// a hidden WKWebView — see MangaWebViewFetch.swift) gets real data back.
+// fetchv2/fetch are kept only as a fallback for whenever pageFetch isn't
+// available (e.g. running against an older build of the app).
 //
-// Search/chapters/pages verified against real archived HTML (Wayback
-// Machine snapshots of readcomicsonline.ru, since the live site itself
-// can't be fetched plainly to check) rather than guessed — a batman-2016
-// issue page and its chapter list, and the site's own jquery.autocomplete
-// search config (serviceUrl: "/search", onSelect building
-// "/comic/" + suggestion.data). The search endpoint's exact response shape
-// is inferred from that plugin's own defaults ({suggestions: [{value,
-// data}]}), not seen directly.
+// Search's response shape was confirmed live (not guessed) once pageFetch
+// could actually reach it: {suggestions: [{value, data, cover, url}]} —
+// `url` is already the comic's full page URL, `cover` its cover image.
+// Chapters/pages were verified against real archived HTML (Wayback Machine
+// snapshots, from before the live site was reachable at all) — a
+// batman-2016 issue page and its chapter list.
 
 async function rcoFetch(url, options = { headers: {}, method: "GET", body: null, encoding: "utf-8" }) {
     if (typeof pageFetch === "function") {
@@ -107,8 +105,8 @@ async function searchResults(keyword) {
             if (!s.data) continue;
             results.push({
                 title: s.value || s.data,
-                image: "",
-                href: `${baseUrl}/comic/${s.data}`,
+                image: s.cover || "",
+                href: s.url || `${baseUrl}/comic/${s.data}`,
             });
         }
 

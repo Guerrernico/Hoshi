@@ -4,15 +4,17 @@
 //
 //  For a module whose site's Cloudflare protection keeps rejecting
 //  fetch/fetchv2 even with a matching cookie/User-Agent (see
-//  CloudflareUserAgentStore) — some sites also weigh network-level signals
-//  (TLS/HTTP fingerprint) a plain URLSession request can't replicate, no
-//  matter how correct its headers look. Rather than trying to impersonate a
-//  browser more convincingly, this makes the request FROM a real, hidden
-//  WKWebView's own JS `fetch()` — genuinely indistinguishable from the
-//  user's own browsing, because it is. It uses WKWebsiteDataStore.default(),
-//  the same store CloudflareSolverView's visible WebView uses, so a
-//  clearance cookie the user already solved for is picked up automatically
-//  with no manual cookie copying needed.
+//  CloudflareUserAgentStore) — confirmed live (readcomicsonline.ru) that a
+//  genuine top-level WKWebView navigation to its /search endpoint returns
+//  valid data with no challenge at all, while a fetch()/XHR call to that
+//  exact same URL from an already-loaded page of the same site keeps
+//  getting Cloudflare's "Just a moment..." page back, even sharing
+//  identical cookies. So this doesn't run `fetch()` inside a page — it
+//  navigates a hidden WKWebView directly to each requested URL (exactly
+//  what CloudflareSolverView's visible one does) and reads back whatever
+//  the browser actually rendered. Uses WKWebsiteDataStore.default(), the
+//  same store CloudflareSolverView's visible WebView uses, so a clearance
+//  cookie the user already solved for is picked up automatically.
 //
 //  Exposed to manga module scripts as `pageFetch(url, headers, method,
 //  body)`, wired up by MangaJSController alongside the shared fetch/fetchv2
@@ -32,159 +34,147 @@ final class MangaWebViewFetchManager: NSObject {
     static let shared = MangaWebViewFetchManager()
 
     private var webViewsByHost: [String: WKWebView] = [:]
-    private var readyHosts: Set<String> = []
-    private var pendingLoads: [String: [(Bool, String?) -> Void]] = [:]
-    private var loadDelegates: [String: HomeLoadDelegate] = [:]
+    private var busyHosts: Set<String> = []
+    private var queuedWork: [String: [() -> Void]] = [:]
+    /// Keeps each in-flight request's delegate alive for as long as its
+    /// navigation is running — WKWebView.navigationDelegate is weak.
+    private var activeDelegates: [String: NavigationFetchDelegate] = [:]
 
     private override init() { super.init() }
 
+    /// Navigates a per-host hidden WKWebView directly to `urlString` (a
+    /// real top-level page load) and returns what the browser rendered —
+    /// raw JSON text for a JSON response, full HTML markup otherwise.
+    /// Requests to the same host are serialized (one shared WKWebView per
+    /// host, reused rather than recreated) since two concurrent navigations
+    /// on the same WKWebView instance would just cancel each other.
     func fetch(urlString: String, headers: [String: String], method: String, body: String?, completion: @escaping (Int, String?, String?) -> Void) {
-        guard let url = URL(string: urlString), let host = url.host, let scheme = url.scheme else {
+        guard let url = URL(string: urlString), let host = url.host else {
             completion(0, nil, "URL non valido")
             return
         }
 
-        ensureHomeLoaded(host: host, scheme: scheme) { [weak self] success, failureReason in
-            guard let self, success, let webView = self.webViewsByHost[host] else {
-                completion(0, nil, failureReason ?? "Impossibile caricare \(host) nella WebView nascosta")
-                return
-            }
+        let work = { [weak self] in
+            self?.performFetch(url: url, host: host, headers: headers, method: method, body: body, completion: completion)
+        }
 
-            let script = Self.buildFetchScript(url: urlString, headers: headers, method: method, body: body)
-            var didComplete = false
-            let timeout = DispatchWorkItem {
-                guard !didComplete else { return }
-                didComplete = true
-                completion(0, nil, "Timeout in attesa della risposta")
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: timeout)
-
-            webView.evaluateJavaScript(script) { result, error in
-                guard !didComplete else { return }
-                didComplete = true
-                timeout.cancel()
-
-                if let error {
-                    completion(0, nil, error.localizedDescription)
-                    return
-                }
-                guard let dict = result as? [String: Any] else {
-                    completion(0, nil, "Risposta della WebView in un formato inatteso")
-                    return
-                }
-                let status = dict["status"] as? Int ?? 0
-                let bodyText = dict["body"] as? String
-                let errorText = dict["error"] as? String
-                completion(status, bodyText, errorText)
-            }
+        if busyHosts.contains(host) {
+            queuedWork[host, default: []].append(work)
+        } else {
+            busyHosts.insert(host)
+            work()
         }
     }
 
-    /// Loads (once per host) the plain homepage in a persistent hidden
-    /// WKWebView so it picks up cookies/passes any challenge exactly like a
-    /// real visit would, then reuses that same instance — and its now-
-    /// same-origin JS context — for every subsequent `fetch` call rather
-    /// than reloading per request. A page load "succeeding" isn't enough on
-    /// its own — Cloudflare's own challenge interstitial is itself a
-    /// complete, successfully-loading page (titled "Just a moment..."), so
-    /// a hidden WKWebView with an expired/never-granted clearance cookie
-    /// would silently sit on that page forever with no human around to
-    /// click through it. Checking the loaded title tells the two apart
-    /// instead of quietly treating the challenge page as "ready".
-    private func ensureHomeLoaded(host: String, scheme: String, completion: @escaping (Bool, String?) -> Void) {
-        if readyHosts.contains(host) {
-            completion(true, nil)
-            return
-        }
-
-        if pendingLoads[host] != nil {
-            pendingLoads[host]?.append(completion)
-            return
-        }
-        pendingLoads[host] = [completion]
-
+    private func performFetch(url: URL, host: String, headers: [String: String], method: String, body: String?, completion: @escaping (Int, String?, String?) -> Void) {
         let webView = webViewsByHost[host] ?? WKWebView(frame: .zero)
         webViewsByHost[host] = webView
 
-        let delegate = HomeLoadDelegate { [weak self] success, failureReason in
-            guard let self else { return }
-            if success { self.readyHosts.insert(host) }
-            let waiters = self.pendingLoads.removeValue(forKey: host) ?? []
-            self.loadDelegates.removeValue(forKey: host)
-            for waiter in waiters { waiter(success, failureReason) }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        for (key, value) in headers {
+            request.setValue(value, forHTTPHeaderField: key)
         }
-        loadDelegates[host] = delegate
-        webView.navigationDelegate = delegate
+        if let body {
+            request.httpBody = body.data(using: .utf8)
+        }
 
-        guard let homeURL = URL(string: "\(scheme)://\(host)/") else {
-            delegate.finish(success: false, failureReason: "URL della home page non valido")
+        var didComplete = false
+        let finishAndAdvance: (Int, String?, String?) -> Void = { [weak self] status, bodyText, errorText in
+            guard !didComplete else { return }
+            didComplete = true
+            self?.activeDelegates.removeValue(forKey: host)
+            completion(status, bodyText, errorText)
+            self?.advance(host: host)
+        }
+
+        let timeout = DispatchWorkItem { finishAndAdvance(0, nil, "Timeout in attesa della risposta") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: timeout)
+
+        let delegate = NavigationFetchDelegate(
+            onResponse: { [weak webView] status in
+                timeout.cancel()
+                guard let webView else {
+                    finishAndAdvance(status ?? 0, nil, "WebView non disponibile")
+                    return
+                }
+                webView.evaluateJavaScript(Self.extractionScript) { result, error in
+                    if let error {
+                        finishAndAdvance(status ?? 0, nil, error.localizedDescription)
+                        return
+                    }
+                    finishAndAdvance(status ?? 0, result as? String, nil)
+                }
+            },
+            onFail: { message in
+                timeout.cancel()
+                finishAndAdvance(0, nil, message)
+            }
+        )
+        activeDelegates[host] = delegate
+        webView.navigationDelegate = delegate
+        webView.load(request)
+    }
+
+    private func advance(host: String) {
+        guard var queue = queuedWork[host], !queue.isEmpty else {
+            busyHosts.remove(host)
+            queuedWork.removeValue(forKey: host)
             return
         }
-        webView.load(URLRequest(url: homeURL))
+        let next = queue.removeFirst()
+        queuedWork[host] = queue
+        next()
     }
 
-    /// Payload crosses as base64-encoded JSON rather than splicing strings
-    /// into the script — sidesteps every JS-string-literal escaping concern
-    /// (quotes, backticks, template interpolation) for URLs/bodies with
-    /// arbitrary content (e.g. a search query with an apostrophe).
-    private static func buildFetchScript(url: String, headers: [String: String], method: String, body: String?) -> String {
-        var payload: [String: Any] = ["url": url, "method": method, "headers": headers]
-        if let body { payload["body"] = body }
-        let json = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("{}".utf8)
-        let base64 = json.base64EncodedString()
-
-        return """
+    /// A JSON endpoint navigated to directly renders as raw text (what the
+    /// user's own screenshot showed for /search) — innerText gets that back
+    /// verbatim. Anything else is a real HTML document, where the module's
+    /// regex-based scraping needs the actual markup, not its rendered text.
+    private static let extractionScript = """
         (function() {
-            var __bytes = Uint8Array.from(atob("\(base64)"), function(c) { return c.charCodeAt(0); });
-            var __req = JSON.parse(new TextDecoder("utf-8").decode(__bytes));
-            return fetch(__req.url, {
-                method: __req.method,
-                headers: __req.headers || {},
-                body: __req.body != null ? __req.body : undefined,
-                credentials: "include"
-            }).then(function(r) {
-                return r.text().then(function(text) {
-                    return { status: r.status, body: text };
-                });
-            }).catch(function(e) {
-                return { status: 0, body: null, error: String(e) };
-            });
+            if (document.contentType && document.contentType.indexOf("json") !== -1) {
+                return document.body ? (document.body.innerText || document.body.textContent || "") : "";
+            }
+            return document.documentElement ? document.documentElement.outerHTML : "";
         })();
         """
-    }
 }
 
-private final class HomeLoadDelegate: NSObject, WKNavigationDelegate {
-    private let completion: (Bool, String?) -> Void
-    private var didFinish = false
+private final class NavigationFetchDelegate: NSObject, WKNavigationDelegate {
+    private let onResponse: (Int?) -> Void
+    private let onFail: (String) -> Void
+    private var statusCode: Int?
+    private var didHandle = false
 
-    init(completion: @escaping (Bool, String?) -> Void) {
-        self.completion = completion
+    init(onResponse: @escaping (Int?) -> Void, onFail: @escaping (String) -> Void) {
+        self.onResponse = onResponse
+        self.onFail = onFail
     }
 
-    func finish(success: Bool, failureReason: String? = nil) {
-        guard !didFinish else { return }
-        didFinish = true
-        completion(success, failureReason)
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if let httpResponse = navigationResponse.response as? HTTPURLResponse {
+            statusCode = httpResponse.statusCode
+        }
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        webView.evaluateJavaScript("document.title") { [weak self] result, _ in
-            let title = (result as? String) ?? ""
-            if title.localizedCaseInsensitiveContains("just a moment") {
-                self?.finish(success: false, failureReason: "⚠️ DEBUG: la WebView nascosta è ancora sulla pagina di verifica Cloudflare (cookie scaduto o mai ottenuto) — risolvi di nuovo con l'icona scudo e riprova subito dopo")
-            } else {
-                self?.finish(success: true)
-            }
-        }
+        guard !didHandle else { return }
+        didHandle = true
+        onResponse(statusCode)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        finish(success: false, failureReason: "⚠️ DEBUG: caricamento della home page fallito — \(error.localizedDescription)")
+        guard !didHandle else { return }
+        didHandle = true
+        onFail(error.localizedDescription)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        finish(success: false, failureReason: "⚠️ DEBUG: caricamento della home page fallito — \(error.localizedDescription)")
+        guard !didHandle else { return }
+        didHandle = true
+        onFail(error.localizedDescription)
     }
 }
 
