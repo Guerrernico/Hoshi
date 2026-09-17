@@ -10,6 +10,20 @@
 
 import AidokuRunner
 import SwiftUI
+import UIKit
+
+/// A page to display — just a URL for a JS module (no special headers ever
+/// needed there), but an Aidoku (.aix) one can require extra HTTP headers
+/// to actually load (a Referer/token the CDN checks for) via its own
+/// PageContent.url's `context` dictionary. SwiftUI's plain AsyncImage can't
+/// send custom headers at all, which is exactly why MangaFire pages were
+/// loading their URLs fine but failing on every single image — this and
+/// PageImageView below replace it with one that can.
+struct MangaPageRef: Identifiable, Hashable {
+    let urlString: String
+    let headers: [String: String]
+    var id: String { urlString }
+}
 
 struct MangaReaderView: View {
     let mangaTitle: String
@@ -23,7 +37,7 @@ struct MangaReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var currentIndex: Int
     @State private var currentSource: MangaChapterSource
-    @State private var pages: [String] = []
+    @State private var pages: [MangaPageRef] = []
     @State private var isLoading = true
     @State private var loadError: String?
 
@@ -54,21 +68,8 @@ struct MangaReaderView: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(pages, id: \.self) { pageUrl in
-                                AsyncImage(url: URL(string: pageUrl)) { phase in
-                                    switch phase {
-                                    case .success(let image):
-                                        image.resizable().aspectRatio(contentMode: .fit).frame(maxWidth: .infinity)
-                                    case .failure:
-                                        Color.white.opacity(0.05)
-                                            .frame(height: 200)
-                                            .overlay(Image(systemName: "exclamationmark.triangle").foregroundStyle(.white.opacity(0.4)))
-                                    default:
-                                        Color.white.opacity(0.05)
-                                            .frame(height: 400)
-                                            .overlay(ProgressView().tint(.white))
-                                    }
-                                }
+                            ForEach(pages) { page in
+                                PageImageView(page: page)
                             }
                         }
                     }
@@ -116,15 +117,16 @@ struct MangaReaderView: View {
         isLoading = true
         loadError = nil
 
-        let result: [String]
+        let result: [MangaPageRef]
         var aidokuDiagnostic: String?
         switch currentSource.origin {
         case .js(let service, let href):
             let controller = MangaJSController()
             controller.loadScript(service.jsScript)
-            result = await withCheckedContinuation { continuation in
+            let urls: [String] = await withCheckedContinuation { continuation in
                 controller.fetchPages(chapterUrl: href) { continuation.resume(returning: $0) }
             }
+            result = urls.map { MangaPageRef(urlString: $0, headers: [:]) }
         case .aidoku(let sourceKey, let manga, let chapter):
             // Only the .url page-content case is handled — a source that
             // returns .text/.image/.zipFile pages instead (client-side
@@ -133,12 +135,18 @@ struct MangaReaderView: View {
             // console access on an installed build, so a thrown error or
             // an unsupported content type is surfaced directly instead of
             // just silently showing 0 pages either way — those are
-            // different bugs.
+            // different bugs. The `context` dictionary a .url page can
+            // carry (extra HTTP headers, e.g. a Referer the CDN checks
+            // for) is kept and sent with every request for that page,
+            // including the prefetch warm-up below — without it, the page
+            // URLs come back fine but every single image fails to load.
             do {
                 let runnerSource = try await AidokuModuleManager.shared.loadedSource(for: sourceKey)
                 let pageList = try await runnerSource.getPageList(manga: manga, chapter: chapter)
-                result = pageList.compactMap { page in
-                    if case .url(let url, _) = page.content { return url.absoluteString }
+                result = pageList.compactMap { page -> MangaPageRef? in
+                    if case .url(let url, let context) = page.content {
+                        return MangaPageRef(urlString: url.absoluteString, headers: context ?? [:])
+                    }
                     return nil
                 }
                 if pageList.isEmpty {
@@ -161,19 +169,19 @@ struct MangaReaderView: View {
         isLoading = false
     }
 
-    /// AsyncImage only starts downloading a page once it's about to scroll
+    /// A page's image only starts downloading once it's about to scroll
     /// into view, so every page felt like waiting on its own fresh request.
     /// Warms the shared URLCache (already configured app-wide, see
     /// TMDBService.configureSharedImageCache) for the whole chapter up
     /// front, a handful of pages at a time, so by the time the reader
-    /// actually needs one it's usually already downloaded — AsyncImage
+    /// actually needs one it's usually already downloaded — PageImageView
     /// still does the real display/decoding, this just gets the bytes in
     /// place early. Not scoped to `@MainActor`: purely a background cache
     /// warm-up, touches no view state.
-    private nonisolated func prefetchPages(_ urls: [String]) {
+    private nonisolated func prefetchPages(_ pages: [MangaPageRef]) {
         Task.detached(priority: .utility) {
             await withTaskGroup(of: Void.self) { group in
-                var iterator = urls.makeIterator()
+                var iterator = pages.makeIterator()
                 // Bounded concurrency — downloading all ~15-20 pages at once
                 // would fight the pages actually on screen for bandwidth.
                 for _ in 0..<4 {
@@ -189,12 +197,64 @@ struct MangaReaderView: View {
         }
     }
 
-    private static func prefetch(_ urlString: String) async {
-        guard let url = URL(string: urlString) else { return }
-        _ = try? await URLSession.shared.data(from: url)
+    private static func prefetch(_ page: MangaPageRef) async {
+        guard let url = URL(string: page.urlString) else { return }
+        var request = URLRequest(url: url)
+        for (key, value) in page.headers { request.setValue(value, forHTTPHeaderField: key) }
+        _ = try? await URLSession.shared.data(for: request)
     }
 
     private func formattedNumber(_ number: Double) -> String {
         number.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(number)) : String(number)
+    }
+}
+
+/// AsyncImage-alike that can send custom HTTP headers with the image
+/// request — needed for a page whose CDN requires them (see MangaPageRef).
+/// Shares the same app-wide URLCache AsyncImage itself uses, so a page
+/// already warmed by prefetchPages above loads instantly here too.
+private struct PageImageView: View {
+    let page: MangaPageRef
+
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+            } else if failed {
+                Color.white.opacity(0.05)
+                    .frame(height: 200)
+                    .overlay(Image(systemName: "exclamationmark.triangle").foregroundStyle(.white.opacity(0.4)))
+            } else {
+                Color.white.opacity(0.05)
+                    .frame(height: 400)
+                    .overlay(ProgressView().tint(.white))
+                    .task { await load() }
+            }
+        }
+    }
+
+    private func load() async {
+        guard let url = URL(string: page.urlString) else {
+            failed = true
+            return
+        }
+        var request = URLRequest(url: url)
+        for (key, value) in page.headers { request.setValue(value, forHTTPHeaderField: key) }
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            if let loaded = UIImage(data: data) {
+                image = loaded
+            } else {
+                failed = true
+            }
+        } catch {
+            failed = true
+        }
     }
 }
