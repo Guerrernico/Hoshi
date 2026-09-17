@@ -159,6 +159,14 @@ struct MangaReaderView: View {
         isLoading = true
         loadError = nil
 
+        // Opening a chapter that's already marked read resets it right
+        // away — the mark only reapplies once the last page is actually
+        // reached again (see the ForEach's onAppear below), so leaving
+        // early during a re-read doesn't leave a stale "read" status.
+        if readProgress.isRead(itemId: itemId, chapterNumber: currentNumber) {
+            readProgress.resetChapter(itemId: itemId, chapterNumber: currentNumber)
+        }
+
         let result: [MangaPageRef]
         var aidokuDiagnostic: String?
         switch currentSource.origin {

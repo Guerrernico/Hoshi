@@ -105,6 +105,7 @@ struct GingaDetailView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     chaptersSection
+                    continueReadingButtonProminent
                 }
                 .padding()
             }
@@ -192,7 +193,58 @@ struct GingaDetailView: View {
                     .foregroundStyle(libraryManager.isSavedAnywhereAtAll(id: itemId) ? .green : HoshiPalette.uiAccent)
                 }
                 .buttonStyle(.plain)
+
+                continueReadingButtonCompact
             }
+        }
+    }
+
+    /// First chapter not yet marked read, ascending — or the very first
+    /// chapter (`chapters` is already sorted ascending) if every one
+    /// already is. Backs both "Continua a leggere" buttons below.
+    private var continueEntry: MangaChapterEntry? {
+        chapters.first { !readProgress.isRead(itemId: itemId, chapterNumber: $0.number) } ?? chapters.first
+    }
+
+    @ViewBuilder
+    private var continueReadingButtonCompact: some View {
+        if let continueEntry {
+            Button {
+                selectChapter(continueEntry)
+            } label: {
+                Label("Continua a leggere", systemImage: "play.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HoshiPalette.uiAccent)
+            }
+            .buttonStyle(.plain)
+            .contextMenu { resetAllProgressButton }
+        }
+    }
+
+    @ViewBuilder
+    private var continueReadingButtonProminent: some View {
+        if let continueEntry {
+            Button {
+                selectChapter(continueEntry)
+            } label: {
+                Label("Continua a leggere", systemImage: "play.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(HoshiPalette.uiAccent, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .contextMenu { resetAllProgressButton }
+        }
+    }
+
+    @ViewBuilder
+    private var resetAllProgressButton: some View {
+        Button(role: .destructive) {
+            readProgress.resetAll(itemId: itemId)
+        } label: {
+            Label("Resetta tutti i progressi", systemImage: "arrow.counterclockwise")
         }
     }
 
@@ -262,6 +314,28 @@ struct GingaDetailView: View {
                         .opacity(isRead ? 0.55 : 1)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        if isRead {
+                            Button {
+                                readProgress.resetChapter(itemId: itemId, chapterNumber: entry.number)
+                            } label: {
+                                Label("Resetta i progressi", systemImage: "arrow.counterclockwise")
+                            }
+                        } else {
+                            Button {
+                                readProgress.markAsRead(itemId: itemId, chapterNumber: entry.number)
+                            } label: {
+                                Label("Segna come letto", systemImage: "checkmark.circle")
+                            }
+                        }
+                        if entry.number != chapters.first?.number {
+                            Button {
+                                readProgress.markAllPrevious(itemId: itemId, chapterNumbers: chapters.map(\.number), before: entry.number)
+                            } label: {
+                                Label("Segna tutti i precedenti come letti", systemImage: "checkmark.circle.fill")
+                            }
+                        }
+                    }
 
                     Divider().background(Color.white.opacity(0.1))
                 }

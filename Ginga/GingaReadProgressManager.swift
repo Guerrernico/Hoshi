@@ -46,6 +46,30 @@ final class GingaReadProgressManager: ObservableObject {
         save()
     }
 
+    func resetChapter(itemId: Int, chapterNumber: Double) {
+        guard isRead(itemId: itemId, chapterNumber: chapterNumber) else { return }
+        readChapters[itemId]?.remove(chapterNumber)
+        save()
+    }
+
+    /// Marks every number in `chapterNumbers` strictly before `number` as
+    /// read — "previous", not including the chapter itself, same meaning
+    /// as EpisodeRow's own "Segna tutti i Precedenti come Visti".
+    func markAllPrevious(itemId: Int, chapterNumbers: [Double], before number: Double) {
+        var set = readChapters[itemId] ?? []
+        for n in chapterNumbers where n < number { set.insert(n) }
+        readChapters[itemId] = set
+        save()
+    }
+
+    /// Clears every chapter marked read for this title — the manga-side
+    /// equivalent of "Resetta i Progressi" on the continue-reading button.
+    func resetAll(itemId: Int) {
+        guard readChapters[itemId] != nil else { return }
+        readChapters[itemId] = nil
+        save()
+    }
+
     private func save() {
         let snapshot = readChapters
         let url = fileURL
