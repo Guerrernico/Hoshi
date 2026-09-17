@@ -80,6 +80,15 @@ struct ComicsLibraryView: View {
                     }
                     .accessibilityLabel("Nuova cartella")
                 }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    NavigationLink {
+                        DownloadedChaptersView()
+                    } label: {
+                        Image(systemName: "arrow.down.circle")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Capitoli scaricati")
+                }
             }
             .navigationDestination(isPresented: isShowingDetail) {
                 if let selectedItem {

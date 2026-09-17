@@ -28,7 +28,20 @@ struct MangaPageRef: Identifiable, Hashable {
     /// request) rather than the app just attaching `headers` to a plain
     /// one; this is how the image loader knows which loaded Source to ask.
     let aidokuSourceKey: String?
-    var id: String { urlString }
+    /// Set when this exact page was already downloaded (MangaDownloadManager)
+    /// — the reader/prefetch read straight from disk instead of resolving
+    /// or fetching anything over the network, which is the whole point of
+    /// having downloaded it.
+    var localFileURL: URL?
+
+    init(urlString: String, headers: [String: String], aidokuSourceKey: String?, localFileURL: URL? = nil) {
+        self.urlString = urlString
+        self.headers = headers
+        self.aidokuSourceKey = aidokuSourceKey
+        self.localFileURL = localFileURL
+    }
+
+    var id: String { localFileURL?.path ?? urlString }
 }
 
 /// Builds the request to actually fetch a page's image with — asks the
@@ -36,8 +49,11 @@ struct MangaPageRef: Identifiable, Hashable {
 /// capability, since a static header isn't always enough (MangaFire's own
 /// request-signing scheme is why this exists at all); falls back to a
 /// plain request carrying just `page.headers` otherwise, which is all a JS
-/// module's page (or an Aidoku one without this feature) ever needs.
-private func buildPageRequest(for page: MangaPageRef) async -> URLRequest? {
+/// module's page (or an Aidoku one without this feature) ever needs. Not
+/// `private` — MangaDownloadManager reuses it verbatim so a downloaded
+/// page is fetched with the exact same (possibly-signed) request the
+/// reader itself would have used.
+func buildPageRequest(for page: MangaPageRef) async -> URLRequest? {
     if let sourceKey = page.aidokuSourceKey,
        let source = try? await AidokuModuleManager.shared.loadedSource(for: sourceKey),
        source.features.providesImageRequests,
@@ -55,6 +71,9 @@ struct MangaReaderView: View {
     /// GingaReadProgressManager marks completed chapters under, same one
     /// GingaLibraryItem already uses.
     let itemId: Int
+    /// Needed alongside itemId to look a chapter up in MangaDownloadManager
+    /// (manga and comics ids aren't drawn from the same namespace).
+    let kind: GingaModuleKind
     let mangaTitle: String
     /// Every chapter known for this title, ascending by number, each with
     /// every module that had it — same shape GingaDetailView built its list
@@ -65,14 +84,16 @@ struct MangaReaderView: View {
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var readProgress = GingaReadProgressManager.shared
+    @StateObject private var downloadManager = MangaDownloadManager.shared
     @State private var currentIndex: Int
     @State private var currentSource: MangaChapterSource
     @State private var pages: [MangaPageRef] = []
     @State private var isLoading = true
     @State private var loadError: String?
 
-    init(itemId: Int, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
+    init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
+        self.kind = kind
         self.mangaTitle = mangaTitle
         self.chapters = chapters
         self.startChapterNumber = startChapterNumber
@@ -177,9 +198,27 @@ struct MangaReaderView: View {
             readProgress.resetChapter(itemId: itemId, chapterNumber: currentNumber)
         }
 
+        // A completed download is read straight from disk regardless of
+        // which module/source it originally came from — the whole point
+        // of downloading a chapter is not needing the network (or even an
+        // active module) to reopen it later.
+        if let downloadItem = downloadManager.item(itemId: itemId, kind: kind, chapterNumber: currentNumber),
+           let localURLs = downloadManager.localPageURLs(for: downloadItem) {
+            pages = localURLs.map { MangaPageRef(urlString: $0.path, headers: [:], aidokuSourceKey: nil, localFileURL: $0) }
+            isLoading = false
+            return
+        }
+
         let result: [MangaPageRef]
         var aidokuDiagnostic: String?
         switch currentSource.origin {
+        case .downloaded:
+            // Only reachable if the files above went missing between the
+            // check and here (deleted from Settings mid-read, say) — there
+            // is deliberately no live-module fallback for a downloaded
+            // chapter, since not depending on one is the entire point.
+            result = []
+            aidokuDiagnostic = "I file scaricati per questo capitolo non sono più disponibili."
         case .js(let service, let href):
             let controller = MangaJSController()
             controller.loadScript(service.jsScript)
@@ -258,6 +297,7 @@ struct MangaReaderView: View {
     }
 
     private static func prefetch(_ page: MangaPageRef) async {
+        guard page.localFileURL == nil else { return }
         guard let request = await buildPageRequest(for: page) else { return }
         _ = try? await URLSession.shared.data(for: request)
     }
@@ -298,6 +338,14 @@ private struct PageImageView: View {
     }
 
     private func load() async {
+        if let localFileURL = page.localFileURL {
+            if let data = try? Data(contentsOf: localFileURL), let loaded = UIImage(data: data) {
+                image = loaded
+            } else {
+                failed = true
+            }
+            return
+        }
         guard let request = await buildPageRequest(for: page) else {
             failed = true
             return

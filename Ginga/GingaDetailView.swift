@@ -30,6 +30,13 @@ import SwiftUI
 enum MangaChapterOrigin {
     case js(service: MangaService, href: String)
     case aidoku(sourceKey: String, manga: AidokuRunner.Manga, chapter: AidokuRunner.Chapter)
+    /// A chapter opened straight from DownloadedChaptersView — carries no
+    /// live module reference at all, since MangaReaderView resolves a
+    /// downloaded chapter's pages from disk by itemId/kind/chapterNumber
+    /// before this is ever consulted (see its loadPages()). This is what
+    /// lets a downloaded chapter keep working after its source module is
+    /// deactivated or removed.
+    case downloaded
 }
 
 struct MangaChapterSource: Identifiable {
@@ -69,6 +76,7 @@ struct GingaDetailView: View {
     @State private var pendingSourcePicker: MangaChapterEntry?
     @State private var readerTarget: MangaReaderTarget?
     @State private var showingAddToLibrary = false
+    @State private var showingDownloadPicker = false
 
     /// Per-service breakdown of the last search — no active module found a
     /// match vs. a match was found but 0 chapters came back from it. Shown
@@ -123,7 +131,10 @@ struct GingaDetailView: View {
             sourcePickerButtons
         }
         .fullScreenCover(item: $readerTarget) { target in
-            MangaReaderView(itemId: itemId, mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
+            MangaReaderView(itemId: itemId, kind: kind, mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
+        }
+        .sheet(isPresented: $showingDownloadPicker) {
+            GingaDownloadPickerSheet(itemId: itemId, kind: kind, mangaTitle: title, coverURL: coverURL, chapters: chapters.map { (number: $0.number, sources: $0.sources) })
         }
         .sheet(isPresented: $showingAddToLibrary) {
             GingaAddToLibrarySheet(
@@ -218,7 +229,10 @@ struct GingaDetailView: View {
                 // cover's bottom edge, instead of just sitting right
                 // under the library button.
                 Spacer(minLength: 4)
-                continueReadingButtonCompact
+                HStack(spacing: 8) {
+                    continueReadingButtonCompact
+                    downloadChaptersButton
+                }
             }
             .frame(minHeight: 165, alignment: .top)
         }
@@ -274,6 +288,23 @@ struct GingaDetailView: View {
             }
             .buttonStyle(.plain)
             .contextMenu { resetAllProgressButton }
+        }
+    }
+
+    @ViewBuilder
+    private var downloadChaptersButton: some View {
+        if !chapters.isEmpty {
+            Button {
+                showingDownloadPicker = true
+            } label: {
+                Image(systemName: "arrow.down.circle")
+                    .font(.title2)
+                    .frame(width: 42, height: 42)
+                    .hoshiFrostedBackground()
+                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
         }
     }
 
