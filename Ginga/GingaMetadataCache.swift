@@ -90,7 +90,14 @@ final class GingaMetadataCache: ObservableObject {
     private static let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
     private init() {
-        let url = Self.documentsDirectory.appendingPathComponent("GingaMetadataCache.json")
+        // Bumped to V2 when tags/synopsis were added: `load()` only ever
+        // fetches for an itemId+kind it has no cache entry for at all, so
+        // an item already viewed under the old shape (author/year/status
+        // only) would otherwise keep silently reporting "no tags, no
+        // synopsis" forever instead of ever picking the new fields up —
+        // exactly what made both look entirely broken after being added.
+        // Renaming forces one clean re-fetch per title instead.
+        let url = Self.documentsDirectory.appendingPathComponent("GingaMetadataCacheV2.json")
         fileURL = url
         if let raw = try? Data(contentsOf: url), let decoded = try? JSONDecoder().decode([String: GingaExtraInfo].self, from: raw) {
             entries = decoded
