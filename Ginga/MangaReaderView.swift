@@ -117,6 +117,7 @@ struct MangaReaderView: View {
         loadError = nil
 
         let result: [String]
+        var aidokuDiagnostic: String?
         switch currentSource.origin {
         case .js(let service, let href):
             let controller = MangaJSController()
@@ -128,9 +129,11 @@ struct MangaReaderView: View {
             // Only the .url page-content case is handled — a source that
             // returns .text/.image/.zipFile pages instead (client-side
             // composited images, embedded text, etc.) would come back
-            // empty here rather than actually rendering those; none of the
-            // sources this was built against (MangaFire included) use
-            // those cases, but a future one might.
+            // empty here rather than actually rendering those. There's no
+            // console access on an installed build, so a thrown error or
+            // an unsupported content type is surfaced directly instead of
+            // just silently showing 0 pages either way — those are
+            // different bugs.
             do {
                 let runnerSource = try await AidokuModuleManager.shared.loadedSource(for: sourceKey)
                 let pageList = try await runnerSource.getPageList(manga: manga, chapter: chapter)
@@ -138,13 +141,19 @@ struct MangaReaderView: View {
                     if case .url(let url, _) = page.content { return url.absoluteString }
                     return nil
                 }
+                if pageList.isEmpty {
+                    aidokuDiagnostic = "Il modulo ha restituito 0 pagine per questo capitolo."
+                } else if result.isEmpty {
+                    aidokuDiagnostic = "Il modulo ha restituito \(pageList.count) pagine ma in un formato non ancora supportato (solo URL diretti)."
+                }
             } catch {
                 result = []
+                aidokuDiagnostic = "Errore dal modulo .aix: \(error.localizedDescription)"
             }
         }
 
         if result.isEmpty {
-            loadError = "Impossibile caricare le pagine di questo capitolo."
+            loadError = aidokuDiagnostic ?? "Impossibile caricare le pagine di questo capitolo."
         } else {
             pages = result
             prefetchPages(result)
