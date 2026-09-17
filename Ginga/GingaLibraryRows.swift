@@ -16,6 +16,11 @@ struct GingaLibraryEntryRow: View {
     let item: GingaLibraryItem
     let kind: GingaModuleKind
 
+    @StateObject private var metadataCache = GingaMetadataCache.shared
+    @StateObject private var readProgress = GingaReadProgressManager.shared
+
+    private var info: GingaExtraInfo? { metadataCache.info(itemId: item.id, kind: kind) }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             AsyncImage(url: item.coverURL.flatMap(URL.init(string:))) { phase in
@@ -36,8 +41,20 @@ struct GingaLibraryEntryRow: View {
                     .foregroundStyle(.white)
                     .lineLimit(2)
 
+                if let firstLine = info?.firstLineText {
+                    Text(firstLine)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if let statusLine = info?.statusLineText {
+                    Text(statusLine)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
                 if let totalChapters = item.totalChapters {
-                    Text("\(totalChapters) \(kind == .manga ? "capitoli" : "numeri")")
+                    let readCount = readProgress.readChapters[item.id]?.count ?? 0
+                    Text("\(readCount)/\(totalChapters) \(kind == .manga ? "capitoli letti" : "numeri letti")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -45,6 +62,7 @@ struct GingaLibraryEntryRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 4)
+        .task { await metadataCache.load(itemId: item.id, kind: kind) }
     }
 }
 

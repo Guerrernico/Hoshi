@@ -110,4 +110,83 @@ final class AniListService {
         let media = decoded.data?.page.media ?? []
         return media.filter { $0.format == "MANGA" }
     }
+
+    /// Author + release year(s) + ongoing-or-finished for GingaDetailView's
+    /// info lines and library rows (see GingaMetadataCache, which caches
+    /// this — it's a separate request from the search one above, not
+    /// worth paying for every row of a list). Silently nil on any failure
+    /// — this is decoration, not something worth surfacing an error for.
+    private static let detailQuery = """
+    query ($id: Int) {
+        Media(id: $id, type: MANGA) {
+            status
+            startDate { year }
+            endDate { year }
+            staff(perPage: 3) { edges { node { name { full } } } }
+        }
+    }
+    """
+
+    private struct DetailRequest: Encodable {
+        let query: String
+        let variables: Variables
+        struct Variables: Encodable { let id: Int }
+    }
+
+    private struct DetailResponse: Decodable {
+        let data: DataPayload?
+        struct DataPayload: Decodable {
+            let media: MediaDetail?
+            enum CodingKeys: String, CodingKey { case media = "Media" }
+        }
+        struct MediaDetail: Decodable {
+            let status: String?
+            let startDate: FuzzyDate?
+            let endDate: FuzzyDate?
+            let staff: StaffConnection?
+        }
+        struct FuzzyDate: Decodable { let year: Int? }
+        struct StaffConnection: Decodable { let edges: [StaffEdge] }
+        struct StaffEdge: Decodable { let node: StaffNode }
+        struct StaffNode: Decodable { let name: StaffName }
+        struct StaffName: Decodable { let full: String? }
+    }
+
+    func fetchExtraInfo(id: Int) async -> GingaExtraInfo? {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let body = try? JSONEncoder().encode(DetailRequest(query: Self.detailQuery, variables: .init(id: id))) else {
+            return nil
+        }
+        request.httpBody = body
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let decoded = try? JSONDecoder().decode(DetailResponse.self, from: data),
+              let media = decoded.data?.media else {
+            return nil
+        }
+
+        // Only the first couple of distinct staff names are kept — a long
+        // manga run can list dozens of assistants/translators after the
+        // actual author(s), and AniList doesn't always put "Story"/"Art"
+        // ahead of them consistently enough to filter by role name.
+        var seenNames = Set<String>()
+        let authorNames = (media.staff?.edges ?? [])
+            .compactMap(\.node.name.full)
+            .filter { seenNames.insert($0).inserted }
+            .prefix(2)
+        let author = authorNames.isEmpty ? nil : authorNames.joined(separator: " / ")
+
+        let isOngoing: Bool?
+        if let status = media.status {
+            isOngoing = !(status == "FINISHED" || status == "CANCELLED")
+        } else {
+            isOngoing = nil
+        }
+
+        return GingaExtraInfo(author: author, startYear: media.startDate?.year, endYear: media.endDate?.year, isOngoing: isOngoing)
+    }
 }

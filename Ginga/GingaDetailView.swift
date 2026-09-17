@@ -60,6 +60,9 @@ struct GingaDetailView: View {
     @StateObject private var aidokuManager = AidokuModuleManager.shared
     @StateObject private var libraryManager = GingaLibraryManager.shared
     @StateObject private var readProgress = GingaReadProgressManager.shared
+    @StateObject private var metadataCache = GingaMetadataCache.shared
+
+    private var extraInfo: GingaExtraInfo? { metadataCache.info(itemId: itemId, kind: kind) }
 
     @State private var isSearching = true
     @State private var chapters: [MangaChapterEntry] = []
@@ -113,6 +116,7 @@ struct GingaDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await searchModules() }
+        .task { await metadataCache.load(itemId: itemId, kind: kind) }
         .confirmationDialog("Scegli la fonte", isPresented: isShowingSourcePicker, titleVisibility: .visible) {
             sourcePickerButtons
         }
@@ -192,6 +196,17 @@ struct GingaDetailView: View {
                     .foregroundStyle(libraryManager.isSavedAnywhereAtAll(id: itemId) ? .green : HoshiPalette.uiAccent)
                 }
                 .buttonStyle(.plain)
+
+                if let firstLine = extraInfo?.firstLineText {
+                    Text(firstLine)
+                        .font(.caption)
+                        .foregroundStyle(.gray)
+                }
+                if let statusLine = extraInfo?.statusLineText {
+                    Text(statusLine)
+                        .font(.caption)
+                        .foregroundStyle(.gray)
+                }
 
                 // The Spacer + matching the image's own height is what
                 // pushes this down to align its bottom edge with the

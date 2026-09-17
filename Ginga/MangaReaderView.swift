@@ -131,7 +131,7 @@ struct MangaReaderView: View {
                         }
                         .disabled(!hasPrevious)
 
-                        Button { goTo(currentIndex + 1) } label: {
+                        Button { goToNext() } label: {
                             Image(systemName: "chevron.right")
                         }
                         .disabled(!hasNext)
@@ -149,6 +149,16 @@ struct MangaReaderView: View {
         guard chapters.indices.contains(index) else { return }
         currentSource = chapters[index].sources.first ?? currentSource
         currentIndex = index
+    }
+
+    /// The toolbar's own "next chapter" button — unlike just scrolling to
+    /// the last page (see the ForEach's onAppear above), jumping ahead
+    /// with this counts the chapter being left as read even if its last
+    /// page was never actually reached, same as skipping to the next
+    /// episode would on the video side.
+    private func goToNext() {
+        readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
+        goTo(currentIndex + 1)
     }
 
     /// `@MainActor` so every `@State` write here is guaranteed on the main

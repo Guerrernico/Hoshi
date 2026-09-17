@@ -52,3 +52,49 @@ struct ComicVineImage: Codable {
         case smallUrl = "small_url"
     }
 }
+
+/// The `/volume/4050-<id>/` detail resource — separate from
+/// ComicVineVolume (the `/search/` result shape) since it's a different
+/// endpoint with a singular `results` object rather than an array, and
+/// only fetched for GingaMetadataCache's author/ongoing-or-finished info,
+/// not for search results.
+struct ComicVineVolumeDetailResponse: Codable {
+    let results: ComicVineVolumeDetail
+}
+
+struct ComicVineVolumeDetail: Codable {
+    let startYear: String?
+    let countOfIssues: Int?
+    let people: [ComicVinePerson]?
+    let lastIssue: ComicVineIssueRef?
+
+    enum CodingKeys: String, CodingKey {
+        case startYear = "start_year"
+        case countOfIssues = "count_of_issues"
+        case people
+        case lastIssue = "last_issue"
+    }
+}
+
+struct ComicVinePerson: Codable {
+    let name: String?
+}
+
+struct ComicVineIssueRef: Codable {
+    let id: Int
+}
+
+/// The `/issue/4000-<id>/` detail resource — only `cover_date` is ever
+/// requested from it (see ComicVineService.fetchExtraInfo), to tell how
+/// recently a volume's last listed issue actually shipped.
+struct ComicVineIssueDetailResponse: Codable {
+    let results: ComicVineIssueDetail
+}
+
+struct ComicVineIssueDetail: Codable {
+    let coverDate: String?
+
+    enum CodingKeys: String, CodingKey {
+        case coverDate = "cover_date"
+    }
+}

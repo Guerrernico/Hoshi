@@ -69,4 +69,67 @@ final class ComicVineService {
 
         return decoded.results
     }
+
+    /// Author + release year + ongoing-or-finished for GingaDetailView's
+    /// info lines and library rows (see GingaMetadataCache, which caches
+    /// this). Comic Vine has no ongoing/finished flag at all, unlike
+    /// AniList's own `status` — inferred instead from how recently the
+    /// volume's own last listed issue actually shipped (a second request,
+    /// since the volume resource only ever embeds a bare id/name/number
+    /// reference to it, not its date): nothing in ~18 months is treated as
+    /// finished, generously wide since creator-owned/indie books ship far
+    /// less regularly than a monthly corporate series. A one-issue volume
+    /// has nothing to check recency against and is just trivially done.
+    /// Silently nil on any failure — this is decoration, not something
+    /// worth surfacing an error for.
+    func fetchExtraInfo(id: Int) async -> GingaExtraInfo? {
+        guard !apiKey.isEmpty else { return nil }
+
+        guard let volumeURL = URL(string: "\(baseURL)/volume/4050-\(id)/?api_key=\(apiKey)&format=json&field_list=start_year,count_of_issues,people,last_issue") else {
+            return nil
+        }
+        var volumeRequest = URLRequest(url: volumeURL)
+        volumeRequest.setValue(URLSession.randomUserAgent, forHTTPHeaderField: "User-Agent")
+
+        guard let (volumeData, volumeResponse) = try? await URLSession.shared.data(for: volumeRequest),
+              let volumeHTTP = volumeResponse as? HTTPURLResponse, (200...299).contains(volumeHTTP.statusCode),
+              let volumeDecoded = try? JSONDecoder().decode(ComicVineVolumeDetailResponse.self, from: volumeData) else {
+            return nil
+        }
+
+        let volume = volumeDecoded.results
+        let startYear = volume.startYear.flatMap { Int($0) }
+        let author = volume.people?.first?.name
+
+        guard let lastIssue = volume.lastIssue, (volume.countOfIssues ?? 0) > 1 else {
+            let isOneShot = (volume.countOfIssues ?? 0) <= 1
+            return GingaExtraInfo(author: author, startYear: startYear, endYear: isOneShot ? startYear : nil, isOngoing: isOneShot ? false : nil)
+        }
+
+        guard let issueURL = URL(string: "\(baseURL)/issue/4000-\(lastIssue.id)/?api_key=\(apiKey)&format=json&field_list=cover_date") else {
+            return GingaExtraInfo(author: author, startYear: startYear, endYear: nil, isOngoing: nil)
+        }
+        var issueRequest = URLRequest(url: issueURL)
+        issueRequest.setValue(URLSession.randomUserAgent, forHTTPHeaderField: "User-Agent")
+
+        guard let (issueData, issueResponse) = try? await URLSession.shared.data(for: issueRequest),
+              let issueHTTP = issueResponse as? HTTPURLResponse, (200...299).contains(issueHTTP.statusCode),
+              let issueDecoded = try? JSONDecoder().decode(ComicVineIssueDetailResponse.self, from: issueData),
+              let coverDate = issueDecoded.results.coverDate,
+              let parsedDate = Self.coverDateFormatter.date(from: coverDate) else {
+            return GingaExtraInfo(author: author, startYear: startYear, endYear: nil, isOngoing: nil)
+        }
+
+        let daysSinceLastIssue = Date().timeIntervalSince(parsedDate) / 86400
+        let isOngoing = daysSinceLastIssue < 548
+        let endYear = isOngoing ? nil : Calendar.current.component(.year, from: parsedDate)
+        return GingaExtraInfo(author: author, startYear: startYear, endYear: endYear, isOngoing: isOngoing)
+    }
+
+    private static let coverDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter
+    }()
 }
