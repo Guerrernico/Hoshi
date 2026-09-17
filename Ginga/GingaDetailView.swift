@@ -209,11 +209,8 @@ struct GingaDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.gray)
                 }
-                if let tagsLine = extraInfo?.tagsLineText {
-                    Text(tagsLine)
-                        .font(.caption2)
-                        .foregroundStyle(.gray)
-                        .lineLimit(2)
+                if let tags = extraInfo?.tags, !tags.isEmpty {
+                    GingaTagsRow(tags: tags)
                 }
 
                 // The Spacer + matching the image's own height is what

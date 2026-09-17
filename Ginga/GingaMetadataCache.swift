@@ -14,6 +14,7 @@
 //
 
 import Foundation
+import SwiftUI
 
 struct GingaExtraInfo: Codable, Equatable {
     var author: String?
@@ -50,10 +51,27 @@ struct GingaExtraInfo: Codable, Equatable {
         guard let isOngoing else { return nil }
         return isOngoing ? "In corso" : "Terminato"
     }
+}
 
-    var tagsLineText: String? {
-        guard let tags, !tags.isEmpty else { return nil }
-        return tags.joined(separator: ", ")
+/// Small squared-corner badges for GingaExtraInfo.tags — same look as
+/// ServiceSettingsView's own language badge (plain `RoundedRectangle`),
+/// not LibraryEntryRow's genre row (a `Capsule`) — this app has both
+/// tag styles already, and squared corners were specifically asked for
+/// here rather than the pill shape.
+struct GingaTagsRow: View {
+    let tags: [String]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tags.prefix(3), id: \.self) { tag in
+                Text(tag)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+            }
+        }
     }
 }
 
