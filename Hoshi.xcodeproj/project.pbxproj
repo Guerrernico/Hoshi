@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA0000000000000000000600 /* AidokuRunner in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000601 /* AidokuRunner */; };
 		AA0000000000000000000001 /* HoshiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000009 /* HoshiApp.swift */; };
 		AA0000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000010 /* ContentView.swift */; };
 		AA0000000000000000000003 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000011 /* AppTheme.swift */; };
@@ -231,6 +232,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0000000000000000000600 /* AidokuRunner in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -510,6 +512,9 @@
 			dependencies = (
 			);
 			name = Hoshi;
+			packageProductDependencies = (
+				AA0000000000000000000601 /* AidokuRunner */,
+			);
 			productName = Hoshi;
 			productReference = AA0000000000000000000017 /* Hoshi.app */;
 			productType = "com.apple.product-type.application";
@@ -537,6 +542,9 @@
 				Base,
 			);
 			mainGroup = AA0000000000000000000018;
+			packageReferences = (
+				AA0000000000000000000602 /* XCRemoteSwiftPackageReference "AidokuRunner" */,
+			);
 			productRefGroup = AA0000000000000000000022 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -797,6 +805,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AA0000000000000000000602 /* XCRemoteSwiftPackageReference "AidokuRunner" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Aidoku/AidokuRunner";
+			requirement = {
+				kind = revision;
+				revision = cc4d06ff399e7169b9c647bccede7cb29bc805c6;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AA0000000000000000000601 /* AidokuRunner */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000602 /* XCRemoteSwiftPackageReference "AidokuRunner" */;
+			productName = AidokuRunner;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = AA0000000000000000000024 /* Project object */;
 }

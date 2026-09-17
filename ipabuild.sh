@@ -38,7 +38,8 @@ xcodebuild archive \
     CODE_SIGN_IDENTITY="" \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGNING_ALLOWED=NO \
-    ENABLE_USER_SCRIPT_SANDBOXING=NO
+    ENABLE_USER_SCRIPT_SANDBOXING=NO \
+    -skipPackagePluginValidation
 
 if [ ! -d "$ARCHIVE_PATH" ]; then
     echo "Error: Archive failed to create at $ARCHIVE_PATH"
