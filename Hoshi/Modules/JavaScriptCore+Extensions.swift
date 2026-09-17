@@ -50,6 +50,14 @@ extension JSContext {
                     request.setValue(value, forHTTPHeaderField: key)
                 }
             }
+            // Overrides URLSession.custom's default (fake, rotating)
+            // User-Agent for a host CloudflareSolverView has been used on —
+            // its clearance cookie is only honored by Cloudflare on requests
+            // presenting the same UA it was solved under. A no-op for every
+            // other host, since the store is empty for them.
+            if let host = url.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
+                request.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
+            }
             let task = URLSession.custom.dataTask(with: request) { data, _, error in
                 if let error = error {
                     Logger.shared.log("Network error in fetchNativeFunction: \(error.localizedDescription)", type: "Error")
@@ -190,6 +198,14 @@ extension JSContext {
                 for (key, value) in headers {
                     request.setValue(value, forHTTPHeaderField: key)
                 }
+            }
+
+            // Same override as setupNativeFetch's plain fetch() above — see
+            // its comment. Cloudflare only honors a solved clearance cookie
+            // on requests presenting the same UA the challenge was solved
+            // under, not fetchv2's usual fake, rotating one.
+            if let host = url.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
+                request.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
             }
 
             let session = URLSession.fetchData(allowRedirects: redirect.boolValue)

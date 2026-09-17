@@ -28,11 +28,12 @@ struct CloudflareSolverView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var isLoading = true
+    @State private var solvedWebView: WKWebView?
 
     var body: some View {
         NavigationStack {
             ZStack {
-                CloudflareWebView(url: url, isLoading: $isLoading)
+                CloudflareWebView(url: url, isLoading: $isLoading, webView: $solvedWebView)
 
                 if isLoading {
                     ProgressView().tint(.white)
@@ -71,8 +72,14 @@ struct CloudflareSolverView: View {
     /// parent domains — Cloudflare's own clearance cookie is usually set on
     /// the registrable domain, e.g. `.readcomicsonline.ru`) into
     /// HTTPCookieStorage.shared, the jar URLSession.custom (and so
-    /// fetch/fetchv2) already reads from automatically — no changes needed
-    /// on the JS/module side at all.
+    /// fetch/fetchv2) already reads from automatically. Also records the
+    /// WKWebView's own real User-Agent for this host in
+    /// CloudflareUserAgentStore — the clearance cookie above is only
+    /// actually honored by Cloudflare on later requests that present that
+    /// exact same UA; fetchv2's usual rotating fake one would otherwise get
+    /// treated as a different, unverified client and re-challenged despite
+    /// carrying a valid cookie. No changes needed on the JS/module side
+    /// either way.
     private func harvestCookies(completion: @escaping () -> Void) {
         WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
             guard let host = url.host else {
@@ -82,7 +89,16 @@ struct CloudflareSolverView: View {
             for cookie in cookies where host.hasSuffix(cookie.domain) || cookie.domain.hasSuffix(host) {
                 HTTPCookieStorage.shared.setCookie(cookie)
             }
-            DispatchQueue.main.async { completion() }
+            guard let solvedWebView else {
+                DispatchQueue.main.async { completion() }
+                return
+            }
+            solvedWebView.evaluateJavaScript("navigator.userAgent") { result, _ in
+                if let userAgent = result as? String {
+                    CloudflareUserAgentStore.set(userAgent, forHost: host)
+                }
+                DispatchQueue.main.async { completion() }
+            }
         }
     }
 }
@@ -90,6 +106,7 @@ struct CloudflareSolverView: View {
 private struct CloudflareWebView: UIViewRepresentable {
     let url: URL
     @Binding var isLoading: Bool
+    @Binding var webView: WKWebView?
 
     func makeCoordinator() -> Coordinator { Coordinator(isLoading: $isLoading) }
 
@@ -106,6 +123,7 @@ private struct CloudflareWebView: UIViewRepresentable {
         // "solve it once" into an endless re-challenge loop even for an
         // actual human. Its own default UA is the correct, consistent one.
         webView.load(URLRequest(url: url))
+        DispatchQueue.main.async { self.webView = webView }
         return webView
     }
 
