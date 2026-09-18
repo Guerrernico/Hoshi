@@ -145,13 +145,20 @@ struct MangaReaderView: View {
     /// Set right after a chapter's pages load when it has a bookmark to
     /// restore (see GingaReadProgressManager.consumeBookmark) — the target
     /// page index to scroll to. Page heights are still settling in as
-    /// images load right after opening, so the exact offset isn't known
-    /// up front; applyPendingBookmarkCorrection nudges toward it a few
-    /// times as PagePositionPreferenceKey's own reports improve, via
-    /// scrollOffsetDelta, rather than needing one perfect jump.
+    /// images load right after opening (each starts at a placeholder
+    /// height until its real image arrives, shifting everything below it),
+    /// so the exact offset isn't known up front; applyPendingBookmarkCorrection
+    /// keeps nudging toward it as PagePositionPreferenceKey's own reports
+    /// improve, via scrollOffsetDelta, for as long as bookmarkRestoreDeadline
+    /// hasn't passed — a wall-clock budget rather than a fixed attempt
+    /// count, since a burst of near-simultaneous preference updates (common
+    /// right as several images finish loading together) can otherwise blow
+    /// through a small attempt counter before the position has actually
+    /// converged, landing wherever the last attempt happened to leave off
+    /// instead of the real target.
     @State private var pendingBookmarkPageIndex: Int?
     @State private var scrollOffsetDelta: CGFloat?
-    @State private var bookmarkCorrectionAttempts = 0
+    @State private var bookmarkRestoreDeadline: Date?
 
     init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
@@ -234,6 +241,7 @@ struct MangaReaderView: View {
                         } label: {
                             Image(systemName: "bookmark")
                         }
+                        .padding(.trailing, 6)
                     }
                     .foregroundStyle(.white)
                 }
@@ -287,7 +295,7 @@ struct MangaReaderView: View {
         showingPageCounter = false
         shouldResetZoom = true
         pendingBookmarkPageIndex = nil
-        bookmarkCorrectionAttempts = 0
+        bookmarkRestoreDeadline = nil
 
         // Opening a chapter that's already marked read resets it right
         // away — the mark only reapplies once the last page is actually
@@ -372,35 +380,45 @@ struct MangaReaderView: View {
     /// Consumes this chapter's bookmark (if any) right as its pages
     /// become known — see GingaReadProgressManager.consumeBookmark for why
     /// this only ever fires once per Bookmark tap rather than on every
-    /// future open.
+    /// future open. Gives the correction a fixed 3-second wall-clock
+    /// budget rather than a fixed number of attempts (see
+    /// applyPendingBookmarkCorrection for why).
     private func applyBookmarkIfNeeded() {
         guard let bookmarkedPage = readProgress.consumeBookmark(itemId: itemId, chapterNumber: currentNumber),
               pages.indices.contains(bookmarkedPage) else { return }
         pendingBookmarkPageIndex = bookmarkedPage
+        bookmarkRestoreDeadline = Date().addingTimeInterval(3)
     }
 
     /// Nudges the scroll position toward the bookmarked page using
     /// whatever PagePositionPreferenceKey currently reports for it —
     /// called on every scroll-position update (see updateCurrentPage)
     /// while a restore is pending, since page heights are still settling
-    /// in as images load right after the chapter opens (a page's very
-    /// first report is against its placeholder height, not its eventual
-    /// real one). Gives up after a handful of attempts or once the target
-    /// is already close enough, rather than fighting the user's own
-    /// scrolling indefinitely.
+    /// in as images load right after the chapter opens (each starts at a
+    /// placeholder height until its real image arrives, shifting
+    /// everything below it, including the target, further down). A fixed
+    /// number of attempts isn't enough here: several pages can finish
+    /// loading in the same burst, firing this multiple times before
+    /// ZoomableScrollView has even applied the previous correction, which
+    /// burned through a small counter before the position had actually
+    /// converged — landing wherever the last attempt happened to leave
+    /// off (reliably the wrong page) rather than the real target. A
+    /// wall-clock budget instead just keeps nudging toward the latest
+    /// known position for as long as it takes, up to 3 seconds.
     private func applyPendingBookmarkCorrection(from positions: [Int: CGFloat]) {
-        guard let targetIndex = pendingBookmarkPageIndex,
+        guard let targetIndex = pendingBookmarkPageIndex, let deadline = bookmarkRestoreDeadline,
               let targetGlobalY = positions[targetIndex] else { return }
+        guard Date() < deadline else {
+            pendingBookmarkPageIndex = nil
+            bookmarkRestoreDeadline = nil
+            return
+        }
         let delta = targetGlobalY - readerTopY
         guard abs(delta) > 2 else {
             pendingBookmarkPageIndex = nil
+            bookmarkRestoreDeadline = nil
             return
         }
-        guard bookmarkCorrectionAttempts < 6 else {
-            pendingBookmarkPageIndex = nil
-            return
-        }
-        bookmarkCorrectionAttempts += 1
         scrollOffsetDelta = delta
     }
 
@@ -471,8 +489,13 @@ struct MangaReaderView: View {
         // instantiates every page immediately regardless of scroll
         // position, so .onAppear would fire for the last page right as
         // the chapter opens instead. This scroll-position tracking
-        // (already needed for the page counter) is accurate either way.
-        if newIndex >= pages.count - 2 {
+        // (already needed for the page counter) is accurate either way —
+        // except while a bookmark restore is actively nudging the scroll
+        // position around (see applyPendingBookmarkCorrection), which can
+        // report wildly-off transient positions before it settles;
+        // skipping the read-mark during that window is what a bookmarked
+        // chapter's own restore was getting wrongly credited as "finished".
+        if pendingBookmarkPageIndex == nil, newIndex >= pages.count - 2 {
             readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
         }
 
