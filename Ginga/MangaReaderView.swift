@@ -2,15 +2,15 @@
 //  MangaReaderView.swift
 //  Hoshi
 //
-//  The chapter reader — a plain vertical scroll of full-width page images,
-//  prev/next chapter buttons in the toolbar, read-progress tracking
-//  (GingaReadProgressManager) and a transient "Pagina X di Y" counter
-//  (see PagePositionPreferenceKey) that appears briefly whenever the page
-//  changes. The scroll-position "dash" on the trailing edge is just
-//  ScrollView's own native indicator (shown by default) — an earlier,
-//  custom-drawn one was removed since having both up at once looked like
-//  two separate scrollbars, one smooth (the real one) and one jumping
-//  page-by-page (the custom one). Still no pinch zoom.
+//  The chapter reader — a vertical scroll of full-width page images (via
+//  ZoomableScrollView, a real UIScrollView under the hood so pinch-to-zoom
+//  anchors at the pinch point and panning/scrolling both keep working
+//  while zoomed in — see that file's own header for why plain SwiftUI
+//  can't do this), prev/next chapter buttons in the toolbar, read-progress
+//  tracking (GingaReadProgressManager), and a transient "Pagina X di Y"
+//  counter (see PagePositionPreferenceKey) that appears briefly whenever
+//  the page changes. The scroll-position "dash" on the trailing edge is
+//  just UIScrollView's own native indicator (shown by default).
 //
 
 import AidokuRunner
@@ -119,6 +119,13 @@ struct MangaReaderView: View {
     @State private var hidePageCounterTask: Task<Void, Never>?
     private static let scrollCoordinateSpace = "mangaReaderScroll"
 
+    /// Flipped to true whenever a new chapter loads (see loadPages()) so
+    /// ZoomableScrollView snaps back to 1x — otherwise the same zoom
+    /// level would carry over into a chapter you haven't zoomed in on
+    /// yourself, since the underlying UIScrollView's zoomScale isn't
+    /// SwiftUI @State and wouldn't reset just because `pages` did.
+    @State private var shouldResetZoom = false
+
     init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
         self.kind = kind
@@ -146,8 +153,8 @@ struct MangaReaderView: View {
                 } else if let loadError {
                     ContentUnavailableCompat(systemImage: "exclamationmark.triangle", title: "Errore", message: loadError)
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
+                    ZoomableScrollView(resetZoom: $shouldResetZoom) {
+                        VStack(spacing: 0) {
                             ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                                 PageImageView(page: page)
                                     .background(
@@ -171,10 +178,10 @@ struct MangaReaderView: View {
                                     }
                             }
                         }
-                    }
-                    .coordinateSpace(name: Self.scrollCoordinateSpace)
-                    .onPreferenceChange(PagePositionPreferenceKey.self) { positions in
-                        updateCurrentPage(from: positions)
+                        .coordinateSpace(name: Self.scrollCoordinateSpace)
+                        .onPreferenceChange(PagePositionPreferenceKey.self) { positions in
+                            updateCurrentPage(from: positions)
+                        }
                     }
 
                     pageCounterOverlay
@@ -235,6 +242,7 @@ struct MangaReaderView: View {
         currentPageIndex = 0
         hidePageCounterTask?.cancel()
         showingPageCounter = false
+        shouldResetZoom = true
 
         // Opening a chapter that's already marked read resets it right
         // away — the mark only reapplies once the last page is actually

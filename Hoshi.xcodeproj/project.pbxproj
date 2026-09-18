@@ -81,6 +81,7 @@
 		AA0000000000000000000193 /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000194 /* DownloadManager.swift */; };
 		AA0000000000000000000196 /* BackupManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000197 /* BackupManager.swift */; };
 		AA0000000000000000000518 /* BackupMenuModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000519 /* BackupMenuModifier.swift */; };
+		AA0000000000000000000520 /* ZoomableScrollView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000521 /* ZoomableScrollView.swift */; };
 		AA0000000000000000000199 /* AniListModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000200 /* AniListModels.swift */; };
 		AA0000000000000000000201 /* AniListService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000202 /* AniListService.swift */; };
 		AA0000000000000000000203 /* ComicVineModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000204 /* ComicVineModels.swift */; };
@@ -198,6 +199,7 @@
 		AA0000000000000000000194 /* DownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000197 /* BackupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000519 /* BackupMenuModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupMenuModifier.swift; sourceTree = "<group>"; };
+		AA0000000000000000000521 /* ZoomableScrollView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomableScrollView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000200 /* AniListModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AniListModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000202 /* AniListService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AniListService.swift; sourceTree = "<group>"; };
 		AA0000000000000000000204 /* ComicVineModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicVineModels.swift; sourceTree = "<group>"; };
@@ -449,6 +451,7 @@
 				AA0000000000000000000405 /* GingaLibraryRows.swift */,
 				AA0000000000000000000407 /* GingaLibraryFolderDetailView.swift */,
 				AA0000000000000000000305 /* MangaReaderView.swift */,
+				AA0000000000000000000521 /* ZoomableScrollView.swift */,
 				AA0000000000000000000515 /* GingaDownloadPickerSheet.swift */,
 				AA0000000000000000000517 /* DownloadedChaptersView.swift */,
 				AA0000000000000000000322 /* Modules */,
@@ -666,6 +669,7 @@
 				AA0000000000000000000193 /* DownloadManager.swift in Sources */,
 				AA0000000000000000000196 /* BackupManager.swift in Sources */,
 				AA0000000000000000000518 /* BackupMenuModifier.swift in Sources */,
+				AA0000000000000000000520 /* ZoomableScrollView.swift in Sources */,
 				AA0000000000000000000199 /* AniListModels.swift in Sources */,
 				AA0000000000000000000201 /* AniListService.swift in Sources */,
 				AA0000000000000000000203 /* ComicVineModels.swift in Sources */,
