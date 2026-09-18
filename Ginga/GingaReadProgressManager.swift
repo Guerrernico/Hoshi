@@ -11,6 +11,14 @@
 //  module and only needs to be read once regardless of which source it
 //  was read through.
 //
+//  Also holds one-shot page bookmarks (see `bookmarks` below) — a
+//  deliberately different, much narrower feature than real per-page
+//  progress: set only by explicitly tapping the reader's own Bookmark
+//  button (which also closes the chapter), and consumed — read once, then
+//  deleted — the next time that exact chapter opens, so it resumes there
+//  exactly once rather than remembering a position forever the way a
+//  "last read page" feature would.
+//
 //  Same plain-JSON-file-in-Documents persistence style as
 //  GingaLibraryManager/AidokuModuleManager, not ProgressManager's heavier
 //  accessQueue-barrier design — that one exists to absorb a high-frequency
@@ -19,11 +27,17 @@
 
 import Foundation
 
+private struct GingaReadProgressData: Codable {
+    var readChapters: [Int: Set<Double>] = [:]
+    var bookmarks: [String: Int] = [:]
+}
+
 @MainActor
 final class GingaReadProgressManager: ObservableObject {
     static let shared = GingaReadProgressManager()
 
     @Published private(set) var readChapters: [Int: Set<Double>] = [:]
+    @Published private(set) var bookmarks: [String: Int] = [:]
 
     private let fileURL: URL
     private static let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -31,8 +45,15 @@ final class GingaReadProgressManager: ObservableObject {
     private init() {
         let url = Self.documentsDirectory.appendingPathComponent("GingaReadProgress.json")
         fileURL = url
-        if let raw = try? Data(contentsOf: url), let decoded = try? JSONDecoder().decode([Int: Set<Double>].self, from: raw) {
-            readChapters = decoded
+        guard let raw = try? Data(contentsOf: url) else { return }
+        if let decoded = try? JSONDecoder().decode(GingaReadProgressData.self, from: raw) {
+            readChapters = decoded.readChapters
+            bookmarks = decoded.bookmarks
+        } else if let legacy = try? JSONDecoder().decode([Int: Set<Double>].self, from: raw) {
+            // Pre-bookmark file format was just the bare dictionary —
+            // migrated in place rather than losing existing read history
+            // the first time this loads after the format changed.
+            readChapters = legacy
         }
     }
 
@@ -81,8 +102,33 @@ final class GingaReadProgressManager: ObservableObject {
         save()
     }
 
+    private func bookmarkKey(itemId: Int, chapterNumber: Double) -> String {
+        "\(itemId)_\(chapterNumber)"
+    }
+
+    /// Sets the page (index into the reader's own `pages` array) to resume
+    /// at next time this exact chapter opens — overwrites any existing
+    /// bookmark for it, same "the last Bookmark tap wins" behavior a
+    /// single saved slot implies.
+    func setBookmark(itemId: Int, chapterNumber: Double, page: Int) {
+        bookmarks[bookmarkKey(itemId: itemId, chapterNumber: chapterNumber)] = page
+        save()
+    }
+
+    /// Reads AND removes the bookmarked page in one step — called once,
+    /// right when a chapter's pages actually load, so it only ever resumes
+    /// there the one time; a normal close afterward (not another Bookmark
+    /// tap) has nothing left to consume on the next open.
+    func consumeBookmark(itemId: Int, chapterNumber: Double) -> Int? {
+        let key = bookmarkKey(itemId: itemId, chapterNumber: chapterNumber)
+        guard let page = bookmarks[key] else { return nil }
+        bookmarks[key] = nil
+        save()
+        return page
+    }
+
     private func save() {
-        let snapshot = readChapters
+        let snapshot = GingaReadProgressData(readChapters: readChapters, bookmarks: bookmarks)
         let url = fileURL
         DispatchQueue.global(qos: .utility).async {
             guard let encoded = try? JSONEncoder().encode(snapshot) else { return }

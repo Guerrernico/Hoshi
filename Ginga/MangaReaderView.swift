@@ -142,6 +142,17 @@ struct MangaReaderView: View {
     /// SwiftUI @State and wouldn't reset just because `pages` did.
     @State private var shouldResetZoom = false
 
+    /// Set right after a chapter's pages load when it has a bookmark to
+    /// restore (see GingaReadProgressManager.consumeBookmark) — the target
+    /// page index to scroll to. Page heights are still settling in as
+    /// images load right after opening, so the exact offset isn't known
+    /// up front; applyPendingBookmarkCorrection nudges toward it a few
+    /// times as PagePositionPreferenceKey's own reports improve, via
+    /// scrollOffsetDelta, rather than needing one perfect jump.
+    @State private var pendingBookmarkPageIndex: Int?
+    @State private var scrollOffsetDelta: CGFloat?
+    @State private var bookmarkCorrectionAttempts = 0
+
     init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
         self.kind = kind
@@ -169,7 +180,7 @@ struct MangaReaderView: View {
                 } else if let loadError {
                     ContentUnavailableCompat(systemImage: "exclamationmark.triangle", title: "Errore", message: loadError)
                 } else {
-                    ZoomableScrollView(resetZoom: $shouldResetZoom) {
+                    ZoomableScrollView(resetZoom: $shouldResetZoom, scrollOffsetDelta: $scrollOffsetDelta) {
                         VStack(spacing: 0) {
                             ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                                 PageImageView(page: page)
@@ -210,7 +221,21 @@ struct MangaReaderView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Chiudi") { dismiss() }.foregroundStyle(.white)
+                    HStack(spacing: 16) {
+                        Button("Chiudi") { dismiss() }
+
+                        // Saves the current page and closes — the next
+                        // time this exact chapter opens it resumes there
+                        // once (see GingaReadProgressManager's own
+                        // consumeBookmark), not on every future open.
+                        Button {
+                            readProgress.setBookmark(itemId: itemId, chapterNumber: currentNumber, page: currentPageIndex)
+                            dismiss()
+                        } label: {
+                            Image(systemName: "bookmark")
+                        }
+                    }
+                    .foregroundStyle(.white)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 16) {
@@ -261,6 +286,8 @@ struct MangaReaderView: View {
         hidePageCounterTask?.cancel()
         showingPageCounter = false
         shouldResetZoom = true
+        pendingBookmarkPageIndex = nil
+        bookmarkCorrectionAttempts = 0
 
         // Opening a chapter that's already marked read resets it right
         // away — the mark only reapplies once the last page is actually
@@ -277,6 +304,7 @@ struct MangaReaderView: View {
         if let downloadItem = downloadManager.item(itemId: itemId, kind: kind, chapterNumber: currentNumber),
            let localURLs = downloadManager.localPageURLs(for: downloadItem) {
             pages = localURLs.map { MangaPageRef(urlString: $0.path, headers: [:], aidokuSourceKey: nil, localFileURL: $0) }
+            applyBookmarkIfNeeded()
             isLoading = false
             return
         }
@@ -335,9 +363,45 @@ struct MangaReaderView: View {
             loadError = aidokuDiagnostic ?? "Impossibile caricare le pagine di questo capitolo."
         } else {
             pages = result
+            applyBookmarkIfNeeded()
             prefetchPages(result)
         }
         isLoading = false
+    }
+
+    /// Consumes this chapter's bookmark (if any) right as its pages
+    /// become known — see GingaReadProgressManager.consumeBookmark for why
+    /// this only ever fires once per Bookmark tap rather than on every
+    /// future open.
+    private func applyBookmarkIfNeeded() {
+        guard let bookmarkedPage = readProgress.consumeBookmark(itemId: itemId, chapterNumber: currentNumber),
+              pages.indices.contains(bookmarkedPage) else { return }
+        pendingBookmarkPageIndex = bookmarkedPage
+    }
+
+    /// Nudges the scroll position toward the bookmarked page using
+    /// whatever PagePositionPreferenceKey currently reports for it —
+    /// called on every scroll-position update (see updateCurrentPage)
+    /// while a restore is pending, since page heights are still settling
+    /// in as images load right after the chapter opens (a page's very
+    /// first report is against its placeholder height, not its eventual
+    /// real one). Gives up after a handful of attempts or once the target
+    /// is already close enough, rather than fighting the user's own
+    /// scrolling indefinitely.
+    private func applyPendingBookmarkCorrection(from positions: [Int: CGFloat]) {
+        guard let targetIndex = pendingBookmarkPageIndex,
+              let targetGlobalY = positions[targetIndex] else { return }
+        let delta = targetGlobalY - readerTopY
+        guard abs(delta) > 2 else {
+            pendingBookmarkPageIndex = nil
+            return
+        }
+        guard bookmarkCorrectionAttempts < 6 else {
+            pendingBookmarkPageIndex = nil
+            return
+        }
+        bookmarkCorrectionAttempts += 1
+        scrollOffsetDelta = delta
     }
 
     /// A page's image only starts downloading once it's about to scroll
@@ -384,6 +448,8 @@ struct MangaReaderView: View {
     /// feels like it happens right as a page reaches the top rather than
     /// only once it's scrolled fully past.
     private func updateCurrentPage(from positions: [Int: CGFloat]) {
+        applyPendingBookmarkCorrection(from: positions)
+
         let tolerance: CGFloat = 80
         // `positions` are in .global (screen) coordinates — subtracting
         // the reader's own top edge turns them back into "distance from
@@ -394,8 +460,11 @@ struct MangaReaderView: View {
               newIndex != currentPageIndex else { return }
         currentPageIndex = newIndex
 
-        // The chapter counts as "finished" once its last page has
-        // actually scrolled to the top of the screen — this used to be
+        // The chapter counts as "finished" once its second-to-last page
+        // has scrolled to the top of the screen, not just its very last
+        // one — per request, so a chapter you've all but finished (one
+        // page left, often just an end-of-chapter credits/ad panel
+        // anyway) still counts if you leave from there. This used to be
         // an .onAppear on the last page, back when LazyVStack made
         // .onAppear an accurate "scrolled into view" signal; a plain
         // VStack (needed for ZoomableScrollView, see its own header)
@@ -403,7 +472,7 @@ struct MangaReaderView: View {
         // position, so .onAppear would fire for the last page right as
         // the chapter opens instead. This scroll-position tracking
         // (already needed for the page counter) is accurate either way.
-        if newIndex == pages.count - 1 {
+        if newIndex >= pages.count - 2 {
             readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
         }
 

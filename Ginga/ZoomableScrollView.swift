@@ -51,6 +51,14 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
     /// Set to true to snap back to 1x (e.g. on chapter change) — flipped
     /// back to false automatically once applied.
     @Binding var resetZoom: Bool
+    /// Set (non-nil) to nudge the current scroll position by this many
+    /// points — used to restore a bookmarked page on first open, where the
+    /// exact offset isn't known ahead of time (page heights are still
+    /// settling in as images load) so MangaReaderView applies it a few
+    /// times in a row as its own estimate improves, rather than needing
+    /// this view to know anything about "pages" itself. Reset to nil
+    /// automatically once applied.
+    @Binding var scrollOffsetDelta: CGFloat?
     @ViewBuilder var content: () -> Content
 
     func makeCoordinator() -> Coordinator {
@@ -106,6 +114,15 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
                 scrollView.setZoomScale(1, animated: false)
             }
             DispatchQueue.main.async { self.resetZoom = false }
+        }
+
+        if let delta = scrollOffsetDelta {
+            var offset = scrollView.contentOffset
+            offset.y += delta
+            let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+            offset.y = min(max(offset.y, 0), maxY)
+            scrollView.setContentOffset(offset, animated: false)
+            DispatchQueue.main.async { self.scrollOffsetDelta = nil }
         }
     }
 
