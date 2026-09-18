@@ -77,7 +77,7 @@ struct GingaLibrarySubfolderRow: View {
     private let posterHeight: CGFloat = 105
     private let revealWidth: CGFloat = 47
     private var badgeWidth: CGFloat { posterWidth }
-    private let maxVisible = 4
+    private let maxVisible = 5
 
     private var allItemsNewestFirst: [GingaLibraryItem] {
         subfolder.allItems.sorted { $0.dateAdded > $1.dateAdded }
