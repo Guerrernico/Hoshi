@@ -359,7 +359,10 @@ final class ServiceManager: ObservableObject {
         return UUID(uuidString: formattedUUID) ?? UUID()
     }
 
-    private func searchInService(service: Service, query: String) async -> [SearchItem] {
+    /// Also used directly by ModuleCatalogSearchView for a plain single-module
+    /// search (bypassing TMDB entirely), not just internally by
+    /// searchInActiveServices' TMDB-title fan-out.
+    func searchInService(service: Service, query: String) async -> [SearchItem] {
         let jsController = JSController()
         jsController.loadScript(service.jsScript)
 

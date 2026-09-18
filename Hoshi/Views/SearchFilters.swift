@@ -149,6 +149,10 @@ struct SearchFilterConfiguration: Equatable {
 
 struct SearchFiltersView: View {
     @Binding var filters: SearchFilterConfiguration
+    /// Called after this sheet has dismissed itself — DiscoverView presents
+    /// ModuleCatalogSearchView from there rather than nesting a second sheet
+    /// on top of this one.
+    var onSearchViaModule: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     private var availableYears: [Int] {
@@ -173,6 +177,7 @@ struct SearchFiltersView: View {
                         excludedYearMenu
                         sortMenu
                         ratingMenu
+                        moduleSearchButton
 
                         if filters.isActive {
                             resetButton
@@ -326,6 +331,28 @@ struct SearchFiltersView: View {
         } label: {
             filterChip(title: "Voto", value: minimumRatingLabel, systemImage: "star.fill")
         }
+    }
+
+    private var moduleSearchButton: some View {
+        Button {
+            dismiss()
+            onSearchViaModule()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "puzzlepiece.extension.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Cerca in un modulo")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(Color.white.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 
     private var resetButton: some View {

@@ -12,6 +12,7 @@ struct DiscoverView: View {
     @State private var searchErrorMessage: String?
     @State private var filters = SearchFilterConfiguration()
     @State private var showingFilters = false
+    @State private var showingModuleSearch = false
     @FocusState private var isSearchFieldFocused: Bool
 
     /// Most recent successful searches, newest first, capped at 10 — kept
@@ -103,7 +104,13 @@ struct DiscoverView: View {
                 }
             }
             .sheet(isPresented: $showingFilters) {
-                SearchFiltersView(filters: $filters)
+                SearchFiltersView(filters: $filters, onSearchViaModule: openModuleSearchAfterDismiss)
+            }
+            .sheet(isPresented: $showingModuleSearch) {
+                ModuleCatalogSearchView { item in
+                    showingModuleSearch = false
+                    selectedItem = item
+                }
             }
             .sheet(item: $continueWatchingTarget) { target in
                 ModulesSearchResultsSheet(
@@ -340,6 +347,17 @@ struct DiscoverView: View {
                 MediaRow(title: "Film popolari", items: popularMovies) { selectedItem = $0 }
                 MediaRow(title: "Serie TV popolari", items: popularTVShows) { selectedItem = $0 }
             }
+        }
+    }
+
+    /// Called by SearchFiltersView right after it dismisses itself — a short
+    /// delay before presenting the next sheet avoids the two presentations
+    /// overlapping (same pattern ModulesSearchResultsSheet uses before its
+    /// own play confirmation alert).
+    private func openModuleSearchAfterDismiss() {
+        Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            await MainActor.run { showingModuleSearch = true }
         }
     }
 

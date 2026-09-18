@@ -112,6 +112,7 @@
 		AA0000000000000000000318 /* MangaServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000319 /* MangaServiceManager.swift */; };
 		AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */; };
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
+		AA0000000000000000000620 /* ModuleCatalogSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000621 /* ModuleCatalogSearchView.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
 		AA0000000000000000000112 /* ProgressManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000113 /* ProgressManager.swift */; };
@@ -231,6 +232,7 @@
 		AA0000000000000000000324 /* MangaServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = MangaServiceModels.xcdatamodel; sourceTree = "<group>"; };
 		AA0000000000000000000209 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
+		AA0000000000000000000621 /* ModuleCatalogSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleCatalogSearchView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000111 /* DownloadedEpisodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedEpisodesView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000113 /* ProgressManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressManager.swift; sourceTree = "<group>"; };
@@ -316,6 +318,7 @@
 				AA0000000000000000000063 /* SearchFilters.swift */,
 				AA0000000000000000000105 /* ModulesManagementView.swift */,
 				AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */,
+				AA0000000000000000000621 /* ModuleCatalogSearchView.swift */,
 				AA0000000000000000000109 /* ServiceSettingsView.swift */,
 				AA0000000000000000000111 /* DownloadedEpisodesView.swift */,
 				AA0000000000000000000116 /* ContinueWatchingRow.swift */,
@@ -700,6 +703,7 @@
 				AA0000000000000000000318 /* MangaServiceManager.swift in Sources */,
 				AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */,
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
+				AA0000000000000000000620 /* ModuleCatalogSearchView.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,
 				AA0000000000000000000112 /* ProgressManager.swift in Sources */,
