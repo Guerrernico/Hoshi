@@ -65,11 +65,18 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
         scrollView.bouncesZoom = true
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.backgroundColor = .clear
+        // Reader is meant to be edge-to-edge (Color.black.ignoresSafeArea()
+        // behind it already) — the default .automatic here was leaving an
+        // extra gap of scrollable space below the last page, tall enough
+        // to look like a stray solid bar covering the bottom of the screen
+        // (and, sitting right where it does, the page-counter pill too).
+        scrollView.contentInsetAdjustmentBehavior = .never
 
         let hosting = UIHostingController(rootView: content())
         hosting.view.backgroundColor = .clear
         hosting.sizingOptions = [.intrinsicContentSize]
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
+        hosting.view.insetsLayoutMarginsFromSafeArea = false
 
         context.coordinator.scrollView = scrollView
         context.coordinator.hostingController = hosting

@@ -71,9 +71,9 @@ func buildPageRequest(for page: MangaPageRef) async -> URLRequest? {
     return request
 }
 
-/// Each page reports its own top-edge Y position (relative to the
-/// ScrollView's named coordinate space) here — merged into one
-/// `[pageIndex: minY]` dictionary MangaReaderView reads via
+/// Each page reports its own top-edge Y position (in .global/screen
+/// coordinates — see MangaReaderView.readerTopY for why) here — merged
+/// into one `[pageIndex: minY]` dictionary MangaReaderView reads via
 /// `.onPreferenceChange` to figure out which page is currently at the top
 /// of the screen. `reduce` just keeps whichever value comes later — every
 /// page reports its own unique index as a key, so entries never actually
@@ -117,7 +117,23 @@ struct MangaReaderView: View {
     @State private var currentPageIndex = 0
     @State private var showingPageCounter = false
     @State private var hidePageCounterTask: Task<Void, Never>?
-    private static let scrollCoordinateSpace = "mangaReaderScroll"
+    /// The reader's own top edge in screen (.global) coordinates, measured
+    /// once from outside ZoomableScrollView. Named coordinate spaces
+    /// (`.coordinateSpace(name:)`) can't be used for this instead: a
+    /// UIHostingController hosted inside a UIScrollView (see
+    /// ZoomableScrollView) is its own separate SwiftUI root, so a
+    /// coordinate space tagged from outside it can't be resolved by
+    /// GeometryReaders inside it, and one tagged *inside* it (e.g. on the
+    /// page VStack itself) would be anchored to content that scrolls
+    /// along with the pages — their relative position to it would never
+    /// change no matter how far you scroll, since the actual scrolling
+    /// happens externally via the UIScrollView's contentOffset, invisible
+    /// to the hosted content's own layout math. `.global` coordinates
+    /// don't have that problem (resolved from real on-screen UIKit
+    /// frames, not a SwiftUI-tree-relative mechanism), so each page's
+    /// global position minus this gives the same "distance from the top
+    /// of the reader" this was always meant to measure.
+    @State private var readerTopY: CGFloat = 0
 
     /// Flipped to true whenever a new chapter loads (see loadPages()) so
     /// ZoomableScrollView snaps back to 1x — otherwise the same zoom
@@ -161,17 +177,23 @@ struct MangaReaderView: View {
                                         GeometryReader { pageGeometry in
                                             Color.clear.preference(
                                                 key: PagePositionPreferenceKey.self,
-                                                value: [index: pageGeometry.frame(in: .named(Self.scrollCoordinateSpace)).minY]
+                                                value: [index: pageGeometry.frame(in: .global).minY]
                                             )
                                         }
                                     )
                             }
                         }
-                        .coordinateSpace(name: Self.scrollCoordinateSpace)
                         .onPreferenceChange(PagePositionPreferenceKey.self) { positions in
                             updateCurrentPage(from: positions)
                         }
                     }
+                    .background(
+                        GeometryReader { readerGeometry in
+                            Color.clear.onAppear {
+                                readerTopY = readerGeometry.frame(in: .global).minY
+                            }
+                        }
+                    )
 
                     pageCounterOverlay
                 }
@@ -356,7 +378,12 @@ struct MangaReaderView: View {
     /// only once it's scrolled fully past.
     private func updateCurrentPage(from positions: [Int: CGFloat]) {
         let tolerance: CGFloat = 80
-        guard let newIndex = positions.filter({ $0.value <= tolerance }).max(by: { $0.value < $1.value })?.key,
+        // `positions` are in .global (screen) coordinates — subtracting
+        // the reader's own top edge turns them back into "distance from
+        // the top of the reader", same meaning the tolerance check below
+        // always assumed.
+        let relative = positions.mapValues { $0 - readerTopY }
+        guard let newIndex = relative.filter({ $0.value <= tolerance }).max(by: { $0.value < $1.value })?.key,
               newIndex != currentPageIndex else { return }
         currentPageIndex = newIndex
 
