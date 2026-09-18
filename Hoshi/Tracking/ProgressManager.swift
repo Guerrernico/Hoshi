@@ -525,7 +525,7 @@ final class ProgressManager: @unchecked Sendable {
         accessQueue.async(flags: .barrier) { [weak self] in
             guard let self else { return }
             switch mediaInfo {
-            case .movie(let id, let title):
+            case .movie(let id, _):
                 guard var entry = self.progressData.findMovie(id: id), entry.isWatched else { return }
                 entry.currentTime = 0
                 entry.isWatched = false
