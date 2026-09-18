@@ -194,6 +194,13 @@ struct MangaReaderView: View {
                             }
                         }
                     )
+                    // Without this, ZoomableScrollView's own laid-out frame
+                    // (not just the black Color behind it) stopped short of
+                    // the true bottom edge to avoid the safe area — since
+                    // page images are usually light-colored and fill that
+                    // frame exactly, the plain black gap below it read as a
+                    // distinct bar rather than blending into the background.
+                    .ignoresSafeArea()
 
                     pageCounterOverlay
                 }

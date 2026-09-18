@@ -166,6 +166,13 @@ struct MediaDetailView: View {
             gradientOverlay
             headerTitle
         }
+        // mainScrollView only ignores the top safe area (contentSection
+        // below still wants normal side margins), which in portrait has no
+        // visible effect since the side safe area is 0 there anyway — in
+        // landscape it left the backdrop short of the real screen edges on
+        // both sides. headerTitle keeps its own .padding(.horizontal)
+        // regardless, so the title text itself stays safely inset either way.
+        .ignoresSafeArea(edges: .horizontal)
     }
 
     private var gradientOverlay: some View {

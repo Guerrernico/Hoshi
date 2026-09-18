@@ -65,6 +65,12 @@ struct HeroCarousel: View {
                 pageDots.padding(.bottom, 16)
             }
         }
+        // DiscoverView's own ScrollView only ignores the top safe area (so
+        // the rest of its content — search bar, grids — keeps normal side
+        // margins); in portrait the side safe area is 0 anyway so this went
+        // unnoticed, but in landscape it's what was leaving the hero short
+        // of the actual screen edges on both sides.
+        .ignoresSafeArea(edges: .horizontal)
         .onAppear { scheduleAutoAdvance() }
         .onDisappear { autoAdvanceTask?.cancel() }
     }
