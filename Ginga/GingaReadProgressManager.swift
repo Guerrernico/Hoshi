@@ -70,6 +70,17 @@ final class GingaReadProgressManager: ObservableObject {
         save()
     }
 
+    /// Wholesale-replaces the current read state — same semantics as
+    /// LibraryManager/GingaLibraryManager's own restore(_:), used by
+    /// BackupManager. `readChapters` is already directly readable (just
+    /// `private(set)`), so there's no need for a separate snapshot()
+    /// getter the way ProgressManager needs one for its own
+    /// accessQueue-protected storage.
+    func restore(_ data: [Int: Set<Double>]) {
+        readChapters = data
+        save()
+    }
+
     private func save() {
         let snapshot = readChapters
         let url = fileURL

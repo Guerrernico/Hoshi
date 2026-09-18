@@ -3,11 +3,15 @@
 //  Hoshi
 //
 //  Install/activate/remove manga modules — mirrors Hoshi's own
-//  ModulesManagementView, trimmed down (no per-module settings, no backup
-//  export/import, no manual reordering) to match MangaServiceManager's own
-//  reduced scope. Also lists/installs Aidoku .aix modules (AidokuModuleManager)
-//  alongside the plain JS ones — a different install mechanism (import a
-//  local file, or paste a URL to one) since a .aix isn't a JSON manifest.
+//  ModulesManagementView, trimmed down (no per-module settings, no manual
+//  reordering) to match MangaServiceManager's own reduced scope. Also
+//  lists/installs Aidoku .aix modules (AidokuModuleManager) alongside the
+//  plain JS ones — a different install mechanism (import a local file, or
+//  paste a URL to one) since a .aix isn't a JSON manifest.
+//
+//  Backup export/import IS shared with the anime side, on purpose — one
+//  Hoshi-wide backup file either module screen can produce/consume (see
+//  BackupManager.swift), not two separate ones.
 //
 
 import SwiftUI
@@ -34,6 +38,18 @@ struct MangaModulesManagementView: View {
         case file(URL)
         case url(String)
     }
+
+    // MARK: - Backup
+
+    /// Same shared backup as the anime side's ModulesManagementView — one
+    /// file either screen can export/import, not a separate manga-only
+    /// one (see BackupManager.swift).
+    @State private var backupExportURL: URL?
+    @State private var showingBackupImporter = false
+    @State private var pendingBackupImportURL: URL?
+    @State private var showingBackupImportConfirmation = false
+    @State private var showingBackupAlert = false
+    @State private var backupAlertMessage = ""
 
     var body: some View {
         NavigationStack {
@@ -105,9 +121,38 @@ struct MangaModulesManagementView: View {
                             .foregroundStyle(.white)
                     }
                 }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    backupMenu
+                }
             }
         }
         .tint(.white)
+        .task { backupExportURL = try? BackupManager.exportToTemporaryFile() }
+        .fileImporter(isPresented: $showingBackupImporter, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                pendingBackupImportURL = url
+                showingBackupImportConfirmation = true
+            case .failure(let error):
+                backupAlertMessage = "Impossibile leggere il file: \(error.localizedDescription)"
+                showingBackupAlert = true
+            }
+        }
+        .confirmationDialog(
+            "Importare questo backup?",
+            isPresented: $showingBackupImportConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Importa e Sostituisci", role: .destructive) { performBackupImport() }
+            Button("Annulla", role: .cancel) { pendingBackupImportURL = nil }
+        } message: {
+            Text("La libreria e i progressi attuali (anime e manga) verranno sostituiti con quelli del backup. I moduli nel backup verranno aggiunti o aggiornati, senza rimuovere quelli già installati.")
+        }
+        .alert("Backup", isPresented: $showingBackupAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(backupAlertMessage)
+        }
         .alert("Aggiungi modulo", isPresented: $showingAddModuleAlert) {
             TextField("", text: $moduleURLText, prompt: Text("https://esempio.it/modulo.json").foregroundColor(.gray))
                 .autocorrectionDisabled()
@@ -176,6 +221,41 @@ struct MangaModulesManagementView: View {
         } message: {
             Text(aidokuManager.installErrorMessage ?? "")
         }
+    }
+
+    @ViewBuilder
+    private var backupMenu: some View {
+        Menu {
+            if let backupExportURL {
+                ShareLink(item: backupExportURL) {
+                    Label("Esporta Backup", systemImage: "square.and.arrow.up")
+                }
+            }
+            Button {
+                showingBackupImporter = true
+            } label: {
+                Label("Importa Backup", systemImage: "square.and.arrow.down")
+            }
+        } label: {
+            Image(systemName: "externaldrive")
+                .foregroundStyle(.white)
+        }
+    }
+
+    private func performBackupImport() {
+        guard let url = pendingBackupImportURL else { return }
+        pendingBackupImportURL = nil
+
+        let didStartAccess = url.startAccessingSecurityScopedResource()
+        defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
+
+        do {
+            try BackupManager.importBackup(from: url)
+            backupAlertMessage = "Backup importato con successo."
+        } catch {
+            backupAlertMessage = "Impossibile importare il backup: \(error.localizedDescription)"
+        }
+        showingBackupAlert = true
     }
 
     private var downloadOverlay: some View {

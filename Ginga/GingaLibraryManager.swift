@@ -98,6 +98,13 @@ final class GingaLibraryManager: ObservableObject {
         }
     }
 
+    /// Wholesale-replaces the current library — same semantics as
+    /// LibraryManager's own restore(_:), used by BackupManager.
+    func restore(_ newData: GingaLibraryData) {
+        data = newData
+        save()
+    }
+
     // MARK: - Root items
 
     func isSaved(id: Int, in destination: GingaLibraryDestination) -> Bool {

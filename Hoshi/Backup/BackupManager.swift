@@ -5,14 +5,24 @@
 //  Bundles the library, watch progress, and installed modules into a single
 //  JSON file — exported/imported from the same menu as module management
 //  (see ModulesManagementView), since that's the one place already dedicated
-//  to "the stuff that makes Hoshi yours" rather than raw media.
+//  to "the stuff that makes Hoshi yours" rather than raw media. Also covers
+//  Ginga's own manga/comics library, read progress, and JS modules (all
+//  optional fields, so a pre-Ginga backup still decodes fine) — one shared
+//  file either module screen can export/import, rather than two separate
+//  backups, since the user asked specifically not to need two.
 //
-//  Deliberately NOT included: downloaded video files, or even their
-//  metadata. The files themselves are far too large to travel in a JSON
-//  file someone AirDrops or emails to themselves, and a metadata-only entry
-//  with no matching file on disk is worse than useless — DownloadManager
-//  already treats a missing file as "not actually downloaded," so restoring
-//  those entries would just leave the Scaricati list showing dead rows.
+//  Deliberately NOT included: downloaded video files or manga chapters, or
+//  even their metadata. The files themselves are far too large to travel in
+//  a JSON file someone AirDrops or emails to themselves, and a metadata-only
+//  entry with no matching file on disk is worse than useless — both
+//  DownloadManager and MangaDownloadManager already treat a missing file as
+//  "not actually downloaded," so restoring those entries would just leave
+//  the downloads list showing dead rows. Aidoku (.aix) modules are excluded
+//  for the same reason (their unzipped Payload directory is a real file on
+//  disk, not just metadata) plus a second one: AidokuModuleManager doesn't
+//  keep the URL a module was installed from (a Files-imported one may never
+//  have had one), so there'd be nothing to reinstall it from even if its
+//  metadata alone were backed up.
 //
 
 import Foundation
@@ -23,6 +33,9 @@ struct HoshiBackup: Codable {
     var library: LibraryData
     var progress: ProgressData
     var services: [Service]
+    var gingaLibrary: GingaLibraryData?
+    var gingaReadProgress: [Int: Set<Double>]?
+    var gingaServices: [MangaService]?
 }
 
 enum BackupError: LocalizedError {
@@ -52,7 +65,10 @@ enum BackupManager {
         let backup = HoshiBackup(
             library: LibraryManager.shared.data,
             progress: ProgressManager.shared.snapshot(),
-            services: ServiceManager.shared.services
+            services: ServiceManager.shared.services,
+            gingaLibrary: GingaLibraryManager.shared.data,
+            gingaReadProgress: GingaReadProgressManager.shared.readChapters,
+            gingaServices: MangaServiceManager.shared.services
         )
         guard let data = try? JSONEncoder().encode(backup) else { throw BackupError.encodingFailed }
 
@@ -89,5 +105,29 @@ enum BackupManager {
             )
         }
         ServiceManager.shared.services = ServiceStore.shared.getServices()
+
+        // All optional — a backup exported before Ginga had a backup at
+        // all (or one made when the manga library was simply empty) just
+        // skips these rather than wiping out data restoring nothing.
+        if let gingaLibrary = backup.gingaLibrary {
+            GingaLibraryManager.shared.restore(gingaLibrary)
+        }
+        if let gingaReadProgress = backup.gingaReadProgress {
+            GingaReadProgressManager.shared.restore(gingaReadProgress)
+        }
+        if let gingaServices = backup.gingaServices {
+            for service in gingaServices {
+                guard let metadataData = try? JSONEncoder().encode(service.metadata),
+                      let metadataString = String(data: metadataData, encoding: .utf8) else { continue }
+                MangaServiceStore.shared.storeService(
+                    id: service.id,
+                    url: service.url,
+                    jsonMetadata: metadataString,
+                    jsScript: service.jsScript,
+                    isActive: service.isActive
+                )
+            }
+            MangaServiceManager.shared.services = MangaServiceStore.shared.getServices()
+        }
     }
 }

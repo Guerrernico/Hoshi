@@ -2,10 +2,11 @@
 //  MangaReaderView.swift
 //  Hoshi
 //
-//  The chapter reader — deliberately bare for this first pass (per request):
-//  a plain vertical scroll of full-width page images, prev/next chapter
-//  buttons in the toolbar. No zoom, no page counter, no reading-progress
-//  tracking yet.
+//  The chapter reader — a plain vertical scroll of full-width page images,
+//  prev/next chapter buttons in the toolbar, read-progress tracking
+//  (GingaReadProgressManager) and a page-position dash + transient
+//  "Pagina X di Y" counter (see PagePositionPreferenceKey). Still no pinch
+//  zoom.
 //
 
 import AidokuRunner
@@ -66,6 +67,20 @@ func buildPageRequest(for page: MangaPageRef) async -> URLRequest? {
     return request
 }
 
+/// Each page reports its own top-edge Y position (relative to the
+/// ScrollView's named coordinate space) here — merged into one
+/// `[pageIndex: minY]` dictionary MangaReaderView reads via
+/// `.onPreferenceChange` to figure out which page is currently at the top
+/// of the screen. `reduce` just keeps whichever value comes later — every
+/// page reports its own unique index as a key, so entries never actually
+/// collide.
+private struct PagePositionPreferenceKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 struct MangaReaderView: View {
     /// AniList/Comic Vine id of the title being read — the key
     /// GingaReadProgressManager marks completed chapters under, same one
@@ -90,6 +105,15 @@ struct MangaReaderView: View {
     @State private var pages: [MangaPageRef] = []
     @State private var isLoading = true
     @State private var loadError: String?
+
+    /// Which page (index into `pages`) is currently at the top of the
+    /// screen — drives both the scroll-position dash and the transient
+    /// page-counter, fed by each page's own frame reported through
+    /// PagePositionPreferenceKey below.
+    @State private var currentPageIndex = 0
+    @State private var showingPageCounter = false
+    @State private var hidePageCounterTask: Task<Void, Never>?
+    private static let scrollCoordinateSpace = "mangaReaderScroll"
 
     init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
@@ -122,6 +146,14 @@ struct MangaReaderView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                                 PageImageView(page: page)
+                                    .background(
+                                        GeometryReader { pageGeometry in
+                                            Color.clear.preference(
+                                                key: PagePositionPreferenceKey.self,
+                                                value: [index: pageGeometry.frame(in: .named(Self.scrollCoordinateSpace)).minY]
+                                            )
+                                        }
+                                    )
                                     .onAppear {
                                         // The chapter counts as "finished" once its
                                         // last page has actually scrolled into view —
@@ -136,6 +168,13 @@ struct MangaReaderView: View {
                             }
                         }
                     }
+                    .coordinateSpace(name: Self.scrollCoordinateSpace)
+                    .onPreferenceChange(PagePositionPreferenceKey.self) { positions in
+                        updateCurrentPage(from: positions)
+                    }
+
+                    scrollPositionDash
+                    pageCounterOverlay
                 }
             }
             .navigationTitle("Capitolo \(formattedNumber(currentNumber))")
@@ -164,6 +203,7 @@ struct MangaReaderView: View {
         .tint(.white)
         .preferredColorScheme(.dark)
         .task(id: currentIndex) { await loadPages() }
+        .onDisappear { hidePageCounterTask?.cancel() }
     }
 
     private func goTo(_ index: Int) {
@@ -189,6 +229,9 @@ struct MangaReaderView: View {
     private func loadPages() async {
         isLoading = true
         loadError = nil
+        currentPageIndex = 0
+        hidePageCounterTask?.cancel()
+        showingPageCounter = false
 
         // Opening a chapter that's already marked read resets it right
         // away — the mark only reapplies once the last page is actually
@@ -304,6 +347,70 @@ struct MangaReaderView: View {
 
     private func formattedNumber(_ number: Double) -> String {
         number.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(number)) : String(number)
+    }
+
+    /// The page whose top has scrolled to (or just above) the top of the
+    /// screen is treated as "current" — a small positive tolerance so page
+    /// 0 still counts before any scrolling happens, and so the switch
+    /// feels like it happens right as a page reaches the top rather than
+    /// only once it's scrolled fully past.
+    private func updateCurrentPage(from positions: [Int: CGFloat]) {
+        let tolerance: CGFloat = 80
+        guard let newIndex = positions.filter({ $0.value <= tolerance }).max(by: { $0.value < $1.value })?.key,
+              newIndex != currentPageIndex else { return }
+        currentPageIndex = newIndex
+
+        hidePageCounterTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.15)) { showingPageCounter = true }
+        hidePageCounterTask = Task {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.3)) { showingPageCounter = false }
+        }
+    }
+
+    /// The "typical iPhone dash" — a thin, subtle capsule on the trailing
+    /// edge marking how far through the chapter's pages you are, page-
+    /// granular (not a pixel-exact scroll fraction, which a LazyVStack
+    /// can't cheaply give without measuring content no longer on screen)
+    /// rather than a real, prominent scrollbar. Always shown at low
+    /// opacity while there's more than one page — unlike the page-counter
+    /// text below, this one isn't meant to be transient.
+    @ViewBuilder
+    private var scrollPositionDash: some View {
+        if pages.count > 1 {
+            GeometryReader { geo in
+                let thumbHeight: CGFloat = 36
+                let usableHeight = max(geo.size.height - thumbHeight, 0)
+                let fraction = CGFloat(currentPageIndex) / CGFloat(pages.count - 1)
+                Capsule()
+                    .fill(Color.white.opacity(0.35))
+                    .frame(width: 3, height: thumbHeight)
+                    .position(x: geo.size.width - 6, y: thumbHeight / 2 + fraction * usableHeight)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// "Pagina X di Y" — appears for a moment every time `currentPageIndex`
+    /// changes (see updateCurrentPage) and fades back out, same idea as a
+    /// video player's transient seek HUD.
+    @ViewBuilder
+    private var pageCounterOverlay: some View {
+        if showingPageCounter, pages.indices.contains(currentPageIndex) {
+            VStack {
+                Spacer()
+                Text("Pagina \(currentPageIndex + 1) di \(pages.count)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.bottom, 24)
+            }
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
     }
 }
 

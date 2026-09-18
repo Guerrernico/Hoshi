@@ -122,7 +122,7 @@ struct ModulesManagementView: View {
             Button("Importa e Sostituisci", role: .destructive) { performBackupImport() }
             Button("Annulla", role: .cancel) { pendingBackupImportURL = nil }
         } message: {
-            Text("La libreria e i progressi attuali verranno sostituiti con quelli del backup. I moduli nel backup verranno aggiunti o aggiornati, senza rimuovere quelli già installati.")
+            Text("La libreria e i progressi attuali (anime e manga) verranno sostituiti con quelli del backup. I moduli nel backup verranno aggiunti o aggiornati, senza rimuovere quelli già installati.")
         }
         .alert("Backup", isPresented: $showingBackupAlert) {
             Button("OK", role: .cancel) {}
