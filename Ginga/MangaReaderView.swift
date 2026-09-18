@@ -4,9 +4,13 @@
 //
 //  The chapter reader — a plain vertical scroll of full-width page images,
 //  prev/next chapter buttons in the toolbar, read-progress tracking
-//  (GingaReadProgressManager) and a page-position dash + transient
-//  "Pagina X di Y" counter (see PagePositionPreferenceKey). Still no pinch
-//  zoom.
+//  (GingaReadProgressManager) and a transient "Pagina X di Y" counter
+//  (see PagePositionPreferenceKey) that appears briefly whenever the page
+//  changes. The scroll-position "dash" on the trailing edge is just
+//  ScrollView's own native indicator (shown by default) — an earlier,
+//  custom-drawn one was removed since having both up at once looked like
+//  two separate scrollbars, one smooth (the real one) and one jumping
+//  page-by-page (the custom one). Still no pinch zoom.
 //
 
 import AidokuRunner
@@ -173,7 +177,6 @@ struct MangaReaderView: View {
                         updateCurrentPage(from: positions)
                     }
 
-                    scrollPositionDash
                     pageCounterOverlay
                 }
             }
@@ -366,29 +369,6 @@ struct MangaReaderView: View {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.3)) { showingPageCounter = false }
-        }
-    }
-
-    /// The "typical iPhone dash" — a thin, subtle capsule on the trailing
-    /// edge marking how far through the chapter's pages you are, page-
-    /// granular (not a pixel-exact scroll fraction, which a LazyVStack
-    /// can't cheaply give without measuring content no longer on screen)
-    /// rather than a real, prominent scrollbar. Always shown at low
-    /// opacity while there's more than one page — unlike the page-counter
-    /// text below, this one isn't meant to be transient.
-    @ViewBuilder
-    private var scrollPositionDash: some View {
-        if pages.count > 1 {
-            GeometryReader { geo in
-                let thumbHeight: CGFloat = 36
-                let usableHeight = max(geo.size.height - thumbHeight, 0)
-                let fraction = CGFloat(currentPageIndex) / CGFloat(pages.count - 1)
-                Capsule()
-                    .fill(Color.white.opacity(0.35))
-                    .frame(width: 3, height: thumbHeight)
-                    .position(x: geo.size.width - 6, y: thumbHeight / 2 + fraction * usableHeight)
-            }
-            .allowsHitTesting(false)
         }
     }
 
