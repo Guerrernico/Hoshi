@@ -51,14 +51,17 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
     /// Set to true to snap back to 1x (e.g. on chapter change) — flipped
     /// back to false automatically once applied.
     @Binding var resetZoom: Bool
-    /// Set (non-nil) to nudge the current scroll position by this many
-    /// points — used to restore a bookmarked page on first open, where the
-    /// exact offset isn't known ahead of time (page heights are still
-    /// settling in as images load) so MangaReaderView applies it a few
-    /// times in a row as its own estimate improves, rather than needing
-    /// this view to know anything about "pages" itself. Reset to nil
-    /// automatically once applied.
-    @Binding var scrollOffsetDelta: CGFloat?
+    /// Set (non-nil) to jump straight to this exact content offset — used
+    /// to restore a bookmarked page on first open. An *absolute* value
+    /// rather than a relative nudge on purpose: MangaReaderView
+    /// recomputes and re-sets this every time its own estimate of the
+    /// target's true offset improves (page heights are still settling in
+    /// as images load right after opening), so re-applying the latest
+    /// absolute value just corrects to it — a relative delta compounded
+    /// instead, which is what made an earlier version of this drift
+    /// further off with every correction rather than converging. Reset to
+    /// nil automatically once applied.
+    @Binding var scrollToOffsetY: CGFloat?
     @ViewBuilder var content: () -> Content
 
     func makeCoordinator() -> Coordinator {
@@ -116,13 +119,11 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
             DispatchQueue.main.async { self.resetZoom = false }
         }
 
-        if let delta = scrollOffsetDelta {
-            var offset = scrollView.contentOffset
-            offset.y += delta
+        if let targetY = scrollToOffsetY {
             let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
-            offset.y = min(max(offset.y, 0), maxY)
-            scrollView.setContentOffset(offset, animated: false)
-            DispatchQueue.main.async { self.scrollOffsetDelta = nil }
+            let clampedY = min(max(targetY, 0), maxY)
+            scrollView.setContentOffset(CGPoint(x: 0, y: clampedY), animated: false)
+            DispatchQueue.main.async { self.scrollToOffsetY = nil }
         }
     }
 
