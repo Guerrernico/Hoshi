@@ -26,16 +26,25 @@
 //  VStack here instead, which is fine given pages are already fetched
 //  eagerly (see prefetchPages) regardless of whether their views are lazy.
 //
+//  Sizing: an earlier version manually measured the hosted content's
+//  natural size via a GeometryReader and set the hosting view's frame
+//  from that — which doesn't actually work, because a GeometryReader only
+//  ever reports back the size IT was given by the surrounding layout, not
+//  some independently-discovered "ideal" size. Seeding that frame with a
+//  1pt-tall starting guess (so the initial layout pass wasn't at zero
+//  width) meant the content was laid out — and thus measured — inside a
+//  1pt-tall box forever after, a circular dependency that left the whole
+//  reader stuck rendering nothing (a black screen, nothing loaded). Auto
+//  Layout, pinning the hosted view to the scroll view's own
+//  content/frame layout guides, is what actually lets a UIHostingController
+//  size itself correctly for a fixed width — that's what this does now,
+//  plus `sizingOptions = [.intrinsicContentSize]` (iOS 16+) so it keeps
+//  re-measuring as page images finish loading and change the content's
+//  height, not just once up front.
+//
 
 import SwiftUI
 import UIKit
-
-private struct ContentSizePreferenceKey: PreferenceKey {
-    static var defaultValue: CGSize = .zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-        value = nextValue()
-    }
-}
 
 struct ZoomableScrollView<Content: View>: UIViewRepresentable {
     var maxZoomScale: CGFloat = 4
@@ -43,27 +52,6 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
     /// back to false automatically once applied.
     @Binding var resetZoom: Bool
     @ViewBuilder var content: () -> Content
-
-    /// The actual hosted content — content() plus an invisible
-    /// GeometryReader reporting its own natural size back to the
-    /// Coordinator, which is how the UIScrollView's `contentSize` (and
-    /// the hosting view's own frame) get kept in sync as pages load in
-    /// and change the total height. Wrapped in AnyView since this and
-    /// `content()` alone aren't the same static type, and the hosting
-    /// controller needs one concrete type to hold onto.
-    private func wrappedContent(_ coordinator: Coordinator) -> AnyView {
-        AnyView(
-            content()
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear.preference(key: ContentSizePreferenceKey.self, value: proxy.size)
-                    }
-                )
-                .onPreferenceChange(ContentSizePreferenceKey.self) { size in
-                    coordinator.updateContentSize(size)
-                }
-        )
-    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -78,24 +66,33 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.backgroundColor = .clear
 
-        let hosting = UIHostingController(rootView: wrappedContent(context.coordinator))
+        let hosting = UIHostingController(rootView: content())
         hosting.view.backgroundColor = .clear
-        // A starting width so the very first layout pass (before the real
-        // scrollView bounds are known) isn't laying everything out at
-        // zero width — corrected immediately after via updateUIView's own
-        // applyKnownWidth call once the real bounds exist.
-        hosting.view.frame = CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: 1)
+        hosting.sizingOptions = [.intrinsicContentSize]
+        hosting.view.translatesAutoresizingMaskIntoConstraints = false
 
         context.coordinator.scrollView = scrollView
         context.coordinator.hostingController = hosting
         scrollView.addSubview(hosting.view)
 
+        // Pinning to the scroll view's own layout guides (not the scroll
+        // view itself) is what makes it derive `contentSize` from the
+        // hosted view's Auto-Layout-computed size automatically — a fixed
+        // width (matching the visible frame) so the content lays out at
+        // one known width and reports back whatever height it needs.
+        NSLayoutConstraint.activate([
+            hosting.view.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            hosting.view.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            hosting.view.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            hosting.view.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            hosting.view.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor)
+        ])
+
         return scrollView
     }
 
     func updateUIView(_ scrollView: UIScrollView, context: Context) {
-        context.coordinator.hostingController?.rootView = wrappedContent(context.coordinator)
-        context.coordinator.applyKnownWidth(scrollView.bounds.width)
+        context.coordinator.hostingController?.rootView = content()
 
         if resetZoom {
             if scrollView.zoomScale != 1 {
@@ -107,35 +104,10 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
         weak var scrollView: UIScrollView?
-        var hostingController: UIHostingController<AnyView>?
-        private var lastKnownWidth: CGFloat = 0
-        private var lastKnownHeight: CGFloat = 0
+        var hostingController: UIHostingController<Content>?
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
             hostingController?.view
-        }
-
-        func applyKnownWidth(_ width: CGFloat) {
-            guard width > 0, width != lastKnownWidth else { return }
-            lastKnownWidth = width
-            applyFrame()
-        }
-
-        func updateContentSize(_ size: CGSize) {
-            guard size.height > 0, size.height != lastKnownHeight else { return }
-            lastKnownHeight = size.height
-            applyFrame()
-        }
-
-        private func applyFrame() {
-            guard let scrollView, let hostingController, lastKnownWidth > 0, lastKnownHeight > 0 else { return }
-            let newSize = CGSize(width: lastKnownWidth, height: lastKnownHeight)
-            if hostingController.view.frame.size != newSize {
-                hostingController.view.frame = CGRect(origin: .zero, size: newSize)
-            }
-            if scrollView.contentSize != newSize {
-                scrollView.contentSize = newSize
-            }
         }
     }
 }

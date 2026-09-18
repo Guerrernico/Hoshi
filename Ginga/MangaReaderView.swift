@@ -165,17 +165,6 @@ struct MangaReaderView: View {
                                             )
                                         }
                                     )
-                                    .onAppear {
-                                        // The chapter counts as "finished" once its
-                                        // last page has actually scrolled into view —
-                                        // no per-page position is kept (see
-                                        // GingaReadProgressManager), just this one
-                                        // signal, same as reaching the end of any
-                                        // other reader.
-                                        if index == pages.count - 1 {
-                                            readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
-                                        }
-                                    }
                             }
                         }
                         .coordinateSpace(name: Self.scrollCoordinateSpace)
@@ -370,6 +359,19 @@ struct MangaReaderView: View {
         guard let newIndex = positions.filter({ $0.value <= tolerance }).max(by: { $0.value < $1.value })?.key,
               newIndex != currentPageIndex else { return }
         currentPageIndex = newIndex
+
+        // The chapter counts as "finished" once its last page has
+        // actually scrolled to the top of the screen — this used to be
+        // an .onAppear on the last page, back when LazyVStack made
+        // .onAppear an accurate "scrolled into view" signal; a plain
+        // VStack (needed for ZoomableScrollView, see its own header)
+        // instantiates every page immediately regardless of scroll
+        // position, so .onAppear would fire for the last page right as
+        // the chapter opens instead. This scroll-position tracking
+        // (already needed for the page counter) is accurate either way.
+        if newIndex == pages.count - 1 {
+            readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
+        }
 
         hidePageCounterTask?.cancel()
         withAnimation(.easeInOut(duration: 0.15)) { showingPageCounter = true }
