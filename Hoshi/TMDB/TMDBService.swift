@@ -213,13 +213,22 @@ final class TMDBService {
     }
 
     func searchMulti(query: String) async throws -> [MediaCardItem] {
+        try await searchMultiPage(query: query, page: 1).items
+    }
+
+    /// One page of /search/multi plus whether TMDB has any further pages
+    /// after it — what the "Carica altri risultati" button under the search
+    /// grid keeps asking for. A page can hold fewer than 20 usable items,
+    /// since people hits are dropped by `asMediaCardItem`.
+    func searchMultiPage(query: String, page: Int) async throws -> (items: [MediaCardItem], hasMore: Bool) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        guard !trimmed.isEmpty else { return ([], false) }
         let response: TMDBSearchResponse = try await fetchJSON(
             path: "/search/multi",
-            query: ["query": trimmed, "include_adult": "false"]
+            query: ["query": trimmed, "include_adult": "false", "page": "\(page)"]
         )
-        return response.results.compactMap { $0.asMediaCardItem }
+        let items = response.results.compactMap { $0.asMediaCardItem }
+        return (items, page < (response.totalPages ?? 1))
     }
 
     // MARK: - Networking

@@ -10,6 +10,14 @@ struct DiscoverView: View {
     @State private var searchResults: [MediaCardItem] = []
     @State private var isSearching = false
     @State private var searchErrorMessage: String?
+    /// Pagination for the "Carica altri risultati" button. `activeSearchQuery`
+    /// is the text that actually produced `searchResults` — the search field
+    /// can be edited afterward without resubmitting, and loading more must
+    /// keep continuing the query the visible results came from.
+    @State private var activeSearchQuery = ""
+    @State private var searchPage = 1
+    @State private var searchHasMore = false
+    @State private var isLoadingMoreResults = false
     @State private var filters = SearchFilterConfiguration()
     @State private var showingFilters = false
     @State private var showingModuleSearch = false
@@ -89,6 +97,7 @@ struct DiscoverView: View {
                 if newValue.isEmpty {
                     searchResults = []
                     searchErrorMessage = nil
+                    searchHasMore = false
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -308,20 +317,55 @@ struct DiscoverView: View {
             )
             .padding(.top, 40)
         } else if filteredSearchResults.isEmpty {
-            ContentUnavailableCompat(
-                systemImage: "line.3.horizontal.decrease.circle",
-                title: "Nessun risultato con questi filtri",
-                message: "Prova a modificare i filtri applicati."
-            )
+            VStack(spacing: 16) {
+                ContentUnavailableCompat(
+                    systemImage: "line.3.horizontal.decrease.circle",
+                    title: "Nessun risultato con questi filtri",
+                    message: "Prova a modificare i filtri applicati."
+                )
+                loadMoreResultsButton
+            }
             .padding(.top, 40)
         } else {
-            LazyVGrid(columns: gridColumns, spacing: 16) {
-                ForEach(filteredSearchResults) { item in
-                    SearchResultCard(item: item)
-                        .onTapGesture { selectedItem = item }
+            VStack(spacing: 20) {
+                LazyVGrid(columns: gridColumns, spacing: 16) {
+                    ForEach(filteredSearchResults) { item in
+                        SearchResultCard(item: item)
+                            .onTapGesture { selectedItem = item }
+                    }
                 }
+                .padding(.horizontal)
+
+                loadMoreResultsButton
             }
-            .padding(.horizontal)
+        }
+    }
+
+    @ViewBuilder
+    private var loadMoreResultsButton: some View {
+        if searchHasMore {
+            Button {
+                loadMoreResults()
+            } label: {
+                HStack(spacing: 8) {
+                    if isLoadingMoreResults {
+                        ProgressView()
+                            .tint(HoshiPalette.uiAccent)
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.down.circle")
+                    }
+                    Text("Carica altri risultati")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HoshiPalette.uiAccent)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(HoshiPalette.uiAccent.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoadingMoreResults)
         }
     }
 
@@ -372,19 +416,54 @@ struct DiscoverView: View {
 
         Task {
             do {
-                let results = try await TMDBService.shared.searchMulti(query: trimmed)
+                let page = try await TMDBService.shared.searchMultiPage(query: trimmed, page: 1)
                 await MainActor.run {
-                    self.searchResults = results
+                    self.searchResults = page.items
+                    self.activeSearchQuery = trimmed
+                    self.searchPage = 1
+                    self.searchHasMore = page.hasMore
                     self.isSearching = false
-                    if !results.isEmpty {
+                    if !page.items.isEmpty {
                         self.addToRecentSearches(trimmed)
                     }
                 }
             } catch {
                 await MainActor.run {
                     self.searchErrorMessage = error.localizedDescription
+                    self.searchHasMore = false
                     self.isSearching = false
                 }
+            }
+        }
+    }
+
+    /// Appends the next page of the query that produced the current results.
+    /// A failed fetch just stops the spinner — the button stays, so it can be
+    /// tapped again — and a result that lands after a newer search has
+    /// already replaced the list is dropped rather than mixed into it.
+    private func loadMoreResults() {
+        guard searchHasMore, !isLoadingMoreResults else { return }
+
+        let query = activeSearchQuery
+        let nextPage = searchPage + 1
+        isLoadingMoreResults = true
+
+        Task {
+            do {
+                let page = try await TMDBService.shared.searchMultiPage(query: query, page: nextPage)
+                await MainActor.run {
+                    defer { self.isLoadingMoreResults = false }
+                    guard query == self.activeSearchQuery else { return }
+
+                    // Movie and TV ids come from separate TMDB id spaces, so
+                    // the same number can legitimately appear as both.
+                    let existing = Set(self.searchResults.map { "\($0.mediaType)-\($0.id)" })
+                    self.searchResults.append(contentsOf: page.items.filter { !existing.contains("\($0.mediaType)-\($0.id)") })
+                    self.searchPage = nextPage
+                    self.searchHasMore = page.hasMore
+                }
+            } catch {
+                await MainActor.run { self.isLoadingMoreResults = false }
             }
         }
     }

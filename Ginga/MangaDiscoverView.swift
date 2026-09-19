@@ -33,6 +33,17 @@ struct MangaDiscoverView: View {
     @State private var searchErrorMessage: String?
     @FocusState private var isSearchFieldFocused: Bool
 
+    /// Pagination for the "Carica altri risultati" button. The query/source
+    /// that actually produced `results` are tracked separately from
+    /// `searchText`/`searchSource` — both can be edited afterward without
+    /// resubmitting, and loading more has to keep continuing the search the
+    /// visible results came from.
+    @State private var activeQuery = ""
+    @State private var activeSource: GingaSearchSource = .aniList
+    @State private var resultsPage = 1
+    @State private var hasMoreResults = false
+    @State private var isLoadingMoreResults = false
+
     /// Own storage key — deliberately not DiscoverView's "recentSearches",
     /// which would mix anime/movie titles into this section's list (and vice
     /// versa).
@@ -83,6 +94,7 @@ struct MangaDiscoverView: View {
                 if newValue.isEmpty {
                     results = []
                     searchErrorMessage = nil
+                    hasMoreResults = false
                 }
             }
             .onChange(of: searchSource) { _ in
@@ -91,6 +103,7 @@ struct MangaDiscoverView: View {
                 } else {
                     results = []
                     searchErrorMessage = nil
+                    hasMoreResults = false
                 }
             }
             .hoshiSwitchToAnimeButton()
@@ -240,7 +253,7 @@ struct MangaDiscoverView: View {
             )
             .padding(.top, 40)
         } else {
-            VStack(spacing: 12) {
+            VStack(spacing: 20) {
                 LazyVGrid(columns: gridColumns, spacing: 16) {
                     ForEach(results) { result in
                         GingaResultCard(result: result)
@@ -248,7 +261,37 @@ struct MangaDiscoverView: View {
                     }
                 }
                 .padding(.horizontal)
+
+                loadMoreResultsButton
             }
+        }
+    }
+
+    @ViewBuilder
+    private var loadMoreResultsButton: some View {
+        if hasMoreResults {
+            Button {
+                loadMoreResults()
+            } label: {
+                HStack(spacing: 8) {
+                    if isLoadingMoreResults {
+                        ProgressView()
+                            .tint(HoshiPalette.uiAccent)
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.down.circle")
+                    }
+                    Text("Carica altri risultati")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HoshiPalette.uiAccent)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(HoshiPalette.uiAccent.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoadingMoreResults)
         }
     }
 
@@ -264,41 +307,69 @@ struct MangaDiscoverView: View {
 
         isSearching = true
         searchErrorMessage = nil
+        hasMoreResults = false
 
-        switch searchSource {
-        case .aniList:
-            Task {
-                do {
-                    let items = try await AniListService.shared.searchManga(query: trimmed)
-                    await MainActor.run {
-                        self.results = items.map(GingaSearchResult.init(manga:))
-                        self.isSearching = false
-                        if !items.isEmpty { self.addToRecentSearches(trimmed) }
-                    }
-                } catch {
-                    await MainActor.run {
-                        self.results = []
-                        self.isSearching = false
-                        self.searchErrorMessage = "AniList: \(error.localizedDescription)"
-                    }
+        let source = searchSource
+        activeQuery = trimmed
+        activeSource = source
+
+        Task {
+            do {
+                let page = try await fetchPage(query: trimmed, source: source, page: 1)
+                await MainActor.run {
+                    self.results = page.results
+                    self.resultsPage = 1
+                    self.hasMoreResults = page.hasMore
+                    self.isSearching = false
+                    if !page.results.isEmpty { self.addToRecentSearches(trimmed) }
+                }
+            } catch {
+                await MainActor.run {
+                    self.results = []
+                    self.isSearching = false
+                    self.searchErrorMessage = "\(source.rawValue): \(error.localizedDescription)"
                 }
             }
+        }
+    }
+
+    private func fetchPage(query: String, source: GingaSearchSource, page: Int) async throws -> (results: [GingaSearchResult], hasMore: Bool) {
+        switch source {
+        case .aniList:
+            let response = try await AniListService.shared.searchManga(query: query, page: page)
+            return (response.items.map(GingaSearchResult.init(manga:)), response.hasMore)
         case .comicVine:
-            Task {
-                do {
-                    let items = try await ComicVineService.shared.searchComics(query: trimmed)
-                    await MainActor.run {
-                        self.results = items.map(GingaSearchResult.init(comic:))
-                        self.isSearching = false
-                        if !items.isEmpty { self.addToRecentSearches(trimmed) }
-                    }
-                } catch {
-                    await MainActor.run {
-                        self.results = []
-                        self.isSearching = false
-                        self.searchErrorMessage = "Comic Vine: \(error.localizedDescription)"
-                    }
+            let response = try await ComicVineService.shared.searchComics(query: query, page: page)
+            return (response.items.map(GingaSearchResult.init(comic:)), response.hasMore)
+        }
+    }
+
+    /// Appends the next page of whichever search produced the current
+    /// results. A failed fetch just stops the spinner (the button stays, so
+    /// it can be tapped again), and a page that lands after a newer search
+    /// has already replaced the list is dropped rather than mixed into it.
+    private func loadMoreResults() {
+        guard hasMoreResults, !isLoadingMoreResults else { return }
+
+        let query = activeQuery
+        let source = activeSource
+        let nextPage = resultsPage + 1
+        isLoadingMoreResults = true
+
+        Task {
+            do {
+                let page = try await fetchPage(query: query, source: source, page: nextPage)
+                await MainActor.run {
+                    defer { self.isLoadingMoreResults = false }
+                    guard query == self.activeQuery, source == self.activeSource else { return }
+
+                    let existing = Set(self.results.map(\.id))
+                    self.results.append(contentsOf: page.results.filter { !existing.contains($0.id) })
+                    self.resultsPage = nextPage
+                    self.hasMoreResults = page.hasMore
                 }
+            } catch {
+                await MainActor.run { self.isLoadingMoreResults = false }
             }
         }
     }

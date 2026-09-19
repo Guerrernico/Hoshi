@@ -69,6 +69,15 @@ func tmdbYear(from dateString: String?) -> String? {
 
 struct TMDBSearchResponse: Codable {
     let results: [TMDBSearchResult]
+    /// Only read by /search/multi's own pagination (the "Carica altri
+    /// risultati" button) — optional so every other endpoint that decodes
+    /// into this (trending) is unaffected either way.
+    let totalPages: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case results
+        case totalPages = "total_pages"
+    }
 }
 
 struct TMDBSearchResult: Codable {

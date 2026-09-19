@@ -42,8 +42,9 @@ final class AniListService {
     /// searchManga can drop Novels/One-shots, which share the same `type`
     /// but aren't what this search is meant to surface.
     private static let searchQuery = """
-    query ($search: String, $perPage: Int) {
-        Page(page: 1, perPage: $perPage) {
+    query ($search: String, $page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
             media(search: $search, type: MANGA, sort: SEARCH_MATCH) {
                 id
                 title { romaji english native }
@@ -63,6 +64,7 @@ final class AniListService {
         let variables: Variables
         struct Variables: Encodable {
             let search: String
+            let page: Int
             let perPage: Int
         }
     }
@@ -77,19 +79,27 @@ final class AniListService {
         }
         struct PageData: Decodable {
             let media: [AniListMedia]
+            let pageInfo: PageInfo?
+        }
+        struct PageInfo: Decodable {
+            let hasNextPage: Bool?
         }
         struct GraphQLErrorEntry: Decodable {
             let message: String
         }
     }
 
-    func searchManga(query: String) async throws -> [AniListMedia] {
+    /// One page of results plus whether AniList has more after it — asked
+    /// for by AniList's own `pageInfo.hasNextPage` rather than guessed from
+    /// the count, since the Novel/One-shot filter below can leave a page
+    /// with fewer than `perPage` entries even when more pages exist.
+    func searchManga(query: String, page: Int = 1) async throws -> (items: [AniListMedia], hasMore: Bool) {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(
-            GraphQLRequest(query: Self.searchQuery, variables: .init(search: query, perPage: 20))
+            GraphQLRequest(query: Self.searchQuery, variables: .init(search: query, page: page, perPage: 20))
         )
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -108,7 +118,8 @@ final class AniListService {
         guard (200...299).contains(http.statusCode) else { throw AniListError.badStatus(http.statusCode) }
 
         let media = decoded.data?.page.media ?? []
-        return media.filter { $0.format == "MANGA" }
+        let hasMore = decoded.data?.page.pageInfo?.hasNextPage ?? false
+        return (media.filter { $0.format == "MANGA" }, hasMore)
     }
 
     /// Author + release year(s) + ongoing-or-finished for GingaDetailView's

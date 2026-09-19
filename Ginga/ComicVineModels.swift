@@ -16,10 +16,17 @@ struct ComicVineSearchResponse: Codable {
     let statusCode: Int
     let error: String
     let results: [ComicVineVolume]
+    /// Pagination counters — optional so a response missing any of them still
+    /// decodes, falling back to "a full page probably means there's more".
+    let numberOfTotalResults: Int?
+    let numberOfPageResults: Int?
+    let offset: Int?
 
     enum CodingKeys: String, CodingKey {
         case statusCode = "status_code"
-        case error, results
+        case error, results, offset
+        case numberOfTotalResults = "number_of_total_results"
+        case numberOfPageResults = "number_of_page_results"
     }
 }
 

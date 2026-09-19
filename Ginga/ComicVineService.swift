@@ -40,11 +40,16 @@ final class ComicVineService {
 
     private let baseURL = "https://comicvine.gamespot.com/api"
 
-    func searchComics(query: String) async throws -> [ComicVineVolume] {
-        guard !apiKey.isEmpty else { return [] }
+    private static let searchPageSize = 20
+
+    /// One page of results plus whether Comic Vine has more after it —
+    /// derived from its own offset/total counters when present, otherwise a
+    /// full page is taken to mean there's probably another one.
+    func searchComics(query: String, page: Int = 1) async throws -> (items: [ComicVineVolume], hasMore: Bool) {
+        guard !apiKey.isEmpty else { return ([], false) }
 
         guard let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "\(baseURL)/search/?api_key=\(apiKey)&format=json&resources=volume&query=\(encoded)&limit=20") else {
+              let url = URL(string: "\(baseURL)/search/?api_key=\(apiKey)&format=json&resources=volume&query=\(encoded)&limit=\(Self.searchPageSize)&page=\(page)") else {
             throw ComicVineError.invalidURL
         }
 
@@ -67,7 +72,14 @@ final class ComicVineService {
         // request, rate limit) in the body, not always via the HTTP status.
         guard decoded.statusCode == 1 else { throw ComicVineError.apiError(decoded.error) }
 
-        return decoded.results
+        let hasMore: Bool
+        if let total = decoded.numberOfTotalResults {
+            let offset = decoded.offset ?? (page - 1) * Self.searchPageSize
+            hasMore = offset + (decoded.numberOfPageResults ?? decoded.results.count) < total
+        } else {
+            hasMore = decoded.results.count >= Self.searchPageSize
+        }
+        return (decoded.results, hasMore)
     }
 
     /// Author + release year + ongoing-or-finished for GingaDetailView's
