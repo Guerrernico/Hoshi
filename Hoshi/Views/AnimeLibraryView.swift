@@ -13,7 +13,7 @@ struct AnimeLibraryView: View {
     @State private var newFolderName = ""
     @State private var renamingFolderId: UUID?
     @State private var renameText = ""
-    @State private var sortOption: LibrarySortOption = .byAddedDesc
+    @AppStorage("librarySort.anime") private var sortOption: LibrarySortOption = .byAddedDesc
 
     private var rootItems: [LibraryItem] {
         libraryManager.data.animeItems

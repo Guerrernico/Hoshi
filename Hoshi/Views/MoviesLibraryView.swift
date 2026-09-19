@@ -13,7 +13,7 @@ struct MoviesLibraryView: View {
     @State private var newFolderName = ""
     @State private var renamingFolderId: UUID?
     @State private var renameText = ""
-    @State private var sortOption: LibrarySortOption = .byAddedDesc
+    @AppStorage("librarySort.movies") private var sortOption: LibrarySortOption = .byAddedDesc
 
     private var rootItems: [LibraryItem] {
         libraryManager.data.movieItems

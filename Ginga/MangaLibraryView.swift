@@ -16,7 +16,7 @@ struct MangaLibraryView: View {
     @State private var newFolderName = ""
     @State private var renamingFolderId: UUID?
     @State private var renameText = ""
-    @State private var sortOption: LibrarySortOption = .byAddedDesc
+    @AppStorage("librarySort.manga") private var sortOption: LibrarySortOption = .byAddedDesc
 
     private var rootItems: [GingaLibraryItem] { libraryManager.data.mangaItems }
     private var folders: [GingaLibraryFolder] { libraryManager.data.mangaFolders }

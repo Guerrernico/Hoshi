@@ -22,7 +22,16 @@ struct GingaLibraryFolderDetailView: View {
     @State private var newFolderName = ""
     @State private var renamingSubfolderId: UUID?
     @State private var renameText = ""
-    @State private var sortOption: LibrarySortOption = .byAdded
+    /// Keyed per folder (and so per subfolder, which has its own id) so every
+    /// folder remembers its own ordering independently of the library root
+    /// and of every other folder.
+    @AppStorage private var sortOption: LibrarySortOption
+
+    init(folderId: UUID, kind: GingaModuleKind) {
+        self.folderId = folderId
+        self.kind = kind
+        _sortOption = AppStorage(wrappedValue: .byAdded, "librarySort.folder.\(folderId.uuidString)")
+    }
 
     private var folder: GingaLibraryFolder? { libraryManager.folder(id: folderId) }
     private var isTopLevel: Bool { libraryManager.isTopLevelFolder(id: folderId) }
