@@ -110,9 +110,11 @@ struct MangaModulesManagementView: View {
                     }
                 }
             }
+            // Must live inside the NavigationStack — see the same note in
+            // ModulesManagementView.
+            .hoshiBackupMenu()
         }
         .tint(.white)
-        .hoshiBackupMenu()
         .alert("Aggiungi modulo", isPresented: $showingAddModuleAlert) {
             TextField("", text: $moduleURLText, prompt: Text("https://esempio.it/modulo.json").foregroundColor(.gray))
                 .autocorrectionDisabled()

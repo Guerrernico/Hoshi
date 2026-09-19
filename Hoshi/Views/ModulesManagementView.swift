@@ -84,9 +84,13 @@ struct ModulesManagementView: View {
                     }
                 }
             }
+            // Must live inside the NavigationStack: a .toolbar applied to the
+            // stack itself (as this was after being extracted into a modifier)
+            // never reaches the navigation bar, which is why the backup
+            // button vanished.
+            .hoshiBackupMenu(isVisible: editMode?.wrappedValue != .active)
         }
         .tint(.white)
-        .hoshiBackupMenu(isVisible: editMode?.wrappedValue != .active)
         .alert("Aggiungi modulo", isPresented: $showingAddModuleAlert) {
             TextField("", text: $moduleURLText, prompt: Text("https://esempio.it/modulo.json").foregroundColor(.gray))
                 .autocorrectionDisabled()
