@@ -63,6 +63,36 @@ final class TMDBService {
         return response.results.map { $0.asMediaCardItem }
     }
 
+    /// "Ultime uscite anime" row — anime (genre 16, Japan) with an episode
+    /// that aired within the last 30 days. Uses TMDB's `air_date` filter
+    /// rather than `first_air_date` — unlike the latter (a show's debut
+    /// date), `air_date.gte`/`air_date.lte` matches on ANY episode's air
+    /// date, which is the closest TMDB's discover endpoint gets to "recently
+    /// updated" rather than just "recently started".
+    func recentlyUpdatedAnime() async throws -> [MediaCardItem] {
+        let calendar = Calendar(identifier: .gregorian)
+        let today = Date()
+        let since = calendar.date(byAdding: .day, value: -30, to: today) ?? today
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.calendar = calendar
+        formatter.timeZone = TimeZone(identifier: "UTC")
+
+        let response: TMDBTVListResponse = try await fetchJSON(
+            path: "/discover/tv",
+            query: [
+                "with_genres": "16",
+                "with_origin_country": "JP",
+                "air_date.gte": formatter.string(from: since),
+                "air_date.lte": formatter.string(from: today),
+                "sort_by": "popularity.desc",
+                "include_adult": "false"
+            ]
+        )
+        return response.results.map { $0.asMediaCardItem }
+    }
+
     /// "Film popolari" row.
     func popularMovies() async throws -> [MediaCardItem] {
         let response: TMDBMovieListResponse = try await fetchJSON(

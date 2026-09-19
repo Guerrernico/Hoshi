@@ -30,6 +30,7 @@ struct DiscoverView: View {
 
     @State private var heroItems: [MediaCardItem] = []
     @State private var nowPlayingMovies: [MediaCardItem] = []
+    @State private var recentAnimeUpdates: [MediaCardItem] = []
     @State private var popularAnime: [MediaCardItem] = []
     @State private var popularMovies: [MediaCardItem] = []
     @State private var popularTVShows: [MediaCardItem] = []
@@ -343,6 +344,7 @@ struct DiscoverView: View {
                     )
                 }
                 MediaRow(title: "Ultime uscite al cinema", items: nowPlayingMovies) { selectedItem = $0 }
+                MediaRow(title: "Ultime uscite anime", items: recentAnimeUpdates) { selectedItem = $0 }
                 MediaRow(title: "Anime popolari", items: popularAnime) { selectedItem = $0 }
                 MediaRow(title: "Film popolari", items: popularMovies) { selectedItem = $0 }
                 MediaRow(title: "Serie TV popolari", items: popularTVShows) { selectedItem = $0 }
@@ -424,18 +426,20 @@ struct DiscoverView: View {
         do {
             async let trending = TMDBService.shared.trendingThisWeek()
             async let nowPlaying = TMDBService.shared.nowPlayingMovies()
+            async let recentAnime = TMDBService.shared.recentlyUpdatedAnime()
             async let anime = TMDBService.shared.popularAnime()
             async let movies = TMDBService.shared.popularMovies()
             async let tvShows = TMDBService.shared.popularTVShows()
 
-            let results = try await (trending, nowPlaying, anime, movies, tvShows)
+            let results = try await (trending, nowPlaying, recentAnime, anime, movies, tvShows)
 
             await MainActor.run {
                 self.heroItems = Array(results.0.prefix(10))
                 self.nowPlayingMovies = results.1
-                self.popularAnime = results.2
-                self.popularMovies = results.3
-                self.popularTVShows = results.4
+                self.recentAnimeUpdates = results.2
+                self.popularAnime = results.3
+                self.popularMovies = results.4
+                self.popularTVShows = results.5
                 self.isLoadingBrowse = false
             }
         } catch {
