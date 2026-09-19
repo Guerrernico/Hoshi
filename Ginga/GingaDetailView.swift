@@ -86,6 +86,12 @@ struct GingaDetailView: View {
     /// way to tell which stage of a module actually broke.
     @State private var diagnosticInfo: String?
 
+    /// Every active module's candidate titles from the last search, plus
+    /// which one each is currently reading chapters from — what the
+    /// "Titolo usato dai moduli" picker (GingaModuleTitlePicker.swift) shows.
+    @State private var candidateGroups: [GingaModuleCandidateGroup] = []
+    @State private var showingTitlePicker = false
+
     /// What's actually sent to the modules — starts as `title` (AniList's/
     /// Comic Vine's own) but can be overridden, same idea as
     /// ModulesSearchResultsSheet's title editor on the anime side: the
@@ -122,6 +128,14 @@ struct GingaDetailView: View {
                 .padding()
             }
             .scrollIndicators(.visible)
+            // Attached here, to just the scroll view, rather than added onto
+            // the long modifier chain below — that one is already close to
+            // what the type checker will solve in reasonable time.
+            .sheet(isPresented: $showingTitlePicker) {
+                GingaModuleTitlePickerSheet(groups: candidateGroups, searchTitle: searchTitle) { group, candidate in
+                    applyTitleChoice(group: group, candidate: candidate)
+                }
+            }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -320,6 +334,62 @@ struct GingaDetailView: View {
 
     @ViewBuilder
     private var chaptersSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            moduleTitlesBlock
+            chaptersContent
+        }
+    }
+
+    /// Only worth showing when there's actually something to choose between
+    /// (a module with several candidate titles) or nothing got picked at all
+    /// — otherwise it's just noise above a chapter list that's already right.
+    private var shouldOfferTitlePicker: Bool {
+        candidateGroups.contains { $0.candidates.count > 1 || $0.selectedCandidate == nil }
+    }
+
+    @ViewBuilder
+    private var moduleTitlesBlock: some View {
+        if !isSearching && shouldOfferTitlePicker {
+            Button {
+                showingTitlePicker = true
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Label("Titolo usato dai moduli", systemImage: "list.bullet.rectangle")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text("Cambia")
+                            .font(.caption.weight(.semibold))
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                    }
+                    .foregroundStyle(HoshiPalette.uiAccent)
+
+                    ForEach(candidateGroups) { group in
+                        Text("\(group.moduleName): \(group.selectedCandidate?.title ?? "nessun titolo scelto")")
+                            .font(.caption)
+                            .foregroundStyle(group.selectedCandidate == nil ? Color.orange : Color.gray)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Persists the manual pick (or clears it, for "Automatico") and reruns
+    /// the module search so the chapter list is rebuilt from that title.
+    private func applyTitleChoice(group: GingaModuleCandidateGroup, candidate: GingaModuleCandidate?) {
+        GingaModuleChoiceStore.shared.setChoice(candidate?.choice, kind: kind, itemId: itemId, moduleId: group.id)
+        Task { await searchModules() }
+    }
+
+    @ViewBuilder
+    private var chaptersContent: some View {
         if isSearching {
             HStack {
                 Spacer()
@@ -470,8 +540,8 @@ struct GingaDetailView: View {
         // below.
         async let jsResult = searchJSModules()
         async let aidokuResult = searchAidokuModules()
-        let (jsLines, jsMerged) = await jsResult
-        let (aidokuLines, aidokuMerged) = await aidokuResult
+        let (jsLines, jsMerged, jsGroups) = await jsResult
+        let (aidokuLines, aidokuMerged, aidokuGroups) = await aidokuResult
 
         var merged = jsMerged
         for (number, sources) in aidokuMerged {
@@ -481,35 +551,60 @@ struct GingaDetailView: View {
         let diagnosticLines = jsLines + aidokuLines
         diagnosticInfo = diagnosticLines.isEmpty ? nil : diagnosticLines.joined(separator: "\n")
         chapters = merged.map { MangaChapterEntry(number: $0.key, sources: $0.value) }.sorted { $0.number < $1.number }
+        candidateGroups = jsGroups + aidokuGroups
         isSearching = false
     }
 
     /// JS-module search+chapters — unchanged from before Aidoku support was
     /// added, just returning what it found for the caller to merge instead
     /// of writing into `chapters` directly.
-    private func searchJSModules() async -> ([String], [Double: [MangaChapterSource]]) {
+    private func searchJSModules() async -> ([String], [Double: [MangaChapterSource]], [GingaModuleCandidateGroup]) {
         var diagnosticLines: [String] = []
         var merged: [Double: [MangaChapterSource]] = [:]
+        var groups: [GingaModuleCandidateGroup] = []
 
         let results = await serviceManager.searchInActiveServices(query: searchTitle, kind: kind)
 
         var matchedServices: [(service: MangaService, match: MangaSearchItem)] = []
         for (service, items) in results {
+            let moduleId = service.id.uuidString
+            let debugItem = items.first(where: { $0.title.hasPrefix("⚠️ DEBUG") })
+            let realItems = items.filter { !$0.title.hasPrefix("⚠️ DEBUG") }
+
+            // A manual pick (see GingaModuleTitlePicker.swift) always wins over
+            // the automatic best match — even over a search that failed
+            // outright, since the picked title's own URL is all chapter
+            // fetching needs. Reuses the fresh search result for it when
+            // there is one, otherwise the snapshot saved with the pick.
+            if let saved = GingaModuleChoiceStore.shared.choice(kind: kind, itemId: itemId, moduleId: moduleId),
+               let href = saved.jsHref {
+                let pinned = realItems.first { $0.href == href }
+                    ?? MangaSearchItem(title: saved.title, imageUrl: saved.imageURL ?? "", href: href)
+                matchedServices.append((service, pinned))
+                groups.append(jsCandidateGroup(service: service, items: realItems, selected: pinned, isPinned: true))
+                continue
+            }
+
             // A module can push one pseudo-result titled "⚠️ DEBUG: ..."
             // instead of an empty array when its own search request itself
             // failed or came back in an unexpected shape — surfaced
             // verbatim here rather than folded into "0 risultati", since
             // those are different bugs (see readcomicsonline.js's
             // searchResults for the convention).
-            if let debugItem = items.first(where: { $0.title.hasPrefix("⚠️ DEBUG") }) {
+            if let debugItem {
                 diagnosticLines.append("\(service.metadata.sourceName): \(debugItem.title)")
                 continue
             }
             guard let best = bestMatch(in: items) else {
                 diagnosticLines.append("\(service.metadata.sourceName): \(items.count) risultati di ricerca, nessuna corrispondenza per \"\(searchTitle)\".")
+                // Still offered to the picker, unfiltered — the automatic
+                // threshold rejecting everything doesn't mean the user
+                // can't recognise the right one by eye.
+                groups.append(jsCandidateGroup(service: service, items: realItems, selected: nil, isPinned: false))
                 continue
             }
             matchedServices.append((service, best))
+            groups.append(jsCandidateGroup(service: service, items: realItems, selected: best, isPinned: false))
         }
 
         // Each task returns its own (service, match, chapters) triple rather
@@ -545,26 +640,65 @@ struct GingaDetailView: View {
             }
         }
 
-        return (diagnosticLines, merged)
+        return (diagnosticLines, merged, groups)
+    }
+
+    private func jsCandidateGroup(service: MangaService, items: [MangaSearchItem], selected: MangaSearchItem?, isPinned: Bool) -> GingaModuleCandidateGroup {
+        var candidates: [GingaModuleCandidate] = []
+        var seen = Set<String>()
+        for item in ([selected].compactMap { $0 } + items) where seen.insert(item.href).inserted {
+            candidates.append(jsCandidate(item))
+        }
+        candidates.sort { $0.score > $1.score }
+        return GingaModuleCandidateGroup(
+            id: service.id.uuidString,
+            moduleName: service.metadata.sourceName,
+            candidates: candidates,
+            selectedId: selected?.href,
+            isPinned: isPinned
+        )
+    }
+
+    private func jsCandidate(_ item: MangaSearchItem) -> GingaModuleCandidate {
+        let image = item.imageUrl.isEmpty ? nil : item.imageUrl
+        return GingaModuleCandidate(
+            id: item.href,
+            title: item.title,
+            imageURL: image,
+            detail: URL(string: item.href)?.path,
+            score: AlgorithmManager.shared.calculateSimilarity(original: searchTitle, result: item.title),
+            choice: GingaModuleChoice(title: item.title, imageURL: image, jsHref: item.href, aidokuManga: nil)
+        )
     }
 
     /// Aidoku (.aix) module search+chapters — same shape as searchJSModules,
     /// but AidokuRunner's getMangaUpdate needs the full Manga object back
     /// (not just a URL) to later fetch pages, so each match is carried
     /// through whole rather than reduced to a href string.
-    private func searchAidokuModules() async -> ([String], [Double: [MangaChapterSource]]) {
+    private func searchAidokuModules() async -> ([String], [Double: [MangaChapterSource]], [GingaModuleCandidateGroup]) {
         var diagnosticLines: [String] = []
         var merged: [Double: [MangaChapterSource]] = [:]
+        var groups: [GingaModuleCandidateGroup] = []
 
         let results = await AidokuModuleManager.shared.searchInActiveSources(query: searchTitle, kind: kind)
 
         var matched: [(source: AidokuInstalledSource, manga: AidokuRunner.Manga)] = []
         for (source, items) in results {
+            // Same manual-pick-wins rule as searchJSModules; the saved
+            // snapshot is used when the pick isn't in this search's results.
+            if let savedManga = GingaModuleChoiceStore.shared.choice(kind: kind, itemId: itemId, moduleId: source.key)?.aidokuManga {
+                let pinned = items.first { $0.key == savedManga.key } ?? savedManga
+                matched.append((source, pinned))
+                groups.append(aidokuCandidateGroup(source: source, items: items, selected: pinned, isPinned: true))
+                continue
+            }
             guard let best = bestMatchAidoku(in: items) else {
                 diagnosticLines.append("\(source.name): \(items.count) risultati di ricerca, nessuna corrispondenza per \"\(searchTitle)\".")
+                groups.append(aidokuCandidateGroup(source: source, items: items, selected: nil, isPinned: false))
                 continue
             }
             matched.append((source, best))
+            groups.append(aidokuCandidateGroup(source: source, items: items, selected: best, isPinned: false))
         }
 
         await withTaskGroup(of: (AidokuInstalledSource, AidokuRunner.Manga, [AidokuRunner.Chapter])?.self) { group in
@@ -623,7 +757,32 @@ struct GingaDetailView: View {
             }
         }
 
-        return (diagnosticLines, merged)
+        return (diagnosticLines, merged, groups)
+    }
+
+    private func aidokuCandidateGroup(source: AidokuInstalledSource, items: [AidokuRunner.Manga], selected: AidokuRunner.Manga?, isPinned: Bool) -> GingaModuleCandidateGroup {
+        var candidates: [GingaModuleCandidate] = []
+        var seen = Set<String>()
+        for manga in ([selected].compactMap { $0 } + items) where seen.insert(manga.key).inserted {
+            candidates.append(
+                GingaModuleCandidate(
+                    id: manga.key,
+                    title: manga.title,
+                    imageURL: manga.cover,
+                    detail: manga.authors?.first,
+                    score: AlgorithmManager.shared.calculateSimilarity(original: searchTitle, result: manga.title),
+                    choice: GingaModuleChoice(title: manga.title, imageURL: manga.cover, jsHref: nil, aidokuManga: manga)
+                )
+            )
+        }
+        candidates.sort { $0.score > $1.score }
+        return GingaModuleCandidateGroup(
+            id: source.key,
+            moduleName: source.name,
+            candidates: candidates,
+            selectedId: selected?.key,
+            isPinned: isPinned
+        )
     }
 
     private func bestMatch(in items: [MangaSearchItem]) -> MangaSearchItem? {

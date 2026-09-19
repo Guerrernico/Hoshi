@@ -90,6 +90,7 @@
 		AA0000000000000000000207 /* GingaSearchResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000208 /* GingaSearchResult.swift */; };
 		AA0000000000000000000300 /* GingaLibraryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000301 /* GingaLibraryManager.swift */; };
 		AA0000000000000000000302 /* GingaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000303 /* GingaDetailView.swift */; };
+		AA0000000000000000000650 /* GingaModuleTitlePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000651 /* GingaModuleTitlePicker.swift */; };
 		AA0000000000000000000400 /* GingaLibrarySorting.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000401 /* GingaLibrarySorting.swift */; };
 		AA0000000000000000000402 /* GingaAddToLibrarySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000403 /* GingaAddToLibrarySheet.swift */; };
 		AA0000000000000000000404 /* GingaLibraryRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000405 /* GingaLibraryRows.swift */; };
@@ -211,6 +212,7 @@
 		AA0000000000000000000208 /* GingaSearchResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaSearchResult.swift; sourceTree = "<group>"; };
 		AA0000000000000000000301 /* GingaLibraryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaLibraryManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000303 /* GingaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaDetailView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000651 /* GingaModuleTitlePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaModuleTitlePicker.swift; sourceTree = "<group>"; };
 		AA0000000000000000000401 /* GingaLibrarySorting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaLibrarySorting.swift; sourceTree = "<group>"; };
 		AA0000000000000000000403 /* GingaAddToLibrarySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaAddToLibrarySheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000405 /* GingaLibraryRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaLibraryRows.swift; sourceTree = "<group>"; };
@@ -455,6 +457,7 @@
 				AA0000000000000000000509 /* GingaReadProgressManager.swift */,
 				AA0000000000000000000511 /* GingaMetadataCache.swift */,
 				AA0000000000000000000303 /* GingaDetailView.swift */,
+				AA0000000000000000000651 /* GingaModuleTitlePicker.swift */,
 				AA0000000000000000000401 /* GingaLibrarySorting.swift */,
 				AA0000000000000000000403 /* GingaAddToLibrarySheet.swift */,
 				AA0000000000000000000405 /* GingaLibraryRows.swift */,
@@ -687,6 +690,7 @@
 				AA0000000000000000000207 /* GingaSearchResult.swift in Sources */,
 				AA0000000000000000000300 /* GingaLibraryManager.swift in Sources */,
 				AA0000000000000000000302 /* GingaDetailView.swift in Sources */,
+				AA0000000000000000000650 /* GingaModuleTitlePicker.swift in Sources */,
 				AA0000000000000000000400 /* GingaLibrarySorting.swift in Sources */,
 				AA0000000000000000000402 /* GingaAddToLibrarySheet.swift in Sources */,
 				AA0000000000000000000404 /* GingaLibraryRows.swift in Sources */,
