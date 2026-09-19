@@ -8,6 +8,7 @@ import SwiftUI
 struct MoviesLibraryView: View {
     @ObservedObject private var libraryManager = LibraryManager.shared
     @State private var selectedItem: MediaCardItem?
+    @State private var selectedModuleItem: LibraryItem?
     @State private var showingCreateFolder = false
     @State private var newFolderName = ""
     @State private var renamingFolderId: UUID?
@@ -103,6 +104,11 @@ struct MoviesLibraryView: View {
                     MediaDetailView(item: selectedItem)
                 }
             }
+            .navigationDestination(isPresented: isShowingModuleDetail) {
+                if let selectedModuleItem {
+                    ModuleLibraryDetailView(item: selectedModuleItem)
+                }
+            }
         }
         .tint(.white)
         .alert("Nuova cartella", isPresented: $showingCreateFolder) {
@@ -137,12 +143,23 @@ struct MoviesLibraryView: View {
         )
     }
 
+    private var isShowingModuleDetail: Binding<Bool> {
+        Binding(
+            get: { selectedModuleItem != nil },
+            set: { isPresented in if !isPresented { selectedModuleItem = nil } }
+        )
+    }
+
     @ViewBuilder
     private func entryRow(_ entry: LibraryFolderDisplayEntry) -> some View {
         switch entry {
         case .item(let item):
             Button {
-                selectedItem = mediaCardItem(for: item)
+                if item.moduleSource != nil {
+                    selectedModuleItem = item
+                } else {
+                    selectedItem = mediaCardItem(for: item)
+                }
             } label: {
                 LibraryEntryRow(item: item)
             }

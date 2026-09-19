@@ -27,6 +27,43 @@ struct LibraryItem: Codable, Identifiable, Equatable {
     /// "YYYY") string, which sorts correctly as plain text.
     var voteAverage: Double? = nil
     var releaseDate: String? = nil
+    /// Present only for a title saved directly from a module's own catalog
+    /// (see ModuleCatalogSearchView) instead of matched against TMDB — some
+    /// modules cover titles TMDB has wrong or badly incomplete (e.g. a
+    /// TMDB entry that lists 1 episode for a season the module itself lists
+    /// 51 for), so this is the only way to reopen and play it purely from
+    /// the module, with no TMDB lookup involved at all. `id` for such an
+    /// item is a synthetic negative number (see
+    /// LibraryItem.syntheticModuleId) rather than a real TMDB id.
+    var moduleSource: ModuleLibrarySource? = nil
+}
+
+/// What's needed to reopen a module-saved LibraryItem with no TMDB
+/// involved: which module it came from (by id, so a later rename/update of
+/// the module's own metadata doesn't orphan it) and that module's own detail
+/// page URL for this title.
+struct ModuleLibrarySource: Codable, Equatable {
+    let serviceId: UUID
+    /// Kept alongside `serviceId` purely for display (e.g. "Aggiunto da
+    /// AnimeUnity") in case the module is later removed and can't be looked
+    /// up by id anymore.
+    let sourceName: String
+    let href: String
+    let posterURL: String?
+}
+
+extension LibraryItem {
+    /// A stable, deterministic stand-in for a TMDB id so a module-saved item
+    /// can flow through every existing id-keyed system (LibraryManager's own
+    /// dedup, ProgressManager, download tracking) unchanged. Negative and
+    /// derived from a hash of (module, href) — TMDB ids are always positive,
+    /// so this can never collide with a real one, and the same module title
+    /// always maps back to the same id across saves/relaunches.
+    static func syntheticModuleId(serviceId: UUID, href: String) -> Int {
+        let digest = "\(serviceId.uuidString)|\(href)".sha256
+        let truncated = UInt32(digest.prefix(8), radix: 16) ?? 1
+        return -Int(truncated) - 1
+    }
 }
 
 /// A user-created folder. `subfolders` is only ever populated one level deep

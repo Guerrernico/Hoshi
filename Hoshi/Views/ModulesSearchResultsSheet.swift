@@ -16,14 +16,6 @@
 
 import SwiftUI
 
-struct StreamOption: Identifiable {
-    let id = UUID()
-    let name: String
-    let url: String
-    let headers: [String: String]?
-    let subtitle: String?
-}
-
 @MainActor
 final class ModulesSearchResultsViewModel: ObservableObject {
     @Published var moduleResults: [UUID: [SearchItem]] = [:]
@@ -780,56 +772,17 @@ struct ModulesSearchResultsSheet: View {
         }
 
         viewModel.streamFetchProgress = "Ricerca episodio S\(selectedEp.seasonNumber)E\(selectedEp.episodeNumber)..."
-        let seasons = parseSeasons(from: episodes)
+        let seasons = ModuleStreamResolving.parseSeasons(from: episodes)
         moduleSeasons = seasons
         let targetSeasonIndex = selectedEp.seasonNumber - 1
         let targetEpisodeNumber = selectedEp.episodeNumber
 
-        if let targetHref = findEpisodeHref(seasons: seasons, seasonIndex: targetSeasonIndex, episodeNumber: targetEpisodeNumber) {
+        if let targetHref = ModuleStreamResolving.findEpisodeHref(seasons: seasons, seasonIndex: targetSeasonIndex, episodeNumber: targetEpisodeNumber) {
             viewModel.streamFetchProgress = "Episodio trovato, recupero stream..."
             fetchFinalStream(href: targetHref, jsController: jsController, service: service)
         } else {
             showEpisodePicker(seasons: seasons, service: service, jsController: jsController)
         }
-    }
-
-    private func parseSeasons(from episodes: [EpisodeLink]) -> [[EpisodeLink]] {
-        var seasons: [[EpisodeLink]] = []
-        var currentSeason: [EpisodeLink] = []
-        var lastEpisodeNumber = 0
-
-        for episode in episodes {
-            if episode.number == 1 || episode.number <= lastEpisodeNumber {
-                if !currentSeason.isEmpty {
-                    seasons.append(currentSeason)
-                    currentSeason = []
-                }
-            }
-            currentSeason.append(episode)
-            lastEpisodeNumber = episode.number
-        }
-
-        if !currentSeason.isEmpty {
-            seasons.append(currentSeason)
-        }
-
-        return seasons
-    }
-
-    private func findEpisodeHref(seasons: [[EpisodeLink]], seasonIndex: Int, episodeNumber: Int) -> String? {
-        if seasonIndex >= 0 && seasonIndex < seasons.count {
-            if let episode = seasons[seasonIndex].first(where: { $0.number == episodeNumber }) {
-                return episode.href
-            }
-        }
-
-        for season in seasons {
-            if let episode = season.first(where: { $0.number == episodeNumber }) {
-                return episode.href
-            }
-        }
-
-        return nil
     }
 
     @MainActor
@@ -867,7 +820,7 @@ struct ModulesSearchResultsSheet: View {
         // read it back regardless of which branch below calls it.
         viewModel.pendingSubtitles = subtitles
 
-        let availableStreams = parseStreamOptions(streams: streams, sources: sources)
+        let availableStreams = ModuleStreamResolving.parseStreamOptions(streams: streams, sources: sources)
 
         if availableStreams.count > 1 {
             viewModel.streamOptions = availableStreams
@@ -880,7 +833,7 @@ struct ModulesSearchResultsSheet: View {
 
         if let firstStream = availableStreams.first {
             playStreamURL(firstStream, service: service, allOptions: availableStreams, href: href)
-        } else if let streamURL = extractSingleStreamURL(streams: streams, sources: sources) {
+        } else if let streamURL = ModuleStreamResolving.extractSingleStreamURL(streams: streams, sources: sources) {
             let single = StreamOption(name: mediaTitle, url: streamURL.url, headers: streamURL.headers, subtitle: nil)
             playStreamURL(single, service: service, allOptions: [], href: href)
         } else {
@@ -888,118 +841,6 @@ struct ModulesSearchResultsSheet: View {
             viewModel.streamError = "Impossibile ottenere un URL di streaming valido. La fonte potrebbe essere temporaneamente non disponibile."
             viewModel.showingStreamError = true
         }
-    }
-
-    private func parseStreamOptions(streams: [String]?, sources: [[String: Any]]?) -> [StreamOption] {
-        var availableStreams: [StreamOption] = []
-
-        if let sources = sources, !sources.isEmpty {
-            for (idx, source) in sources.enumerated() {
-                guard let rawUrl = source["streamUrl"] as? String ?? source["url"] as? String, !rawUrl.isEmpty else { continue }
-                let title = (source["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let headers = safeConvertToHeaders(source["headers"])
-                let subtitle = source["subtitle"] as? String
-                let option = StreamOption(
-                    name: title?.isEmpty == false ? title! : "Stream \(idx + 1)",
-                    url: rawUrl,
-                    headers: headers,
-                    subtitle: subtitle
-                )
-                availableStreams.append(option)
-            }
-        } else if let streams = streams, streams.count > 1 {
-            availableStreams = parseStreamStrings(streams)
-        }
-
-        return availableStreams
-    }
-
-    private func parseStreamStrings(_ streams: [String]) -> [StreamOption] {
-        var options: [StreamOption] = []
-        var index = 0
-        var unnamedCount = 1
-
-        while index < streams.count {
-            let entry = streams[index]
-            if isURL(entry) {
-                options.append(StreamOption(name: "Stream \(unnamedCount)", url: entry, headers: nil, subtitle: nil))
-                unnamedCount += 1
-                index += 1
-            } else {
-                let nextIndex = index + 1
-                if nextIndex < streams.count, isURL(streams[nextIndex]) {
-                    options.append(StreamOption(name: entry, url: streams[nextIndex], headers: nil, subtitle: nil))
-                    index += 2
-                } else {
-                    index += 1
-                }
-            }
-        }
-
-        return options
-    }
-
-    private func isURL(_ value: String) -> Bool {
-        let lowercased = value.lowercased()
-        return lowercased.hasPrefix("http://") || lowercased.hasPrefix("https://")
-    }
-
-    private func extractSingleStreamURL(streams: [String]?, sources: [[String: Any]]?) -> (url: String, headers: [String: String]?)? {
-        if let sources = sources, let firstSource = sources.first {
-            if let streamUrl = firstSource["streamUrl"] as? String {
-                return (streamUrl, safeConvertToHeaders(firstSource["headers"]))
-            } else if let urlString = firstSource["url"] as? String {
-                return (urlString, safeConvertToHeaders(firstSource["headers"]))
-            }
-        } else if let streams = streams, !streams.isEmpty {
-            let urlCandidates = streams.filter { $0.hasPrefix("http") }
-            if let firstURL = urlCandidates.first {
-                return (firstURL, nil)
-            } else if let first = streams.first {
-                return (first, nil)
-            }
-        }
-        return nil
-    }
-
-    private func safeConvertToHeaders(_ value: Any?) -> [String: String]? {
-        guard let value = value else { return nil }
-        if value is NSNull { return nil }
-
-        if let headers = value as? [String: String] {
-            return headers
-        }
-
-        if let headersAny = value as? [String: Any] {
-            var safeHeaders: [String: String] = [:]
-            for (key, val) in headersAny {
-                if let stringValue = val as? String {
-                    safeHeaders[key] = stringValue
-                } else if let numberValue = val as? NSNumber {
-                    safeHeaders[key] = numberValue.stringValue
-                } else if !(val is NSNull) {
-                    safeHeaders[key] = String(describing: val)
-                }
-            }
-            return safeHeaders.isEmpty ? nil : safeHeaders
-        }
-
-        return nil
-    }
-
-    /// Builds the header set every stream (chosen or alternate) plays with: the module's own
-    /// Origin/Referer/User-Agent, overridden by whatever the module itself supplied.
-    private func finalizedHeaders(custom: [String: String]?, service: Service) -> [String: String] {
-        let serviceURL = service.metadata.baseUrl
-        var headers: [String: String] = [
-            "Origin": serviceURL,
-            "Referer": serviceURL,
-            "User-Agent": URLSession.randomUserAgent
-        ]
-        if let custom {
-            for (k, v) in custom { headers[k] = v }
-        }
-        return headers
     }
 
     /// Turns a resolved stream (plus every alternate server known for it) into what
@@ -1022,7 +863,7 @@ struct ModulesSearchResultsSheet: View {
         let sourceOptions = allOptions.isEmpty ? [chosen] : allOptions
         let allStreams: [HoshiAlternateStream] = sourceOptions.compactMap { option in
             guard let url = URL(string: option.url) else { return nil }
-            return HoshiAlternateStream(title: option.name, url: url, headers: finalizedHeaders(custom: option.headers, service: service))
+            return HoshiAlternateStream(title: option.name, url: url, headers: ModuleStreamResolving.finalizedHeaders(custom: option.headers, service: service))
         }
 
         var allSubs: [SubtitleTrack] = []
@@ -1035,7 +876,7 @@ struct ModulesSearchResultsSheet: View {
         var request = HoshiPlaybackRequest(
             title: title,
             url: chosenURL,
-            headers: finalizedHeaders(custom: chosen.headers, service: service),
+            headers: ModuleStreamResolving.finalizedHeaders(custom: chosen.headers, service: service),
             isMovie: isMovie,
             tmdbId: tmdbId,
             mediaTitle: mediaTitle,
@@ -1106,10 +947,10 @@ struct ModulesSearchResultsSheet: View {
             targetHref = moduleCurrentHref
         case .next:
             guard !isMovie else { return nil }
-            if let href = findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber - 1, episodeNumber: moduleEpisodeNumber + 1) {
+            if let href = ModuleStreamResolving.findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber - 1, episodeNumber: moduleEpisodeNumber + 1) {
                 targetHref = href
                 targetEpisode = moduleEpisodeNumber + 1
-            } else if let href = findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber, episodeNumber: 1) {
+            } else if let href = ModuleStreamResolving.findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber, episodeNumber: 1) {
                 targetHref = href
                 targetSeason = moduleSeasonNumber + 1
                 targetEpisode = 1
@@ -1125,11 +966,11 @@ struct ModulesSearchResultsSheet: View {
             }
         }
 
-        let options = parseStreamOptions(streams: result.streams, sources: result.sources)
+        let options = ModuleStreamResolving.parseStreamOptions(streams: result.streams, sources: result.sources)
         let chosen: StreamOption
         if let first = options.first {
             chosen = first
-        } else if let single = extractSingleStreamURL(streams: result.streams, sources: result.sources) {
+        } else if let single = ModuleStreamResolving.extractSingleStreamURL(streams: result.streams, sources: result.sources) {
             chosen = StreamOption(name: mediaTitle, url: single.url, headers: single.headers, subtitle: nil)
         } else {
             return nil

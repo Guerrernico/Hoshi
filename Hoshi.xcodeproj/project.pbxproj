@@ -46,6 +46,7 @@
 		AA0000000000000000000089 /* ServicesEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000090 /* ServicesEntity.swift */; };
 		AA0000000000000000000091 /* ServiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000092 /* ServiceStore.swift */; };
 		AA0000000000000000000093 /* ServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000094 /* ServiceManager.swift */; };
+		AA0000000000000000000630 /* ModuleStreamResolving.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000631 /* ModuleStreamResolving.swift */; };
 		AA0000000000000000000095 /* FeaturedModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000096 /* FeaturedModules.swift */; };
 		AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000099 /* ServiceModels.xcdatamodeld */; };
 		AA0000000000000000000104 /* ModulesManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000105 /* ModulesManagementView.swift */; };
@@ -113,6 +114,7 @@
 		AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000323 /* MangaServiceModels.xcdatamodeld */; };
 		AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */; };
 		AA0000000000000000000620 /* ModuleCatalogSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000621 /* ModuleCatalogSearchView.swift */; };
+		AA0000000000000000000640 /* ModuleLibraryDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000641 /* ModuleLibraryDetailView.swift */; };
 		AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000109 /* ServiceSettingsView.swift */; };
 		AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000111 /* DownloadedEpisodesView.swift */; };
 		AA0000000000000000000112 /* ProgressManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000113 /* ProgressManager.swift */; };
@@ -165,6 +167,7 @@
 		AA0000000000000000000090 /* ServicesEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServicesEntity.swift; sourceTree = "<group>"; };
 		AA0000000000000000000092 /* ServiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000094 /* ServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000631 /* ModuleStreamResolving.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleStreamResolving.swift; sourceTree = "<group>"; };
 		AA0000000000000000000096 /* FeaturedModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedModules.swift; sourceTree = "<group>"; };
 		AA0000000000000000000098 /* ServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = ServiceModels.xcdatamodel; sourceTree = "<group>"; };
 		AA0000000000000000000105 /* ModulesManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesManagementView.swift; sourceTree = "<group>"; };
@@ -233,6 +236,7 @@
 		AA0000000000000000000209 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesSearchResultsSheet.swift; sourceTree = "<group>"; };
 		AA0000000000000000000621 /* ModuleCatalogSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleCatalogSearchView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000641 /* ModuleLibraryDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleLibraryDetailView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000109 /* ServiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceSettingsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000111 /* DownloadedEpisodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedEpisodesView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000113 /* ProgressManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressManager.swift; sourceTree = "<group>"; };
@@ -319,6 +323,7 @@
 				AA0000000000000000000105 /* ModulesManagementView.swift */,
 				AA0000000000000000000107 /* ModulesSearchResultsSheet.swift */,
 				AA0000000000000000000621 /* ModuleCatalogSearchView.swift */,
+				AA0000000000000000000641 /* ModuleLibraryDetailView.swift */,
 				AA0000000000000000000109 /* ServiceSettingsView.swift */,
 				AA0000000000000000000111 /* DownloadedEpisodesView.swift */,
 				AA0000000000000000000116 /* ContinueWatchingRow.swift */,
@@ -360,6 +365,7 @@
 				AA0000000000000000000090 /* ServicesEntity.swift */,
 				AA0000000000000000000092 /* ServiceStore.swift */,
 				AA0000000000000000000094 /* ServiceManager.swift */,
+				AA0000000000000000000631 /* ModuleStreamResolving.swift */,
 				AA0000000000000000000096 /* FeaturedModules.swift */,
 				AA0000000000000000000099 /* ServiceModels.xcdatamodeld */,
 			);
@@ -637,6 +643,7 @@
 				AA0000000000000000000089 /* ServicesEntity.swift in Sources */,
 				AA0000000000000000000091 /* ServiceStore.swift in Sources */,
 				AA0000000000000000000093 /* ServiceManager.swift in Sources */,
+				AA0000000000000000000630 /* ModuleStreamResolving.swift in Sources */,
 				AA0000000000000000000095 /* FeaturedModules.swift in Sources */,
 				AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */,
 				AA0000000000000000000104 /* ModulesManagementView.swift in Sources */,
@@ -704,6 +711,7 @@
 				AA0000000000000000000325 /* MangaServiceModels.xcdatamodeld in Sources */,
 				AA0000000000000000000106 /* ModulesSearchResultsSheet.swift in Sources */,
 				AA0000000000000000000620 /* ModuleCatalogSearchView.swift in Sources */,
+				AA0000000000000000000640 /* ModuleLibraryDetailView.swift in Sources */,
 				AA0000000000000000000108 /* ServiceSettingsView.swift in Sources */,
 				AA0000000000000000000110 /* DownloadedEpisodesView.swift in Sources */,
 				AA0000000000000000000112 /* ProgressManager.swift in Sources */,

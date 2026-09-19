@@ -22,9 +22,16 @@ struct LibraryEntryRow: View {
     @State private var isMovieWatched = false
     @State private var movieProgress: Double = 0
 
+    private var posterURL: URL? {
+        if let externalPoster = item.moduleSource?.posterURL {
+            return URL(string: externalPoster)
+        }
+        return item.posterPath.flatMap { URL(string: "\(TMDBService.posterImageBaseURL)\($0)") }
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            AsyncImage(url: item.posterPath.flatMap { URL(string: "\(TMDBService.posterImageBaseURL)\($0)") }) { phase in
+            AsyncImage(url: posterURL) { phase in
                 if case .success(let image) = phase {
                     image.resizable().aspectRatio(contentMode: .fill)
                 } else {
@@ -88,6 +95,17 @@ struct LibraryEntryRow: View {
     }
 
     private func loadDetails() async {
+        if let moduleSource = item.moduleSource {
+            nextEpisodeText = "Salvato da \(moduleSource.sourceName)"
+            if item.isMovie {
+                isMovieWatched = ProgressManager.shared.isMovieWatched(movieId: item.id, title: item.title)
+                movieProgress = ProgressManager.shared.getMovieProgress(movieId: item.id, title: item.title)
+            } else {
+                watchedEpisodes = ProgressManager.shared.watchedEpisodeCount(showId: item.id)
+            }
+            return
+        }
+
         if item.isMovie {
             isMovieWatched = ProgressManager.shared.isMovieWatched(movieId: item.id, title: item.title)
             movieProgress = ProgressManager.shared.getMovieProgress(movieId: item.id, title: item.title)
@@ -198,9 +216,16 @@ struct LibrarySubfolderRow: View {
         .padding(.vertical, 4)
     }
 
+    private func posterURL(for item: LibraryItem) -> URL? {
+        if let externalPoster = item.moduleSource?.posterURL {
+            return URL(string: externalPoster)
+        }
+        return item.posterPath.flatMap { URL(string: "\(TMDBService.posterImageBaseURL)\($0)") }
+    }
+
     @ViewBuilder
     private func posterCard(for item: LibraryItem) -> some View {
-        AsyncImage(url: item.posterPath.flatMap { URL(string: "\(TMDBService.posterImageBaseURL)\($0)") }) { phase in
+        AsyncImage(url: posterURL(for: item)) { phase in
             if case .success(let image) = phase {
                 image.resizable().aspectRatio(contentMode: .fill)
             } else {

@@ -4,14 +4,15 @@
 //
 //  Lets the user search a chosen module's own catalog directly instead of
 //  going through TMDB — the same "service search mode" LunaNew's SearchView
-//  has. Unlike LunaNew, a module result here isn't its own dead end: picking
-//  one looks its title up on TMDB (reusing AlgorithmManager's similarity
-//  scoring — the same one ModulesSearchResultsSheet uses in the opposite
-//  direction, TMDB title -> module results) so the match can open the
-//  normal MediaDetailView. That's the only way a title can be saved to the
-//  library, since LibraryItem/MediaDetailView are both keyed by TMDB id, not
-//  a module's own href — so this view never presents a module result on its
-//  own, only as a stepping stone to its TMDB counterpart.
+//  has. Unlike LunaNew, a module result here isn't a dead end: tapping one
+//  offers a choice — save it straight to the library exactly as the module
+//  reports it (no TMDB involved at all, see LibraryItem.moduleSource), or
+//  look its title up on TMDB (reusing AlgorithmManager's similarity scoring,
+//  the same one ModulesSearchResultsSheet uses in the opposite direction) to
+//  open the normal MediaDetailView instead. The direct-save path exists
+//  because TMDB's own data is sometimes just wrong for a module's title —
+//  e.g. reporting a single-episode season for a show that actually has 51 —
+//  in which case matching it to TMDB at all defeats the point.
 //
 
 import SwiftUI
@@ -27,6 +28,9 @@ struct ModuleCatalogSearchView: View {
     @State private var isSearchingModule = false
     @State private var hasSearchedModule = false
     @State private var moduleResults: [SearchItem] = []
+
+    @State private var actionsResult: SearchItem?
+    @State private var pendingLibraryItem: LibraryItem?
 
     @State private var resolvingResult: SearchItem?
     @State private var isResolvingTMDB = false
@@ -68,6 +72,54 @@ struct ModuleCatalogSearchView: View {
                 selectedService = serviceManager.activeServices.first
             }
         }
+        .confirmationDialog(
+            actionsResult?.title ?? "",
+            isPresented: isShowingResultActions,
+            titleVisibility: .visible
+        ) {
+            Button("Aggiungi alla libreria (Serie/Anime)") {
+                if let result = actionsResult { saveDirectlyToLibrary(result, isMovie: false) }
+            }
+            Button("Aggiungi alla libreria (Film)") {
+                if let result = actionsResult { saveDirectlyToLibrary(result, isMovie: true) }
+            }
+            Button("Cerca su TMDB") {
+                if let result = actionsResult { beginResolution(for: result) }
+            }
+            Button("Annulla", role: .cancel) { actionsResult = nil }
+        }
+        .sheet(item: $pendingLibraryItem) { item in
+            AddToLibrarySheet(item: item)
+        }
+    }
+
+    private var isShowingResultActions: Binding<Bool> {
+        Binding(
+            get: { actionsResult != nil && resolvingResult == nil },
+            set: { isPresented in if !isPresented { actionsResult = nil } }
+        )
+    }
+
+    /// Builds a LibraryItem straight from the module's own search result —
+    /// no TMDB lookup at all — and opens the normal folder-picker sheet to
+    /// save it, exactly like tapping "+" on a TMDB-backed title would.
+    private func saveDirectlyToLibrary(_ result: SearchItem, isMovie: Bool) {
+        guard let service = selectedService else { return }
+        actionsResult = nil
+
+        let source = ModuleLibrarySource(
+            serviceId: service.id,
+            sourceName: service.metadata.sourceName,
+            href: result.href,
+            posterURL: result.imageUrl
+        )
+        pendingLibraryItem = LibraryItem(
+            id: LibraryItem.syntheticModuleId(serviceId: service.id, href: result.href),
+            title: result.title,
+            posterPath: nil,
+            isMovie: isMovie,
+            moduleSource: source
+        )
     }
 
     // MARK: - Module search screen
@@ -99,7 +151,7 @@ struct ModuleCatalogSearchView: View {
                     LazyVGrid(columns: gridColumns, spacing: 16) {
                         ForEach(moduleResults) { result in
                             ModuleSearchResultCard(result: result)
-                                .onTapGesture { beginResolution(for: result) }
+                                .onTapGesture { actionsResult = result }
                         }
                     }
                     .padding(.horizontal)
@@ -204,6 +256,7 @@ struct ModuleCatalogSearchView: View {
         resolvingResult = nil
         tmdbCandidates = []
         isResolvingTMDB = false
+        actionsResult = nil
     }
 
     @ViewBuilder

@@ -22,6 +22,7 @@ struct LibraryFolderDetailView: View {
     @ObservedObject private var libraryManager = LibraryManager.shared
 
     @State private var selectedItem: MediaCardItem?
+    @State private var selectedModuleItem: LibraryItem?
     @State private var showingCreateSubfolder = false
     @State private var newFolderName = ""
     @State private var renamingSubfolderId: UUID?
@@ -104,6 +105,11 @@ struct LibraryFolderDetailView: View {
                 MediaDetailView(item: selectedItem)
             }
         }
+        .navigationDestination(isPresented: isShowingModuleDetail) {
+            if let selectedModuleItem {
+                ModuleLibraryDetailView(item: selectedModuleItem)
+            }
+        }
         .alert("Nuova sottocartella", isPresented: $showingCreateSubfolder) {
             TextField("Nome sottocartella", text: $newFolderName)
             Button("Crea") {
@@ -134,7 +140,11 @@ struct LibraryFolderDetailView: View {
         switch entry {
         case .item(let item):
             Button {
-                selectedItem = mediaCardItem(for: item)
+                if item.moduleSource != nil {
+                    selectedModuleItem = item
+                } else {
+                    selectedItem = mediaCardItem(for: item)
+                }
             } label: {
                 LibraryEntryRow(item: item)
             }
@@ -174,6 +184,13 @@ struct LibraryFolderDetailView: View {
         Binding(
             get: { selectedItem != nil },
             set: { isPresented in if !isPresented { selectedItem = nil } }
+        )
+    }
+
+    private var isShowingModuleDetail: Binding<Bool> {
+        Binding(
+            get: { selectedModuleItem != nil },
+            set: { isPresented in if !isPresented { selectedModuleItem = nil } }
         )
     }
 
