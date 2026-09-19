@@ -47,6 +47,7 @@ struct ModuleLibraryDetailView: View {
     @State private var pendingSubtitles: [String]?
 
     @State private var activePlayback: HoshiPlaybackRequest?
+    @State private var movieProgress: Double = 0.0
 
     private var source: ModuleLibrarySource? { item.moduleSource }
 
@@ -79,6 +80,11 @@ struct ModuleLibraryDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await loadEpisodes() }
+        .onAppear {
+            if item.isMovie {
+                movieProgress = ProgressManager.shared.getMovieProgress(movieId: item.id, title: item.title)
+            }
+        }
         .alert("Errore riproduzione", isPresented: $showingStreamError) {
             Button("OK", role: .cancel) { streamError = nil }
         } message: {
@@ -110,9 +116,27 @@ struct ModuleLibraryDetailView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(item.title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
+                    Group {
+                        if item.isMovie {
+                            Text(item.title)
+                        } else {
+                            Text(item.title)
+                                .contextMenu {
+                                    Button {
+                                        markAllEpisodesAsWatched()
+                                    } label: {
+                                        Label("Segna tutte le stagioni come Viste", systemImage: "checkmark.circle.fill")
+                                    }
+                                    Button(role: .destructive) {
+                                        resetAllProgress()
+                                    } label: {
+                                        Label("Reset progresso di tutte le stagioni", systemImage: "arrow.counterclockwise")
+                                    }
+                                }
+                        }
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.white)
                     if let source {
                         Text("Salvato da \(source.sourceName)")
                             .font(.caption)
@@ -149,6 +173,24 @@ struct ModuleLibraryDetailView: View {
                 .foregroundStyle(.white)
             }
             .disabled(isFetchingStream || resolvedService == nil)
+            .contextMenu {
+                if movieProgress < 0.95 {
+                    Button {
+                        ProgressManager.shared.markMovieAsWatched(movieId: item.id, title: item.title)
+                        movieProgress = 1.0
+                    } label: {
+                        Label("Segna come Completato", systemImage: "checkmark.circle")
+                    }
+                }
+                if movieProgress >= 0.05 {
+                    Button(role: .destructive) {
+                        ProgressManager.shared.resetMovieProgress(movieId: item.id, title: item.title)
+                        movieProgress = 0.0
+                    } label: {
+                        Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
+                    }
+                }
+            }
         }
         .listRowBackground(Color.white.opacity(0.06))
     }
@@ -191,23 +233,56 @@ struct ModuleLibraryDetailView: View {
 
     private func episodeRow(_ episode: EpisodeLink) -> some View {
         let seasonNumber = selectedSeasonIndex + 1
-        let isWatched = ProgressManager.shared.isEpisodeWatched(showId: item.id, seasonNumber: seasonNumber, episodeNumber: episode.number)
+        return ModuleEpisodeRow(
+            episode: episode,
+            showId: item.id,
+            seasonNumber: seasonNumber,
+            isFirstEpisodeOfSeries: seasonNumber == 1 && episode.number == 1,
+            isFetchingThisEpisode: isFetchingStream && fetchingEpisodeNumber == episode.number,
+            isDisabled: isFetchingStream || resolvedService == nil,
+            onPlay: { startStream(href: episode.href, seasonNumber: seasonNumber, episodeNumber: episode.number) },
+            onMarkAllPreviousWatched: { markAllPreviousAsWatched(seasonNumber: seasonNumber, episodeNumber: episode.number) }
+        )
+    }
 
-        return Button {
-            startStream(href: episode.href, seasonNumber: seasonNumber, episodeNumber: episode.number)
-        } label: {
-            HStack {
-                Image(systemName: isWatched ? "checkmark.circle.fill" : "play.circle")
-                    .foregroundStyle(isWatched ? .green : .white)
-                Text("Episodio \(episode.number)")
-                    .foregroundStyle(.white)
-                Spacer()
-                if isFetchingStream && fetchingEpisodeNumber == episode.number {
-                    ProgressView().scaleEffect(0.8)
-                }
+    /// Local equivalents of ProgressManager's own bulk helpers
+    /// (markPreviousEpisodesAsWatched / markAllSeriesEpisodesAsWatched /
+    /// MediaDetailView's resetAllSeriesProgress) — those all fetch earlier
+    /// seasons from TMDB by id, which would silently no-op for a module-only
+    /// item's synthetic id. `seasons` is already the module's own full
+    /// episode list fetched in loadEpisodes(), so there's no TMDB call
+    /// needed at all here.
+    private func markAllPreviousAsWatched(seasonNumber: Int, episodeNumber: Int) {
+        for s in 1..<seasonNumber {
+            let seasonIndex = s - 1
+            guard seasons.indices.contains(seasonIndex) else { continue }
+            for ep in seasons[seasonIndex] {
+                ProgressManager.shared.markEpisodeAsWatched(showId: item.id, seasonNumber: s, episodeNumber: ep.number)
             }
         }
-        .disabled(isFetchingStream || resolvedService == nil)
+        if episodeNumber > 1 {
+            for e in 1..<episodeNumber {
+                ProgressManager.shared.markEpisodeAsWatched(showId: item.id, seasonNumber: seasonNumber, episodeNumber: e)
+            }
+        }
+    }
+
+    private func markAllEpisodesAsWatched() {
+        for (index, season) in seasons.enumerated() {
+            let seasonNumber = index + 1
+            for episode in season {
+                ProgressManager.shared.markEpisodeAsWatched(showId: item.id, seasonNumber: seasonNumber, episodeNumber: episode.number)
+            }
+        }
+    }
+
+    private func resetAllProgress() {
+        for (index, season) in seasons.enumerated() {
+            let seasonNumber = index + 1
+            for episode in season {
+                ProgressManager.shared.resetEpisodeProgress(showId: item.id, seasonNumber: seasonNumber, episodeNumber: episode.number)
+            }
+        }
     }
 
     // MARK: - Loading
@@ -412,5 +487,86 @@ struct ModuleLibraryDetailView: View {
         pendingEpisodeNumber = targetEpisode
 
         return request
+    }
+}
+
+/// Same watched-state/progress refresh pattern as EpisodeRow.swift (its own
+/// @State refreshed via .onAppear and the .progressDataDidUpdate
+/// notification, not computed inline) so the checkmark and context menu here
+/// update immediately after playback ends or a menu action runs, not just on
+/// this screen's next full reload.
+private struct ModuleEpisodeRow: View {
+    let episode: EpisodeLink
+    let showId: Int
+    let seasonNumber: Int
+    let isFirstEpisodeOfSeries: Bool
+    let isFetchingThisEpisode: Bool
+    let isDisabled: Bool
+    let onPlay: () -> Void
+    let onMarkAllPreviousWatched: () -> Void
+
+    @State private var isWatched = false
+    @State private var episodeProgress: Double = 0.0
+
+    var body: some View {
+        Button(action: onPlay) {
+            HStack {
+                Image(systemName: isWatched ? "checkmark.circle.fill" : "play.circle")
+                    .foregroundStyle(isWatched ? .green : .white)
+                Text("Episodio \(episode.number)")
+                    .foregroundStyle(.white)
+                Spacer()
+                if isFetchingThisEpisode {
+                    ProgressView().scaleEffect(0.8)
+                }
+            }
+        }
+        .disabled(isDisabled)
+        .onAppear { refreshWatchedStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: .progressDataDidUpdate)) { _ in
+            refreshWatchedStatus()
+        }
+        .contextMenu {
+            if !isFirstEpisodeOfSeries {
+                Button {
+                    onMarkAllPreviousWatched()
+                } label: {
+                    Label("Segna tutti i Precedenti come Visti", systemImage: "checkmark.circle.fill")
+                }
+            }
+
+            if !isWatched {
+                Button {
+                    markAsCompleted()
+                } label: {
+                    Label("Segna come Completato", systemImage: "checkmark.circle")
+                }
+            }
+
+            if episodeProgress > 0 {
+                Button(role: .destructive) {
+                    resetProgress()
+                } label: {
+                    Label("Resetta i Progressi", systemImage: "arrow.counterclockwise")
+                }
+            }
+        }
+    }
+
+    private func refreshWatchedStatus() {
+        isWatched = ProgressManager.shared.isEpisodeWatched(showId: showId, seasonNumber: seasonNumber, episodeNumber: episode.number)
+        episodeProgress = ProgressManager.shared.getEpisodeProgress(showId: showId, seasonNumber: seasonNumber, episodeNumber: episode.number)
+    }
+
+    private func markAsCompleted() {
+        ProgressManager.shared.markEpisodeAsWatched(showId: showId, seasonNumber: seasonNumber, episodeNumber: episode.number)
+        isWatched = true
+        episodeProgress = 1.0
+    }
+
+    private func resetProgress() {
+        ProgressManager.shared.resetEpisodeProgress(showId: showId, seasonNumber: seasonNumber, episodeNumber: episode.number)
+        isWatched = false
+        episodeProgress = 0.0
     }
 }
