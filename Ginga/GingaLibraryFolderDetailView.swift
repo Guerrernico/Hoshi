@@ -51,6 +51,7 @@ struct GingaLibraryFolderDetailView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .scrollIndicators(.visible)
                 }
             } else {
                 ContentUnavailableCompat(

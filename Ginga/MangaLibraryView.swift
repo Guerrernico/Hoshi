@@ -45,6 +45,7 @@ struct MangaLibraryView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .scrollIndicators(.visible)
                 }
             }
             .navigationTitle("Manga")

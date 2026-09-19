@@ -121,6 +121,7 @@ struct GingaDetailView: View {
                 }
                 .padding()
             }
+            .scrollIndicators(.visible)
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

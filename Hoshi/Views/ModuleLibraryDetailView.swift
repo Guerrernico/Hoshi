@@ -74,6 +74,7 @@ struct ModuleLibraryDetailView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .scrollIndicators(.visible)
             }
         }
         .navigationTitle(item.title)

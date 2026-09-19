@@ -56,6 +56,7 @@ struct AnimeLibraryView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .scrollIndicators(.visible)
                 }
             }
             .navigationTitle("Anime")

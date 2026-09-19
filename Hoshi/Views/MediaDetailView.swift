@@ -151,12 +151,13 @@ struct MediaDetailView: View {
     }
 
     private var mainScrollView: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             LazyVStack(spacing: 0) {
                 heroSection
                 contentSection
             }
         }
+        .scrollIndicators(.visible)
         .ignoresSafeArea(edges: .top)
     }
 

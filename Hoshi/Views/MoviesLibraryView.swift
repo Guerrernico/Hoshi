@@ -56,6 +56,7 @@ struct MoviesLibraryView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .scrollIndicators(.visible)
                 }
             }
             .navigationTitle("Film e Serie TV")

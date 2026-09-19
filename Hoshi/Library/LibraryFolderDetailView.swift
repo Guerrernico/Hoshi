@@ -56,6 +56,7 @@ struct LibraryFolderDetailView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .scrollIndicators(.visible)
                 }
             } else {
                 ContentUnavailableCompat(

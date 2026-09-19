@@ -47,6 +47,7 @@ struct ComicsLibraryView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .scrollIndicators(.visible)
                 }
             }
             .navigationTitle("Comics")
