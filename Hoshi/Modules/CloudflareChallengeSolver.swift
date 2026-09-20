@@ -110,6 +110,50 @@ final class CloudflareChallengeSolver {
     }
 }
 
+extension CloudflareChallengeSolver {
+    func solve(url: URL) async -> Bool {
+        await withCheckedContinuation { continuation in
+            solve(url: url) { continuation.resume(returning: $0) }
+        }
+    }
+}
+
+/// The same challenge handling fetch/fetchv2 have, for the requests an Aidoku
+/// (.aix) source makes — those go through AidokuRunner's own networking, not
+/// the JS bridge, so they need their own way in. AidokuRunner sends
+/// requests via URLSession.shared (so a solved clearance cookie in
+/// HTTPCookieStorage.shared is already picked up) but with a default
+/// User-Agent that doesn't match the one the challenge was solved under —
+/// and Cloudflare only honors the cookie for the UA that earned it. Handed
+/// to `Source(url:interpreterConfig:)` as its `requestHandler`.
+enum CloudflareAwareNetwork {
+    static let requestHandler: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { request in
+        try await CloudflareAwareNetwork.send(request, afterChallenge: false)
+    }
+
+    private static func send(_ original: URLRequest, afterChallenge: Bool) async throws -> (Data, URLResponse) {
+        var request = original
+        if let host = request.url?.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
+            request.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        guard let url = request.url,
+              CloudflareChallenge.isChallenge(response: response as? HTTPURLResponse, body: data) else {
+            return (data, response)
+        }
+        if afterChallenge {
+            CloudflareChallengeSolver.shared.noteStillChallenged(url: url)
+            return (data, response)
+        }
+        guard await CloudflareChallengeSolver.shared.solve(url: url) else {
+            return (data, response)
+        }
+        return try await CloudflareAwareNetwork.send(original, afterChallenge: true)
+    }
+}
+
 /// One attempt at clearing one host. Everything here runs on the main thread.
 private final class CloudflareSolveSession: NSObject, WKNavigationDelegate {
     /// Kept under the modules' own 20s search timeout (see

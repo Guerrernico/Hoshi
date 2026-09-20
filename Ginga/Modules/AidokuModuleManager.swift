@@ -48,6 +48,13 @@ final class AidokuModuleManager: ObservableObject {
     /// run rather than per search/chapter/page call.
     private var loadedSourceCache: [String: AidokuRunner.Source] = [:]
 
+    /// Every source's HTTP requests go through this instead of AidokuRunner's
+    /// plain URLSession.shared default, so a site behind a Cloudflare
+    /// challenge gets solved automatically and retried (and keeps the
+    /// User-Agent its clearance cookie was earned under) — see
+    /// CloudflareAwareNetwork.
+    private static let interpreterConfig = InterpreterConfiguration(requestHandler: CloudflareAwareNetwork.requestHandler)
+
     private init() {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         sourcesDirectory = documents.appendingPathComponent("AidokuSources", isDirectory: true)
@@ -135,7 +142,7 @@ final class AidokuModuleManager: ObservableObject {
         // — an install that "succeeds" but whose Source silently fails to
         // construct later would be a much more confusing failure mode.
         do {
-            let source = try await AidokuRunner.Source(url: finalDir)
+            let source = try await AidokuRunner.Source(url: finalDir, interpreterConfig: Self.interpreterConfig)
             loadedSourceCache[key] = source
         } catch {
             try? fileManager.removeItem(at: finalDir)
@@ -176,9 +183,28 @@ final class AidokuModuleManager: ObservableObject {
     func loadedSource(for key: String) async throws -> AidokuRunner.Source {
         if let cached = loadedSourceCache[key] { return cached }
         let dir = sourcesDirectory.appendingPathComponent(key, isDirectory: true)
-        let source = try await AidokuRunner.Source(url: dir)
+        let source = try await AidokuRunner.Source(url: dir, interpreterConfig: Self.interpreterConfig)
         loadedSourceCache[key] = source
         return source
+    }
+
+    /// The site a source scrapes (source.json's `info.url`, else the first
+    /// of `info.urls`) — what a Cloudflare challenge has to be solved on.
+    /// Read leniently with JSONSerialization rather than added to the
+    /// Codable manifest struct below, so an unexpected shape here can never
+    /// break installing a source.
+    func siteURL(forKey key: String) -> URL? {
+        let manifest = sourcesDirectory
+            .appendingPathComponent(key, isDirectory: true)
+            .appendingPathComponent("source.json")
+        guard let data = try? Data(contentsOf: manifest),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let info = root["info"] as? [String: Any] else {
+            return nil
+        }
+        if let single = info["url"] as? String, let url = URL(string: single) { return url }
+        if let list = info["urls"] as? [String], let first = list.first, let url = URL(string: first) { return url }
+        return nil
     }
 
     // MARK: - Search

@@ -310,6 +310,8 @@ private struct AidokuModuleRow: View {
     let source: AidokuInstalledSource
     @ObservedObject var aidokuManager: AidokuModuleManager
 
+    @State private var showingCloudflareSolver = false
+
     private var isSourceActive: Bool {
         aidokuManager.installedSources.first(where: { $0.key == source.key })?.isActive ?? source.isActive
     }
@@ -333,6 +335,19 @@ private struct AidokuModuleRow: View {
 
             Spacer()
 
+            // Solved automatically and invisibly whenever a request hits a
+            // Cloudflare challenge (see CloudflareAwareNetwork) — this is
+            // for the kind that needs a human (a checkbox to tick): opens a
+            // real, visible WebView on the source's site, and the cookie and
+            // User-Agent it earns are what the source's requests then use.
+            Button {
+                showingCloudflareSolver = true
+            } label: {
+                Image(systemName: "shield.checkerboard")
+                    .foregroundStyle(.gray)
+            }
+            .buttonStyle(.plain)
+
             if isSourceActive {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(HoshiPalette.uiAccent)
@@ -342,6 +357,11 @@ private struct AidokuModuleRow: View {
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.2)) {
                 aidokuManager.setActive(key: source.key, isActive: !isSourceActive)
+            }
+        }
+        .sheet(isPresented: $showingCloudflareSolver) {
+            if let siteURL = aidokuManager.siteURL(forKey: source.key) {
+                CloudflareSolverView(url: siteURL, siteName: source.name) {}
             }
         }
     }
