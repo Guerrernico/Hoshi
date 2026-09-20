@@ -93,6 +93,11 @@ struct GingaDetailView: View {
     @State private var candidateGroups: [GingaModuleCandidateGroup] = []
     @State private var showingTitlePicker = false
 
+    /// The cover as a page background (see GingaCoverTint/GingaCoverImageLayer
+    /// below) — purely decorative, nothing else on the page reads these.
+    @State private var coverImage: UIImage?
+    @State private var coverTint: Color = HoshiPalette.accent
+
     /// What's actually sent to the modules — starts as `title` (AniList's/
     /// Comic Vine's own) but can be overridden, same idea as
     /// ModulesSearchResultsSheet's title editor on the anime side: the
@@ -118,7 +123,10 @@ struct GingaDetailView: View {
 
     var body: some View {
         ZStack {
-            GingaCoverBackdrop(coverURL: coverURL)
+            // The color the cover fades into stays put behind everything; the
+            // cover itself is a background of the scrolling content below, so
+            // it scrolls away with the page the way MediaDetailView's does.
+            GingaCoverTint(tint: coverTint, isActive: coverImage != nil)
                 .ignoresSafeArea()
 
             ScrollView {
@@ -128,8 +136,12 @@ struct GingaDetailView: View {
                     chaptersSection
                 }
                 .padding()
+                .background(alignment: .top) {
+                    GingaCoverImageLayer(image: coverImage)
+                }
             }
             .scrollIndicators(.visible)
+            .task(id: coverURL) { await loadCoverBackdrop() }
             // Attached here, to just the scroll view, rather than added onto
             // the long modifier chain below — that one is already close to
             // what the type checker will solve in reasonable time.
@@ -388,6 +400,23 @@ struct GingaDetailView: View {
     private func applyTitleChoice(group: GingaModuleCandidateGroup, candidate: GingaModuleCandidate?) {
         GingaModuleChoiceStore.shared.setChoice(candidate?.choice, kind: kind, itemId: itemId, moduleId: group.id)
         Task { await searchModules() }
+    }
+
+    /// Fetches the cover (already in URLSession's cache from the header's own
+    /// AsyncImage) and derives the tint the page background fades into. Silent
+    /// on any failure — the page just keeps its usual HoshiBackground.
+    private func loadCoverBackdrop() async {
+        guard let coverURL, let url = URL(string: coverURL),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let loaded = UIImage(data: data) else { return }
+
+        let color = GingaCoverTint.darkTint(from: Color.ambientColor(from: loaded, prioritizeBottom: false))
+        await MainActor.run {
+            withAnimation(.easeIn(duration: 0.4)) {
+                coverImage = loaded
+                coverTint = color
+            }
+        }
     }
 
     @ViewBuilder
@@ -802,71 +831,35 @@ struct GingaDetailView: View {
     }
 }
 
-/// Purely decorative background for the info page — the title's cover, dimmed
-/// and faded out toward a color taken from the cover itself, the same idea as
-/// MediaDetailView's backdrop (whose whole-screen tint also comes from
-/// Color.ambientColor(from:)). Sits behind the ScrollView; nothing about the
-/// page's own layout depends on it, and until the cover has loaded (or if it
-/// never does) the page just shows the usual HoshiBackground.
-///
-/// Kept deliberately quiet so it never fights the text on top: the image is
-/// low-opacity with an extra dark layer over it (manga covers are often
-/// mostly white, which at even modest opacity would wash out white text),
-/// and the tint is capped to a dark brightness for the same reason — Color.
-/// ambientColor(from:) was tuned for photographic backdrops, and on a pale
-/// cover would otherwise come out light.
-private struct GingaCoverBackdrop: View {
-    let coverURL: String?
+// MARK: - Cover background
+//
+// Purely decorative, in the spirit of MediaDetailView's backdrop: the title's
+// cover, dimmed and faded out toward a color taken from the cover itself
+// (Color.ambientColor(from:), which tints that page's whole screen too). Two
+// layers, because they behave differently: GingaCoverTint is the fixed
+// color behind everything, while GingaCoverImageLayer is a background of the
+// scrolling content so the cover scrolls away with the page. Nothing about
+// the page's own layout depends on either, and until the cover has loaded
+// (or if it never does) the page just shows the usual HoshiBackground.
+//
+// Kept deliberately quiet so it never fights the text on top: the image is
+// low-opacity with an extra dark layer over it (manga covers are often
+// mostly white, which at even modest opacity would wash out white text), and
+// the tint is capped to a dark brightness for the same reason —
+// ambientColor(from:) was tuned for photographic backdrops and comes out
+// light on a pale cover.
 
-    @State private var image: UIImage?
-    @State private var tint: Color = HoshiPalette.accent
-
-    private let imageHeight: CGFloat = 440
-    private let imageOpacity: Double = 0.4
+private struct GingaCoverTint: View {
+    let tint: Color
+    let isActive: Bool
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack {
             HoshiBackground()
 
-            if let image {
+            if isActive {
                 tint.opacity(0.88)
-
-                Color.clear
-                    .frame(height: imageHeight)
-                    .overlay(
-                        Image(uiImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    )
-                    .clipped()
-                    .overlay(Color.black.opacity(0.25))
-                    .opacity(imageOpacity)
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0.0),
-                                .init(color: .black, location: 0.3),
-                                .init(color: .clear, location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-            }
-        }
-        .task(id: coverURL) { await loadCover() }
-    }
-
-    private func loadCover() async {
-        guard let coverURL, let url = URL(string: coverURL),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let loaded = UIImage(data: data) else { return }
-
-        let color = Self.darkTint(from: Color.ambientColor(from: loaded, prioritizeBottom: false))
-        await MainActor.run {
-            withAnimation(.easeIn(duration: 0.4)) {
-                image = loaded
-                tint = color
+                    .transition(.opacity)
             }
         }
     }
@@ -875,7 +868,7 @@ private struct GingaCoverBackdrop: View {
     /// result (a black-and-white or mostly-white cover has no meaningful hue
     /// to keep) falls back to the app's own purple instead of an arbitrary
     /// tint.
-    private static func darkTint(from color: Color) -> Color {
+    static func darkTint(from color: Color) -> Color {
         var hue: CGFloat = 0
         var saturation: CGFloat = 0
         var brightness: CGFloat = 0
@@ -889,6 +882,56 @@ private struct GingaCoverBackdrop: View {
             saturation: Double(min(max(saturation, 0.35), 0.85)),
             brightness: Double(min(brightness, 0.34))
         )
+    }
+}
+
+private struct GingaCoverImageLayer: View {
+    let image: UIImage?
+
+    private let imageHeight: CGFloat = 440
+    private let imageOpacity: Double = 0.4
+
+    /// How far above the scrolling content's own top edge the image reaches,
+    /// so it runs up under the status bar and navigation bar to the very top
+    /// of the screen (the content itself starts below them). The window's top
+    /// inset plus a navigation bar's height — deliberately a little generous,
+    /// since anything that lands above the screen edge is simply off-screen.
+    private var topExtension: CGFloat {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+        return (window?.safeAreaInsets.top ?? 0) + 50
+    }
+
+    var body: some View {
+        if let image {
+            let extra = topExtension
+            Color.clear
+                .frame(height: imageHeight + extra)
+                .overlay(
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                )
+                .clipped()
+                .overlay(Color.black.opacity(0.25))
+                .opacity(imageOpacity)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.3),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .offset(y: -extra)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
     }
 }
 
