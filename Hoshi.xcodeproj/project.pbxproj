@@ -47,6 +47,7 @@
 		AA0000000000000000000091 /* ServiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000092 /* ServiceStore.swift */; };
 		AA0000000000000000000093 /* ServiceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000094 /* ServiceManager.swift */; };
 		AA0000000000000000000630 /* ModuleStreamResolving.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000631 /* ModuleStreamResolving.swift */; };
+		AA0000000000000000000660 /* CloudflareChallengeSolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000661 /* CloudflareChallengeSolver.swift */; };
 		AA0000000000000000000095 /* FeaturedModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000096 /* FeaturedModules.swift */; };
 		AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000099 /* ServiceModels.xcdatamodeld */; };
 		AA0000000000000000000104 /* ModulesManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000105 /* ModulesManagementView.swift */; };
@@ -169,6 +170,7 @@
 		AA0000000000000000000092 /* ServiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000094 /* ServiceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000631 /* ModuleStreamResolving.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleStreamResolving.swift; sourceTree = "<group>"; };
+		AA0000000000000000000661 /* CloudflareChallengeSolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareChallengeSolver.swift; sourceTree = "<group>"; };
 		AA0000000000000000000096 /* FeaturedModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedModules.swift; sourceTree = "<group>"; };
 		AA0000000000000000000098 /* ServiceModels.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = ServiceModels.xcdatamodel; sourceTree = "<group>"; };
 		AA0000000000000000000105 /* ModulesManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModulesManagementView.swift; sourceTree = "<group>"; };
@@ -368,6 +370,7 @@
 				AA0000000000000000000092 /* ServiceStore.swift */,
 				AA0000000000000000000094 /* ServiceManager.swift */,
 				AA0000000000000000000631 /* ModuleStreamResolving.swift */,
+				AA0000000000000000000661 /* CloudflareChallengeSolver.swift */,
 				AA0000000000000000000096 /* FeaturedModules.swift */,
 				AA0000000000000000000099 /* ServiceModels.xcdatamodeld */,
 			);
@@ -647,6 +650,7 @@
 				AA0000000000000000000091 /* ServiceStore.swift in Sources */,
 				AA0000000000000000000093 /* ServiceManager.swift in Sources */,
 				AA0000000000000000000630 /* ModuleStreamResolving.swift in Sources */,
+				AA0000000000000000000660 /* CloudflareChallengeSolver.swift in Sources */,
 				AA0000000000000000000095 /* FeaturedModules.swift in Sources */,
 				AA0000000000000000000097 /* ServiceModels.xcdatamodeld in Sources */,
 				AA0000000000000000000104 /* ModulesManagementView.swift in Sources */,
