@@ -22,6 +22,7 @@
 
 import AidokuRunner
 import SwiftUI
+import UIKit
 
 /// A single chapter can come from either kind of module — a plain JS one
 /// (MangaJSController, a URL string) or an Aidoku .aix one (AidokuRunner,
@@ -117,7 +118,8 @@ struct GingaDetailView: View {
 
     var body: some View {
         ZStack {
-            HoshiBackground()
+            GingaCoverBackdrop(coverURL: coverURL)
+                .ignoresSafeArea()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -797,6 +799,96 @@ struct GingaDetailView: View {
             .filter { $0.score >= 0.3 }
             .max { $0.score < $1.score }?
             .item
+    }
+}
+
+/// Purely decorative background for the info page — the title's cover, dimmed
+/// and faded out toward a color taken from the cover itself, the same idea as
+/// MediaDetailView's backdrop (whose whole-screen tint also comes from
+/// Color.ambientColor(from:)). Sits behind the ScrollView; nothing about the
+/// page's own layout depends on it, and until the cover has loaded (or if it
+/// never does) the page just shows the usual HoshiBackground.
+///
+/// Kept deliberately quiet so it never fights the text on top: the image is
+/// low-opacity with an extra dark layer over it (manga covers are often
+/// mostly white, which at even modest opacity would wash out white text),
+/// and the tint is capped to a dark brightness for the same reason — Color.
+/// ambientColor(from:) was tuned for photographic backdrops, and on a pale
+/// cover would otherwise come out light.
+private struct GingaCoverBackdrop: View {
+    let coverURL: String?
+
+    @State private var image: UIImage?
+    @State private var tint: Color = HoshiPalette.accent
+
+    private let imageHeight: CGFloat = 440
+    private let imageOpacity: Double = 0.4
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            HoshiBackground()
+
+            if let image {
+                tint.opacity(0.88)
+
+                Color.clear
+                    .frame(height: imageHeight)
+                    .overlay(
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    )
+                    .clipped()
+                    .overlay(Color.black.opacity(0.25))
+                    .opacity(imageOpacity)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0.0),
+                                .init(color: .black, location: 0.3),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+            }
+        }
+        .task(id: coverURL) { await loadCover() }
+    }
+
+    private func loadCover() async {
+        guard let coverURL, let url = URL(string: coverURL),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let loaded = UIImage(data: data) else { return }
+
+        let color = Self.darkTint(from: Color.ambientColor(from: loaded, prioritizeBottom: false))
+        await MainActor.run {
+            withAnimation(.easeIn(duration: 0.4)) {
+                image = loaded
+                tint = color
+            }
+        }
+    }
+
+    /// Caps `color` to a dark brightness while keeping its hue. A near-grey
+    /// result (a black-and-white or mostly-white cover has no meaningful hue
+    /// to keep) falls back to the app's own purple instead of an arbitrary
+    /// tint.
+    private static func darkTint(from color: Color) -> Color {
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha),
+              saturation >= 0.1 else {
+            return HoshiPalette.accent
+        }
+        return Color(
+            hue: Double(hue),
+            saturation: Double(min(max(saturation, 0.35), 0.85)),
+            brightness: Double(min(brightness, 0.34))
+        )
     }
 }
 
