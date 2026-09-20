@@ -59,15 +59,14 @@ struct MangaPageRef: Identifiable, Hashable {
 /// page is fetched with the exact same (possibly-signed) request the
 /// reader itself would have used.
 func buildPageRequest(for page: MangaPageRef) async -> URLRequest? {
-    guard var request = await basePageRequest(for: page) else { return nil }
+    guard let request = await basePageRequest(for: page) else { return nil }
     // A page image can live on the same Cloudflare-protected host the source
-    // itself scrapes, whose clearance cookie is only honored for the UA it
-    // was earned under — same override fetch/fetchv2 and the Aidoku request
-    // handler apply. A no-op for any host that's never had a challenge solved.
-    if let host = request.url?.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
-        request.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
-    }
-    return request
+    // itself scrapes — its clearance cookie is only honored for the UA it
+    // was earned under, and is sent explicitly rather than trusted to
+    // URLSession's own cookie matching. The same preparation every Aidoku
+    // source request gets (see CloudflareRequestPreparer), and what
+    // Aidoku's own getModifiedImageRequest does for images.
+    return await CloudflareRequestPreparer.prepare(request)
 }
 
 private func basePageRequest(for page: MangaPageRef) async -> URLRequest? {

@@ -86,6 +86,9 @@ struct CloudflareSolverView: View {
                 DispatchQueue.main.async { completion() }
                 return
             }
+            // Any clearance cookie stored earlier goes first, so the new one
+            // isn't sent alongside a stale one (same as the automatic solver).
+            CloudflareChallenge.clearStoredClearance(forHost: host)
             for cookie in cookies where host.hasSuffix(cookie.domain) || cookie.domain.hasSuffix(host) {
                 HTTPCookieStorage.shared.setCookie(cookie)
             }
