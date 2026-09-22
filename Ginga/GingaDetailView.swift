@@ -247,19 +247,18 @@ struct GingaDetailView: View {
 
                 infoDetailsBox
 
-                // The Spacer + matching the image's own height (coverHeight,
-                // via minHeight below) is what pushes this down to align its
-                // bottom edge with the cover's bottom edge, instead of just
-                // sitting right under the library button. A few points of
-                // bottom padding after the button row keep it from sitting
-                // flush against the very bottom, so it reads as sitting on
-                // the same line as the cover's edge rather than past it.
-                Spacer(minLength: 4)
+                // No Spacer here anymore — that pushed this row all the way
+                // down to the cover's bottom edge, which read as too low.
+                // It now just follows infoDetailsBox with the VStack's own
+                // ordinary spacing; frame(minHeight: coverHeight,
+                // alignment: .top) below still keeps the column at least as
+                // tall as the cover, but with nothing flexible left inside
+                // it, any slack lands as blank space after this row instead
+                // of pulling it down to fill it.
                 HStack(spacing: 8) {
                     continueReadingButtonCompact
                     downloadChaptersButton
                 }
-                .padding(.bottom, 6)
             }
             .frame(minHeight: coverHeight, alignment: .top)
         }
@@ -271,17 +270,25 @@ struct GingaDetailView: View {
     /// (`hoshiFrostedBackground()` + a rounded-rect clip), just around this
     /// section's existing content/formatting rather than DetailRow's
     /// label/value layout, which wouldn't fit this narrow a column anyway.
+    ///
+    /// Author gets its own line; year and ongoing/finished share the second
+    /// one (`extraInfo.firstLineText`/`statusLineText` put the year on the
+    /// author's line instead, which is what this deliberately doesn't use) —
+    /// requested so a title with no author collapses to a single line here
+    /// instead of always reserving two.
     @ViewBuilder
     private var infoDetailsBox: some View {
-        if extraInfo?.firstLineText != nil || extraInfo?.statusLineText != nil || !(extraInfo?.tags ?? []).isEmpty {
+        let secondLine = [extraInfo?.yearRangeText, extraInfo?.statusLineText].compactMap { $0 }.joined(separator: " · ")
+
+        if extraInfo?.author != nil || !secondLine.isEmpty || !(extraInfo?.tags ?? []).isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                if let firstLine = extraInfo?.firstLineText {
-                    Text(firstLine)
+                if let author = extraInfo?.author {
+                    Text(author)
                         .font(.caption)
                         .foregroundStyle(.gray)
                 }
-                if let statusLine = extraInfo?.statusLineText {
-                    Text(statusLine)
+                if !secondLine.isEmpty {
+                    Text(secondLine)
                         .font(.caption)
                         .foregroundStyle(.gray)
                 }
@@ -334,7 +341,7 @@ struct GingaDetailView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill")
-                    Text(hasReadAnyChapter ? "Continua a leggere" : "Inizia a leggere")
+                    Text(hasReadAnyChapter ? "Riprendi" : "Inizia a leggere")
                         .fontWeight(.semibold)
                 }
                 .font(.subheadline)
