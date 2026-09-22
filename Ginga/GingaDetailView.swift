@@ -112,6 +112,12 @@ struct GingaDetailView: View {
     private var chapterWord: String { kind == .manga ? "Capitolo" : "Numero" }
     private var chaptersWord: String { kind == .manga ? "Capitoli" : "Numeri" }
 
+    /// Cover size in `header` — kept as named constants since `coverHeight`
+    /// is also the info column's own `minHeight` (see header's own comment
+    /// on why those two have to match).
+    private let coverWidth: CGFloat = 130
+    private let coverHeight: CGFloat = 195
+
     init(itemId: Int, title: String, coverURL: String?, statusText: String?, kind: GingaModuleKind) {
         self.itemId = itemId
         self.title = title
@@ -196,7 +202,7 @@ struct GingaDetailView: View {
                         .overlay(Image(systemName: kind == .manga ? "book" : "text.book.closed").foregroundStyle(.white.opacity(0.4)))
                 }
             }
-            .frame(width: 110, height: 165)
+            .frame(width: coverWidth, height: coverHeight)
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 8) {
@@ -241,17 +247,21 @@ struct GingaDetailView: View {
 
                 infoDetailsBox
 
-                // The Spacer + matching the image's own height is what
-                // pushes this down to align its bottom edge with the
-                // cover's bottom edge, instead of just sitting right
-                // under the library button.
+                // The Spacer + matching the image's own height (coverHeight,
+                // via minHeight below) is what pushes this down to align its
+                // bottom edge with the cover's bottom edge, instead of just
+                // sitting right under the library button. A few points of
+                // bottom padding after the button row keep it from sitting
+                // flush against the very bottom, so it reads as sitting on
+                // the same line as the cover's edge rather than past it.
                 Spacer(minLength: 4)
                 HStack(spacing: 8) {
                     continueReadingButtonCompact
                     downloadChaptersButton
                 }
+                .padding(.bottom, 6)
             }
-            .frame(minHeight: 165, alignment: .top)
+            .frame(minHeight: coverHeight, alignment: .top)
         }
     }
 

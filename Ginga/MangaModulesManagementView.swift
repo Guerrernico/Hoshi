@@ -335,11 +335,10 @@ private struct AidokuModuleRow: View {
 
             Spacer()
 
-            // Solved automatically and invisibly whenever a request hits a
-            // Cloudflare challenge (see CloudflareAwareNetwork) — this is
-            // for the kind that needs a human (a checkbox to tick): opens a
-            // real, visible WebView on the source's site, and the cookie and
-            // User-Agent it earns are what the source's requests then use.
+            // The only way a Cloudflare challenge on this source's site
+            // gets solved — opens a real, visible WebView on it, and the
+            // cookie and User-Agent it earns are what the source's
+            // requests then use (see CloudflareAwareNetwork).
             Button {
                 showingCloudflareSolver = true
             } label: {

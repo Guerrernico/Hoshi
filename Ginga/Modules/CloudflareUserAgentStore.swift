@@ -6,14 +6,15 @@
 //  the challenge was solved under — present it again with a different UA
 //  and Cloudflare treats the request as a different client and re-issues
 //  the challenge instead of granting access, rather than actually
-//  rejecting the cookie outright. Whoever solves a host's challenge
-//  (CloudflareSolverView by hand, CloudflareChallengeSolver automatically)
-//  stores the real WKWebView UA it was solved under here; fetch/fetchv2 in
-//  JavaScriptCore+Extensions.swift check it for the request's host and use
-//  it in place of the app's usual rotating User-Agent when present — a
-//  no-op for every host that's never been through a solver, so this
-//  doesn't touch the anime/video module engine's own already-working
-//  behavior.
+//  rejecting the cookie outright. Solving a host's challenge only ever
+//  happens by hand, in the module row's shield-button WebView
+//  (CloudflareSolverView) — which stores the real WKWebView UA it was
+//  solved under here; fetch/fetchv2 in JavaScriptCore+Extensions.swift (and
+//  CloudflareRequestPreparer, for Aidoku .aix sources) check it for the
+//  request's host and use it in place of the app's usual rotating
+//  User-Agent when present — a no-op for every host that's never been
+//  through the solver, so this doesn't touch the anime/video module
+//  engine's own already-working behavior.
 //
 //  Persisted to UserDefaults rather than held only in memory: the cookie
 //  itself survives an app relaunch (HTTPCookieStorage keeps it on disk

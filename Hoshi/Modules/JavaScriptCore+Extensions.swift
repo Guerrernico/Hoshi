@@ -50,9 +50,18 @@ extension JSContext {
                     request.setValue(value, forHTTPHeaderField: key)
                 }
             }
-            let baseRequest = request
-
-            let deliver: (Data?, Error?) -> Void = { data, error in
+            // Overrides URLSession.custom's default (fake, rotating)
+            // User-Agent for a host whose Cloudflare challenge has been
+            // solved by hand (the module row's shield button, see
+            // CloudflareSolverView) — its clearance cookie is only honored
+            // by Cloudflare on requests presenting the same UA it was
+            // solved under. A no-op for every other host, since the store
+            // is empty for them. No automatic challenge-solving here: a
+            // challenge response is just handed back to the module as-is.
+            if let host = url.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
+                request.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
+            }
+            let task = URLSession.custom.dataTask(with: request) { data, _, error in
                 if let error = error {
                     Logger.shared.log("Network error in fetchNativeFunction: \(error.localizedDescription)", type: "Error")
                     reject.call(withArguments: [error.localizedDescription])
@@ -70,45 +79,7 @@ extension JSContext {
                     reject.call(withArguments: ["Unable to decode data"])
                 }
             }
-
-            // A Cloudflare challenge response is solved in an invisible
-            // WebView and the request retried once (see
-            // CloudflareChallengeSolver) — a module never sees the
-            // challenge unless it can't be passed automatically.
-            func execute(afterChallenge: Bool) {
-                var attempt = baseRequest
-                // Overrides URLSession.custom's default (fake, rotating)
-                // User-Agent for a host a Cloudflare challenge has been
-                // solved on — its clearance cookie is only honored by
-                // Cloudflare on requests presenting the same UA it was
-                // solved under. A no-op for every other host, since the
-                // store is empty for them. Read fresh on every attempt, so
-                // the retry picks up the UA the solve just stored.
-                if let host = url.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
-                    attempt.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
-                }
-                let task = URLSession.custom.dataTask(with: attempt) { data, response, error in
-                    if error == nil,
-                       CloudflareChallenge.isChallenge(response: response as? HTTPURLResponse, body: data) {
-                        if afterChallenge {
-                            CloudflareChallengeSolver.shared.noteStillChallenged(url: url)
-                        } else {
-                            CloudflareChallengeSolver.shared.solve(url: url) { solved in
-                                if solved {
-                                    execute(afterChallenge: true)
-                                } else {
-                                    deliver(data, error)
-                                }
-                            }
-                            return
-                        }
-                    }
-                    deliver(data, error)
-                }
-                task.resume()
-            }
-
-            execute(afterChallenge: false)
+            task.resume()
         }
         self.setObject(fetchNativeFunction, forKeyedSubscript: "fetchNative" as NSString)
 
@@ -232,7 +203,14 @@ extension JSContext {
                 }
             }
 
-            let baseRequest = request
+            // Cloudflare only honors a solved clearance cookie on requests
+            // presenting the same UA the challenge was solved under — see
+            // the same override in setupNativeFetch's plain fetch() above.
+            // No automatic challenge-solving here: a challenge response is
+            // just handed back to the module as-is.
+            if let host = url.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
+                request.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
+            }
 
             let callResolve: ([String: Any]) -> Void = { dict in
                 DispatchQueue.main.async {
@@ -244,7 +222,23 @@ extension JSContext {
                 }
             }
 
-            func deliver(data: Data, response: URLResponse?) {
+            let session = URLSession.fetchData(allowRedirects: redirect.boolValue)
+
+            let task = session.downloadTask(with: request) { tempFileURL, response, error in
+                defer { session.finishTasksAndInvalidate() }
+
+                if let error = error {
+                    Logger.shared.log("Network error in fetchV2NativeFunction: \(error.localizedDescription)", type: "Error")
+                    callResolve(["error": error.localizedDescription])
+                    return
+                }
+
+                guard let tempFileURL = tempFileURL else {
+                    Logger.shared.log("No data in response", type: "Error")
+                    callResolve(["error": "No data"])
+                    return
+                }
+
                 var safeHeaders: [String: String] = [:]
                 if let httpResponse = response as? HTTPURLResponse {
                     for (key, value) in httpResponse.allHeaderFields {
@@ -266,94 +260,35 @@ extension JSContext {
                     "body": ""
                 ]
 
-                if data.count > 10_000_000 {
-                    Logger.shared.log("Response exceeds maximum size", type: "Error")
-                    callResolve(["error": "Response exceeds maximum size"])
-                    return
-                }
+                do {
+                    let data = try Data(contentsOf: tempFileURL)
 
-                if let text = String(data: data, encoding: textEncoding) {
-                    responseDict["body"] = text
-                    callResolve(responseDict)
-                } else {
-                    Logger.shared.log("Unable to decode data with encoding \(encoding ?? "utf-8"), trying UTF-8 fallback", type: "Warning")
-                    if let fallbackText = String(data: data, encoding: .utf8) {
-                        responseDict["body"] = fallbackText
+                    if data.count > 10_000_000 {
+                        Logger.shared.log("Response exceeds maximum size", type: "Error")
+                        callResolve(["error": "Response exceeds maximum size"])
+                        return
+                    }
+
+                    if let text = String(data: data, encoding: textEncoding) {
+                        responseDict["body"] = text
                         callResolve(responseDict)
                     } else {
-                        Logger.shared.log("Unable to decode data to text with any encoding", type: "Error")
-                        callResolve(responseDict)
-                    }
-                }
-            }
-
-            // A Cloudflare challenge response is solved in an invisible
-            // WebView and the request retried once (see
-            // CloudflareChallengeSolver) — the module only sees the
-            // challenge if it can't be passed automatically. The body is
-            // read into memory before deciding, since the downloaded file is
-            // deleted the moment this completion handler returns and a
-            // failed solve still has to hand the original response back.
-            func execute(afterChallenge: Bool) {
-                var attempt = baseRequest
-                // Cloudflare only honors a solved clearance cookie on
-                // requests presenting the same UA the challenge was solved
-                // under, not fetchv2's usual fake, rotating one — see the
-                // same override in setupNativeFetch's plain fetch() above.
-                // Read fresh on every attempt, so the retry picks up the UA
-                // the solve just stored.
-                if let host = url.host, let solvedUserAgent = CloudflareUserAgentStore.userAgent(forHost: host) {
-                    attempt.setValue(solvedUserAgent, forHTTPHeaderField: "User-Agent")
-                }
-
-                let session = URLSession.fetchData(allowRedirects: redirect.boolValue)
-
-                let task = session.downloadTask(with: attempt) { tempFileURL, response, error in
-                    defer { session.finishTasksAndInvalidate() }
-
-                    if let error = error {
-                        Logger.shared.log("Network error in fetchV2NativeFunction: \(error.localizedDescription)", type: "Error")
-                        callResolve(["error": error.localizedDescription])
-                        return
-                    }
-
-                    guard let tempFileURL = tempFileURL else {
-                        Logger.shared.log("No data in response", type: "Error")
-                        callResolve(["error": "No data"])
-                        return
-                    }
-
-                    let data: Data
-                    do {
-                        data = try Data(contentsOf: tempFileURL)
-                    } catch {
-                        Logger.shared.log("Error reading downloaded file: \(error.localizedDescription)", type: "Error")
-                        callResolve(["error": "Error reading downloaded file"])
-                        return
-                    }
-
-                    if let httpResponse = response as? HTTPURLResponse,
-                       CloudflareChallenge.isChallenge(response: httpResponse, body: data) {
-                        if afterChallenge {
-                            CloudflareChallengeSolver.shared.noteStillChallenged(url: url)
+                        Logger.shared.log("Unable to decode data with encoding \(encoding ?? "utf-8"), trying UTF-8 fallback", type: "Warning")
+                        if let fallbackText = String(data: data, encoding: .utf8) {
+                            responseDict["body"] = fallbackText
+                            callResolve(responseDict)
                         } else {
-                            CloudflareChallengeSolver.shared.solve(url: url) { solved in
-                                if solved {
-                                    execute(afterChallenge: true)
-                                } else {
-                                    deliver(data: data, response: response)
-                                }
-                            }
-                            return
+                            Logger.shared.log("Unable to decode data to text with any encoding", type: "Error")
+                            callResolve(responseDict)
                         }
                     }
 
-                    deliver(data: data, response: response)
+                } catch {
+                    Logger.shared.log("Error reading downloaded file: \(error.localizedDescription)", type: "Error")
+                    callResolve(["error": "Error reading downloaded file"])
                 }
-                task.resume()
             }
-
-            execute(afterChallenge: false)
+            task.resume()
         }
 
         self.setObject(fetchV2NativeFunction, forKeyedSubscript: "fetchV2Native" as NSString)
