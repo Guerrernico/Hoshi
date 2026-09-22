@@ -239,6 +239,32 @@ struct GingaDetailView: View {
                 }
                 .buttonStyle(.plain)
 
+                infoDetailsBox
+
+                // The Spacer + matching the image's own height is what
+                // pushes this down to align its bottom edge with the
+                // cover's bottom edge, instead of just sitting right
+                // under the library button.
+                Spacer(minLength: 4)
+                HStack(spacing: 8) {
+                    continueReadingButtonCompact
+                    downloadChaptersButton
+                }
+            }
+            .frame(minHeight: 165, alignment: .top)
+        }
+    }
+
+    /// Author/year/status/tags — everything `extraInfo` carries except the
+    /// synopsis (see synopsisSection below, kept as plain text on its own) —
+    /// boxed the same way MediaDetailView's own "Dettagli" card is
+    /// (`hoshiFrostedBackground()` + a rounded-rect clip), just around this
+    /// section's existing content/formatting rather than DetailRow's
+    /// label/value layout, which wouldn't fit this narrow a column anyway.
+    @ViewBuilder
+    private var infoDetailsBox: some View {
+        if extraInfo?.firstLineText != nil || extraInfo?.statusLineText != nil || !(extraInfo?.tags ?? []).isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
                 if let firstLine = extraInfo?.firstLineText {
                     Text(firstLine)
                         .font(.caption)
@@ -252,18 +278,11 @@ struct GingaDetailView: View {
                 if let tags = extraInfo?.tags, !tags.isEmpty {
                     GingaTagsRow(tags: tags)
                 }
-
-                // The Spacer + matching the image's own height is what
-                // pushes this down to align its bottom edge with the
-                // cover's bottom edge, instead of just sitting right
-                // under the library button.
-                Spacer(minLength: 4)
-                HStack(spacing: 8) {
-                    continueReadingButtonCompact
-                    downloadChaptersButton
-                }
             }
-            .frame(minHeight: 165, alignment: .top)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hoshiFrostedBackground()
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 

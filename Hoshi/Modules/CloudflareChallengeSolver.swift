@@ -254,14 +254,27 @@ enum CloudflareAwareNetwork {
 
 /// One attempt at clearing one host. Everything here runs on the main thread.
 private final class CloudflareSolveSession: NSObject, WKNavigationDelegate, UIAdaptivePresentationControllerDelegate {
-    /// How long the invisible WebView gets before giving up — doesn't apply
-    /// once the popup is up, since a person is then in charge of how long
-    /// it takes.
-    private static let hiddenTimeout: TimeInterval = 14
-    /// A challenge that's still on screen after this long is taken to need
-    /// a human (Aidoku waits 3-6s before checking; a non-interactive one
-    /// usually clears within ~5s, so this avoids flashing the popup for it).
-    private static let popupDelay: TimeInterval = 5
+    /// How long the invisible WebView gets before the popup is shown
+    /// unconditionally (see poll()) — a non-interactive challenge usually
+    /// clears within ~5s on its own, so this avoids flashing the popup for
+    /// it, without leaving a real (interactive) one to just quietly fail:
+    /// **not** gated on the JS challenge-page sniff below actually
+    /// recognizing the page. The reported symptom (automatic solving
+    /// silently doing nothing, while the shield button's own visible
+    /// solver — a plain WKWebView with no sniffing at all — did pass the
+    /// same challenge) points at exactly this: the sniff's exact-match
+    /// checks (a Turnstile input, specific Cloudflare error element ids,
+    /// the literal title "Just a moment...") can go the whole run without
+    /// matching if the real markup differs even slightly, in which case
+    /// the popup never showed and the attempt just timed out. This is the
+    /// fix: once this deadline passes, show the popup regardless of what
+    /// the sniff thinks is on screen — worst case an already-clearing
+    /// challenge gets a popup that dismisses itself a moment later, which
+    /// is a much safer failure mode than never showing it at all. Not
+    /// verified against the live site (no device), so treat this as the
+    /// best fix available from reading the code, not a confirmed root
+    /// cause — re-check if it still doesn't show up.
+    private static let hiddenTimeout: TimeInterval = 6
     private static let pollInterval: TimeInterval = 0.7
 
     private let url: URL
@@ -324,9 +337,12 @@ private final class CloudflareSolveSession: NSObject, WKNavigationDelegate, UIAd
 
     private func poll() {
         guard !isFinished, !isChecking, let web = webView else { return }
-        let elapsed = Date().timeIntervalSince(startedAt)
-        if !hasShownPopup && elapsed > Self.hiddenTimeout {
-            finish(false)
+
+        // The one unconditional guarantee: past this deadline the popup
+        // shows no matter what the sniff below thinks is on screen — see
+        // hiddenTimeout's own comment for why that matters.
+        if !hasShownPopup && Date().timeIntervalSince(startedAt) > Self.hiddenTimeout {
+            showPopup()
             return
         }
 
@@ -334,13 +350,17 @@ private final class CloudflareSolveSession: NSObject, WKNavigationDelegate, UIAd
         web.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
             guard let self, !self.isFinished else { return }
             let hasNewClearance = self.clearanceCookie(in: cookies).map { $0.value != self.initialClearance } ?? false
+            // Sniffed on every tick (not just after hiddenTimeout) so a
+            // challenge that's recognized gets the popup sooner than the
+            // fixed deadline — purely an early-exit optimization for the
+            // cases the sniff does catch; it changes nothing about whether
+            // the popup eventually shows.
             self.checkForChallengePage { isChallengePage in
                 self.isChecking = false
                 guard !self.isFinished else { return }
                 if hasNewClearance && !isChallengePage {
                     self.harvestAndFinish(cookies: cookies)
-                } else if isChallengePage && !self.hasShownPopup
-                            && Date().timeIntervalSince(self.startedAt) > Self.popupDelay {
+                } else if isChallengePage && !self.hasShownPopup {
                     self.showPopup()
                 }
             }
@@ -351,9 +371,13 @@ private final class CloudflareSolveSession: NSObject, WKNavigationDelegate, UIAd
         cookies.first { $0.name == "cf_clearance" && CloudflareChallenge.cookie($0, matches: host) }
     }
 
-    /// Same check Aidoku runs: a Turnstile input, Cloudflare's own error
-    /// elements, or the "Just a moment..." title all mean the challenge is
-    /// still what's on screen.
+    /// Same check Aidoku runs (a Turnstile input, Cloudflare's own error
+    /// elements, or the "Just a moment..." title), loosened from an exact
+    /// title match to a substring one — this is only ever used to show the
+    /// popup *earlier* than hiddenTimeout's own unconditional fallback (see
+    /// its comment), never to decide whether to show it at all, so a false
+    /// positive here just means the popup appears a little sooner than it
+    /// otherwise would have, not a wrong result.
     private func checkForChallengePage(_ completion: @escaping (Bool) -> Void) {
         guard let web = webView else {
             completion(false)
@@ -364,7 +388,7 @@ private final class CloudflareSolveSession: NSObject, WKNavigationDelegate, UIAd
             if (document.querySelector('input[name="cf-turnstile-response"]') !== null) return true;
             if (document.getElementById('challenge-error-title') !== null) return true;
             if (document.getElementById('challenge-error-text') !== null) return true;
-            return document.title === "Just a moment...";
+            return (document.title || '').indexOf('Just a moment') !== -1;
         })();
         """
         web.evaluateJavaScript(js) { result, _ in

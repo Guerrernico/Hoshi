@@ -82,13 +82,15 @@ private func basePageRequest(for page: MangaPageRef) async -> URLRequest? {
     return request
 }
 
-/// Each page reports its own top-edge Y position (in .global/screen
+/// Each row reports its own top-edge Y position (in .global/screen
 /// coordinates — see MangaReaderView.readerTopY for why) here — merged
-/// into one `[pageIndex: minY]` dictionary MangaReaderView reads via
-/// `.onPreferenceChange` to figure out which page is currently at the top
-/// of the screen. `reduce` just keeps whichever value comes later — every
-/// page reports its own unique index as a key, so entries never actually
-/// collide.
+/// into one `[rowIndex: minY]` dictionary MangaReaderView reads via
+/// `.onPreferenceChange` to figure out which row is currently at the top
+/// of the screen. A "row" is one page normally, or two side by side while
+/// two-page spread is on (see MangaReaderView.rows) — either way it's one
+/// entry per rendered VStack row, not necessarily one per page. `reduce`
+/// just keeps whichever value comes later — every row reports its own
+/// unique index as a key, so entries never actually collide.
 private struct PagePositionPreferenceKey: PreferenceKey {
     static var defaultValue: [Int: CGFloat] = [:]
     static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
@@ -96,16 +98,17 @@ private struct PagePositionPreferenceKey: PreferenceKey {
     }
 }
 
-/// Each page's own rendered height — used only to restore a bookmarked
-/// page (see MangaReaderView.applyPendingBookmarkRestore), which needs to
-/// compute an absolute target scroll offset (the summed height of every
-/// page before it) rather than relying on re-reading a page's on-screen
-/// position after each programmatic scroll adjustment, the way
-/// PagePositionPreferenceKey does for the page counter. A page's own size
-/// doesn't depend on where the scroll view's content offset currently is,
-/// unlike its position — which is what made that approach unreliable here
-/// (an earlier version scrolled based on it and drifted to a consistently
-/// wrong page instead of converging).
+/// Each row's own rendered height (see PagePositionPreferenceKey above for
+/// what "row" means here) — used only to restore a bookmarked page (see
+/// MangaReaderView.applyPendingBookmarkRestore), which needs to compute an
+/// absolute target scroll offset (the summed height of every row before
+/// the bookmarked page's own row) rather than relying on re-reading a
+/// row's on-screen position after each programmatic scroll adjustment, the
+/// way PagePositionPreferenceKey does for the page counter. A row's own
+/// size doesn't depend on where the scroll view's content offset currently
+/// is, unlike its position — which is what made that approach unreliable
+/// here (an earlier version scrolled based on it and drifted to a
+/// consistently wrong page instead of converging).
 private struct PageHeightPreferenceKey: PreferenceKey {
     static var defaultValue: [Int: CGFloat] = [:]
     static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
@@ -138,11 +141,13 @@ struct MangaReaderView: View {
     @State private var isLoading = true
     @State private var loadError: String?
 
-    /// Which page (index into `pages`) is currently at the top of the
-    /// screen — drives both the scroll-position dash and the transient
-    /// page-counter, fed by each page's own frame reported through
-    /// PagePositionPreferenceKey below.
-    @State private var currentPageIndex = 0
+    /// Which row (index into `rows`) is currently at the top of the screen
+    /// — drives both the scroll-position dash and the transient page
+    /// counter, fed by each row's own frame reported through
+    /// PagePositionPreferenceKey below. A "row" is one page normally, or
+    /// two side by side while isTwoPageSpread is on (see `rows`) — this
+    /// tracks whichever unit is actually laid out, not always a literal page.
+    @State private var currentRowIndex = 0
     @State private var showingPageCounter = false
     @State private var hidePageCounterTask: Task<Void, Never>?
     /// The reader's own top edge in screen (.global) coordinates, measured
@@ -185,6 +190,15 @@ struct MangaReaderView: View {
     @State private var scrollToOffsetY: CGFloat?
     @State private var bookmarkRestoreDeadline: Date?
 
+    /// On, two consecutive pages lay out side by side instead of each
+    /// taking a full-width row on its own (see `rows`) — toggled two ways:
+    /// automatically to match the phone's current orientation (`isLandscape`,
+    /// read from the GeometryReader `body` wraps itself in; every actual
+    /// rotation re-syncs this, per request), or manually via the toolbar
+    /// button, which can freely override it in between rotations.
+    @State private var isTwoPageSpread = false
+    @State private var isLandscape = false
+
     init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
         self.kind = kind
@@ -202,7 +216,81 @@ struct MangaReaderView: View {
     private var hasPrevious: Bool { currentIndex > 0 }
     private var hasNext: Bool { currentIndex < chapters.count - 1 }
 
+    /// Groups `pages` into the units actually rendered as one VStack row —
+    /// one page each while isTwoPageSpread is off (so this degenerates to
+    /// exactly `pages.indices.map { [$0] }`, keeping every position/
+    /// bookmark/read-marking computation below identical to how it always
+    /// worked), or pairs of two while it's on, with a lone trailing page if
+    /// the chapter has an odd count. Each element is in ascending (reading)
+    /// order regardless of how `displayOrder` below lays it out visually.
+    private var rows: [[Int]] {
+        guard isTwoPageSpread, pages.count > 1 else { return pages.indices.map { [$0] } }
+        var result: [[Int]] = []
+        var index = 0
+        while index < pages.count {
+            if index + 1 < pages.count {
+                result.append([index, index + 1])
+            } else {
+                result.append([index])
+            }
+            index += 2
+        }
+        return result
+    }
+
+    /// Left-to-right visual order for a two-page row — manga (saved from
+    /// AniList) reads right to left, so the earlier page sits on the
+    /// right; a comic (ComicVine) reads left to right, earlier page on the
+    /// left, same as `row`'s own ascending order already is.
+    private func displayOrder(_ row: [Int]) -> [Int] {
+        guard row.count == 2, kind == .manga else { return row }
+        return row.reversed()
+    }
+
+    /// Which row currently contains `pageIndex` — how a bookmark (always
+    /// saved/restored as a raw page index, since it has to keep meaning
+    /// the same thing whether or not two-page spread happens to be on when
+    /// it's saved vs. when it's restored) maps onto `rows`.
+    private func rowIndex(forPageIndex pageIndex: Int) -> Int {
+        rows.firstIndex { $0.contains(pageIndex) } ?? 0
+    }
+
+    private var currentRow: [Int] {
+        rows.indices.contains(currentRowIndex) ? rows[currentRowIndex] : []
+    }
+
+    /// "Pagina X di Y" for a single-page row, "Pagine X-Y di Z" for a
+    /// two-page one — always the real page numbers, not the row index.
+    private var pageCounterText: String {
+        let indices = currentRow.sorted()
+        guard let first = indices.first else { return "" }
+        if let last = indices.last, last != first {
+            return "Pagine \(first + 1)-\(last + 1) di \(pages.count)"
+        }
+        return "Pagina \(first + 1) di \(pages.count)"
+    }
+
+    /// Auto-follows the phone's current orientation, per request — called
+    /// once up front and again on every actual rotation (see `body`'s
+    /// GeometryReader). Only reacts to a genuine landscape/portrait
+    /// *change*, so it never fights the toolbar button's own manual
+    /// toggle in between rotations.
+    private func updateLandscape(size: CGSize) {
+        let landscape = size.width > size.height
+        guard landscape != isLandscape else { return }
+        isLandscape = landscape
+        isTwoPageSpread = landscape
+    }
+
     var body: some View {
+        GeometryReader { screenGeometry in
+            readerContent
+                .onAppear { updateLandscape(size: screenGeometry.size) }
+                .onChange(of: screenGeometry.size) { newSize in updateLandscape(size: newSize) }
+        }
+    }
+
+    private var readerContent: some View {
         NavigationStack {
             ZStack {
                 Color.black.ignoresSafeArea()
@@ -214,18 +302,18 @@ struct MangaReaderView: View {
                 } else {
                     ZoomableScrollView(resetZoom: $shouldResetZoom, scrollToOffsetY: $scrollToOffsetY) {
                         VStack(spacing: 0) {
-                            ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
-                                PageImageView(page: page)
+                            ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
+                                rowContent(row)
                                     .background(
-                                        GeometryReader { pageGeometry in
+                                        GeometryReader { rowGeometry in
                                             Color.clear
                                                 .preference(
                                                     key: PagePositionPreferenceKey.self,
-                                                    value: [index: pageGeometry.frame(in: .global).minY]
+                                                    value: [rowIndex: rowGeometry.frame(in: .global).minY]
                                                 )
                                                 .preference(
                                                     key: PageHeightPreferenceKey.self,
-                                                    value: [index: pageGeometry.size.height]
+                                                    value: [rowIndex: rowGeometry.size.height]
                                                 )
                                         }
                                     )
@@ -261,15 +349,19 @@ struct MangaReaderView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 12) {
                         Button("Chiudi") { dismiss() }
+
+                        Rectangle()
+                            .fill(Color.white.opacity(0.3))
+                            .frame(width: 1, height: 20)
 
                         // Saves the current page and closes — the next
                         // time this exact chapter opens it resumes there
                         // once (see GingaReadProgressManager's own
                         // consumeBookmark), not on every future open.
                         Button {
-                            readProgress.setBookmark(itemId: itemId, chapterNumber: currentNumber, page: currentPageIndex)
+                            readProgress.setBookmark(itemId: itemId, chapterNumber: currentNumber, page: currentRow.min() ?? 0)
                             dismiss()
                         } label: {
                             Image(systemName: "bookmark")
@@ -285,6 +377,15 @@ struct MangaReaderView: View {
                         }
                         .disabled(!hasPrevious)
 
+                        // Manual override for isTwoPageSpread — independent
+                        // of (but interacts the same as any other moment
+                        // would with) the automatic landscape-rotation
+                        // trigger in updateLandscape, which only overrides
+                        // this back on an actual orientation change.
+                        Button { isTwoPageSpread.toggle() } label: {
+                            Image(systemName: isTwoPageSpread ? "rectangle.split.2x1.fill" : "rectangle.split.2x1")
+                        }
+
                         Button { goToNext() } label: {
                             Image(systemName: "chevron.right")
                         }
@@ -298,6 +399,20 @@ struct MangaReaderView: View {
         .preferredColorScheme(.dark)
         .task(id: currentIndex) { await loadPages() }
         .onDisappear { hidePageCounterTask?.cancel() }
+    }
+
+    @ViewBuilder
+    private func rowContent(_ row: [Int]) -> some View {
+        if row.count == 2 {
+            HStack(spacing: 2) {
+                ForEach(displayOrder(row), id: \.self) { pageIndex in
+                    PageImageView(page: pages[pageIndex])
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        } else if let pageIndex = row.first {
+            PageImageView(page: pages[pageIndex])
+        }
     }
 
     private func goTo(_ index: Int) {
@@ -323,7 +438,7 @@ struct MangaReaderView: View {
     private func loadPages() async {
         isLoading = true
         loadError = nil
-        currentPageIndex = 0
+        currentRowIndex = 0
         hidePageCounterTask?.cancel()
         showingPageCounter = false
         shouldResetZoom = true
@@ -443,23 +558,29 @@ struct MangaReaderView: View {
     /// relative nudge) means a stale or repeated call just re-applies the
     /// same correct value instead of accumulating error.
     private func applyPendingBookmarkRestore(from heights: [Int: CGFloat]) {
-        guard let targetIndex = pendingBookmarkPageIndex, let deadline = bookmarkRestoreDeadline else { return }
+        guard let targetPageIndex = pendingBookmarkPageIndex, let deadline = bookmarkRestoreDeadline else { return }
         guard Date() < deadline else {
             pendingBookmarkPageIndex = nil
             bookmarkRestoreDeadline = nil
             return
         }
-        guard targetIndex > 0 else {
-            // First page — nothing before it to sum, no scrolling needed.
+        // The bookmark is always a raw page index (see applyBookmarkIfNeeded),
+        // independent of whether two-page spread happens to be on right now
+        // — translated into "how many rows precede it" against whatever
+        // `rows` currently is, which already collapses to 1:1 with pages
+        // when spread mode is off.
+        let targetRowIndex = rowIndex(forPageIndex: targetPageIndex)
+        guard targetRowIndex > 0 else {
+            // First row — nothing before it to sum, no scrolling needed.
             pendingBookmarkPageIndex = nil
             bookmarkRestoreDeadline = nil
             return
         }
-        let knownHeightsBeforeTarget = (0..<targetIndex).compactMap { heights[$0] }
-        // Only proceed once every preceding page has reported some height
+        let knownHeightsBeforeTarget = (0..<targetRowIndex).compactMap { heights[$0] }
+        // Only proceed once every preceding row has reported some height
         // (even a placeholder one) — a partial sum would put the target
         // well short of where it actually belongs.
-        guard knownHeightsBeforeTarget.count == targetIndex else { return }
+        guard knownHeightsBeforeTarget.count == targetRowIndex else { return }
         scrollToOffsetY = knownHeightsBeforeTarget.reduce(0, +)
     }
 
@@ -511,30 +632,36 @@ struct MangaReaderView: View {
         // `positions` are in .global (screen) coordinates — subtracting
         // the reader's own top edge turns them back into "distance from
         // the top of the reader", same meaning the tolerance check below
-        // always assumed.
+        // always assumed. Keyed by row index now, not page index (see
+        // PagePositionPreferenceKey).
         let relative = positions.mapValues { $0 - readerTopY }
-        guard let newIndex = relative.filter({ $0.value <= tolerance }).max(by: { $0.value < $1.value })?.key,
-              newIndex != currentPageIndex else { return }
-        currentPageIndex = newIndex
+        guard let newRowIndex = relative.filter({ $0.value <= tolerance }).max(by: { $0.value < $1.value })?.key,
+              newRowIndex != currentRowIndex else { return }
+        currentRowIndex = newRowIndex
 
         // The chapter counts as "finished" once its second-to-last page
         // has scrolled to the top of the screen, not just its very last
         // one — per request, so a chapter you've all but finished (one
         // page left, often just an end-of-chapter credits/ad panel
-        // anyway) still counts if you leave from there. This used to be
-        // an .onAppear on the last page, back when LazyVStack made
-        // .onAppear an accurate "scrolled into view" signal; a plain
-        // VStack (needed for ZoomableScrollView, see its own header)
-        // instantiates every page immediately regardless of scroll
-        // position, so .onAppear would fire for the last page right as
-        // the chapter opens instead. This scroll-position tracking
-        // (already needed for the page counter) is accurate either way —
-        // except while a bookmark restore is actively jumping the scroll
-        // position around (see applyPendingBookmarkRestore), which can
-        // report wildly-off transient positions before it settles;
-        // skipping the read-mark during that window is what a bookmarked
-        // chapter's own restore was getting wrongly credited as "finished".
-        if pendingBookmarkPageIndex == nil, newIndex >= pages.count - 2 {
+        // anyway) still counts if you leave from there. Checked against
+        // the row's own highest underlying page index (its later page,
+        // while in two-page spread), not the row index itself, so this
+        // threshold means exactly the same thing regardless of spread
+        // mode. This used to be an .onAppear on the last page, back when
+        // LazyVStack made .onAppear an accurate "scrolled into view"
+        // signal; a plain VStack (needed for ZoomableScrollView, see its
+        // own header) instantiates every page immediately regardless of
+        // scroll position, so .onAppear would fire for the last page
+        // right as the chapter opens instead. This scroll-position
+        // tracking (already needed for the page counter) is accurate
+        // either way — except while a bookmark restore is actively
+        // jumping the scroll position around (see
+        // applyPendingBookmarkRestore), which can report wildly-off
+        // transient positions before it settles; skipping the read-mark
+        // during that window is what a bookmarked chapter's own restore
+        // was getting wrongly credited as "finished".
+        let newLastPageIndex = rows.indices.contains(newRowIndex) ? (rows[newRowIndex].max() ?? newRowIndex) : newRowIndex
+        if pendingBookmarkPageIndex == nil, newLastPageIndex >= pages.count - 2 {
             readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
         }
 
@@ -547,15 +674,16 @@ struct MangaReaderView: View {
         }
     }
 
-    /// "Pagina X di Y" — appears for a moment every time `currentPageIndex`
-    /// changes (see updateCurrentPage) and fades back out, same idea as a
-    /// video player's transient seek HUD.
+    /// "Pagina X di Y" (or "Pagine X-Y di Z" for a two-page row) — appears
+    /// for a moment every time `currentRowIndex` changes (see
+    /// updateCurrentPage) and fades back out, same idea as a video
+    /// player's transient seek HUD.
     @ViewBuilder
     private var pageCounterOverlay: some View {
-        if showingPageCounter, pages.indices.contains(currentPageIndex) {
+        if showingPageCounter, !currentRow.isEmpty {
             VStack {
                 Spacer()
-                Text("Pagina \(currentPageIndex + 1) di \(pages.count)")
+                Text(pageCounterText)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
