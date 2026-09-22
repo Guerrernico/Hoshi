@@ -119,3 +119,39 @@ struct ComicVineIssueDetail: Codable {
         case coverDate = "cover_date"
     }
 }
+
+/// The `/issues/` list resource — used only for "recently updated" (see
+/// ComicVineService.recentlyUpdatedComics), sorted by store date across
+/// every volume Comic Vine tracks rather than scoped to one. Separate from
+/// ComicVineSearchResponse/ComicVineVolume above since this is a different
+/// resource (issues, not volumes) with its own field shape.
+struct ComicVineIssuesResponse: Codable {
+    let statusCode: Int
+    let error: String
+    let results: [ComicVineIssueSummary]
+
+    enum CodingKeys: String, CodingKey {
+        case statusCode = "status_code"
+        case error, results
+    }
+}
+
+struct ComicVineIssueSummary: Codable {
+    let name: String?
+    let issueNumber: String?
+    let volume: ComicVineVolumeRef?
+    let image: ComicVineImage?
+
+    enum CodingKeys: String, CodingKey {
+        case name, volume, image
+        case issueNumber = "issue_number"
+    }
+}
+
+/// The bare id+name Comic Vine embeds on an issue's own `volume` field —
+/// distinct from ComicVineIssueRef (id only, used the other direction: a
+/// volume's reference to its own last issue).
+struct ComicVineVolumeRef: Codable {
+    let id: Int
+    let name: String?
+}

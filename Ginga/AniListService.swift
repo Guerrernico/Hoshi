@@ -122,6 +122,66 @@ final class AniListService {
         return (media.filter { $0.format == "MANGA" }, hasMore)
     }
 
+    /// Manga/manhwa/manhua "aggiornati di recente" for MangaDiscoverView's
+    /// idle Scopri screen. AniList doesn't expose actual chapter-release
+    /// timestamps for manga the way it does episode air dates for anime,
+    /// so this leans on `sort: UPDATED_AT_DESC` (when AniList's own entry
+    /// for a title was last touched) as the closest available proxy — the
+    /// same trick most AniList-backed manga trackers use for a "latest
+    /// updates" feed, since a new chapter is usually exactly what bumps a
+    /// title's entry. `status_not: NOT_YET_RELEASED` keeps unreleased
+    /// announcements (nothing to actually "update" yet) out of it.
+    private static let recentlyUpdatedQuery = """
+    query ($page: Int, $perPage: Int) {
+        Page(page: $page, perPage: $perPage) {
+            media(type: MANGA, sort: UPDATED_AT_DESC, status_not: NOT_YET_RELEASED) {
+                id
+                title { romaji english native }
+                coverImage { large medium }
+                format
+                countryOfOrigin
+                status
+                chapters
+                volumes
+            }
+        }
+    }
+    """
+
+    private struct RecentlyUpdatedRequest: Encodable {
+        let query: String
+        let variables: Variables
+        struct Variables: Encodable {
+            let page: Int
+            let perPage: Int
+        }
+    }
+
+    /// Silently empty on any failure, same spirit as fetchExtraInfo — this
+    /// backs a browse row, not a result worth surfacing an error for.
+    func recentlyUpdatedManga(limit: Int = 20) async -> [AniListMedia] {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Over-fetches a little since the client-side format == "MANGA"
+        // filter below (same one searchManga applies) can drop a few Novel/
+        // One-shot entries out of the page.
+        guard let body = try? JSONEncoder().encode(
+            RecentlyUpdatedRequest(query: Self.recentlyUpdatedQuery, variables: .init(page: 1, perPage: limit + 10))
+        ) else { return [] }
+        request.httpBody = body
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let decoded = try? JSONDecoder().decode(GraphQLResponse.self, from: data) else {
+            return []
+        }
+
+        let media = decoded.data?.page.media ?? []
+        return Array(media.filter { $0.format == "MANGA" }.prefix(limit))
+    }
+
     /// Author + release year(s) + ongoing-or-finished for GingaDetailView's
     /// info lines and library rows (see GingaMetadataCache, which caches
     /// this — it's a separate request from the search one above, not

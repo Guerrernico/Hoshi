@@ -55,4 +55,44 @@ struct GingaSearchResult: Identifiable {
             subtitle = comic.publisher?.name ?? comic.startYear
         }
     }
+
+    /// MangaDiscoverView's "Continua a leggere" row — built straight from
+    /// the bookmark's own title/cover/kind snapshot (see GingaBookmark),
+    /// not a fresh AniList/Comic Vine lookup by id.
+    init(bookmark: GingaBookmark) {
+        id = "bookmark_\(bookmark.itemId)_\(bookmark.kind.rawValue)"
+        kind = bookmark.kind == .manga ? .manga : .comic
+        title = bookmark.title
+        imageURL = bookmark.coverURL.flatMap(URL.init(string:))
+        contentId = bookmark.itemId
+        statusText = nil
+        subtitle = "\(bookmark.kind == .manga ? "Capitolo" : "Numero") \(gingaFormattedChapterNumber(bookmark.chapterNumber))"
+    }
+
+    /// ComicVineService's "recently updated" row — one entry per volume
+    /// (series), built from its single most recently released issue rather
+    /// than a fresh volume search, since Comic Vine has no "recently
+    /// updated volume" concept of its own to sort by (see
+    /// ComicVineService.recentlyUpdatedComics).
+    init(recentIssue issue: ComicVineIssueSummary, volume: ComicVineVolumeRef) {
+        id = "recent_comic_\(volume.id)"
+        kind = .comic
+        title = volume.name ?? "Sconosciuto"
+        imageURL = issue.image?.mediumUrl.flatMap(URL.init(string:))
+        contentId = volume.id
+        statusText = nil
+        if let issueNumber = issue.issueNumber {
+            subtitle = "Numero \(issueNumber)"
+        } else {
+            subtitle = issue.name
+        }
+    }
+}
+
+/// Shared with MangaReaderView/GingaDetailView's own formattedNumber
+/// (kept private there) — trims a whole-number chapter's trailing ".0"
+/// ("Capitolo 12" rather than "Capitolo 12.0") without touching a
+/// fractional one ("Capitolo 12.5").
+private func gingaFormattedChapterNumber(_ number: Double) -> String {
+    number.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(number)) : String(number)
 }

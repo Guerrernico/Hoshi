@@ -157,6 +157,43 @@ final class ComicVineService {
         return GingaExtraInfo(author: author, startYear: startYear, endYear: endYear, isOngoing: isOngoing, tags: tags, synopsis: synopsisText)
     }
 
+    /// Fumetti "aggiornati di recente" for MangaDiscoverView's idle Scopri
+    /// screen — Comic Vine has no per-volume "recently updated" concept the
+    /// way AniList's own `sort: UPDATED_AT_DESC` does (see
+    /// AniListService.recentlyUpdatedManga), so this instead sorts
+    /// individual issues by store date and keeps only the first (most
+    /// recent) issue seen per volume — that volume's card then shows its
+    /// newest issue's own cover. Over-fetches (`limit` issues fetched is
+    /// several times the number of volumes actually wanted) since a
+    /// handful of prolific ongoing series can otherwise crowd out
+    /// everything else before dedup gets down to `limit` distinct volumes.
+    /// Silently empty on any failure, same as search — this is a browse
+    /// row, not a result worth surfacing an error for.
+    func recentlyUpdatedComics(limit: Int = 20) async -> [GingaSearchResult] {
+        guard !apiKey.isEmpty else { return [] }
+        guard let url = URL(string: "\(baseURL)/issues/?api_key=\(apiKey)&format=json&sort=store_date:desc&field_list=name,issue_number,volume,image&limit=\(limit * 5)") else {
+            return []
+        }
+        var request = URLRequest(url: url)
+        request.setValue(URLSession.randomUserAgent, forHTTPHeaderField: "User-Agent")
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let decoded = try? JSONDecoder().decode(ComicVineIssuesResponse.self, from: data),
+              decoded.statusCode == 1 else {
+            return []
+        }
+
+        var seenVolumes = Set<Int>()
+        var results: [GingaSearchResult] = []
+        for issue in decoded.results {
+            guard let volume = issue.volume, seenVolumes.insert(volume.id).inserted else { continue }
+            results.append(GingaSearchResult(recentIssue: issue, volume: volume))
+            if results.count >= limit { break }
+        }
+        return results
+    }
+
     private static let coverDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"

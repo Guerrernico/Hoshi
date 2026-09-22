@@ -101,6 +101,7 @@ struct DownloadedChaptersView: View {
                 itemId: target.itemId,
                 kind: target.kind,
                 mangaTitle: target.mangaTitle,
+                coverURL: target.coverURL,
                 chapters: target.chapters,
                 startChapterNumber: target.startChapterNumber,
                 startSource: target.startSource
@@ -115,6 +116,7 @@ struct DownloadedChaptersView: View {
             itemId: item.itemId,
             kind: item.kind,
             mangaTitle: item.mangaTitle,
+            coverURL: item.coverURL,
             chapters: chapters,
             startChapterNumber: item.chapterNumber,
             startSource: placeholderSource
@@ -127,6 +129,7 @@ private struct DownloadedChapterTarget: Identifiable {
     let itemId: Int
     let kind: GingaModuleKind
     let mangaTitle: String
+    let coverURL: String?
     let chapters: [(number: Double, sources: [MangaChapterSource])]
     let startChapterNumber: Double
     let startSource: MangaChapterSource

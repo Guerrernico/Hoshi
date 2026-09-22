@@ -27,7 +27,39 @@
 
 import Foundation
 
+/// A bookmark carries its own title/cover/kind snapshot (same idea as
+/// GingaModuleChoice) rather than just an itemId — this is the only
+/// "in progress" signal Ginga has at all (no continuous last-read-position
+/// tracking the way the video side's ProgressManager has), so it has to be
+/// self-contained enough on its own to render MangaDiscoverView's "Continua
+/// a leggere" row without a fresh network lookup, and to route into the
+/// right kind's section there.
+struct GingaBookmark: Codable, Identifiable {
+    var id: String { "\(itemId)_\(chapterNumber)" }
+    let itemId: Int
+    let kind: GingaModuleKind
+    let title: String
+    let coverURL: String?
+    let chapterNumber: Double
+    let page: Int
+    let date: Date
+}
+
 private struct GingaReadProgressData: Codable {
+    var readChapters: [Int: Set<Double>] = [:]
+    var bookmarks: [String: GingaBookmark] = [:]
+}
+
+/// The on-disk shape before GingaBookmark gained its title/cover/kind
+/// snapshot (bookmarks used to be a bare page-index Int) — decoding the
+/// current format above fails on an old file since `bookmarks`'s value
+/// type changed, and without this intermediate step that failure would
+/// fall straight through to the pre-bookmark legacy format below, which
+/// also fails to decode an object with a "bookmarks" key at all, wiping
+/// every already-read chapter. Bookmarks themselves are one-shot/ephemeral
+/// either way, so only `readChapters` (real, long-lived progress) is worth
+/// carrying over from this shape.
+private struct GingaReadProgressDataV1: Codable {
     var readChapters: [Int: Set<Double>] = [:]
     var bookmarks: [String: Int] = [:]
 }
@@ -37,7 +69,7 @@ final class GingaReadProgressManager: ObservableObject {
     static let shared = GingaReadProgressManager()
 
     @Published private(set) var readChapters: [Int: Set<Double>] = [:]
-    @Published private(set) var bookmarks: [String: Int] = [:]
+    @Published private(set) var bookmarks: [String: GingaBookmark] = [:]
 
     private let fileURL: URL
     private static let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -49,6 +81,8 @@ final class GingaReadProgressManager: ObservableObject {
         if let decoded = try? JSONDecoder().decode(GingaReadProgressData.self, from: raw) {
             readChapters = decoded.readChapters
             bookmarks = decoded.bookmarks
+        } else if let v1 = try? JSONDecoder().decode(GingaReadProgressDataV1.self, from: raw) {
+            readChapters = v1.readChapters
         } else if let legacy = try? JSONDecoder().decode([Int: Set<Double>].self, from: raw) {
             // Pre-bookmark file format was just the bare dictionary —
             // migrated in place rather than losing existing read history
@@ -109,10 +143,25 @@ final class GingaReadProgressManager: ObservableObject {
     /// Sets the page (index into the reader's own `pages` array) to resume
     /// at next time this exact chapter opens — overwrites any existing
     /// bookmark for it, same "the last Bookmark tap wins" behavior a
-    /// single saved slot implies.
-    func setBookmark(itemId: Int, chapterNumber: Double, page: Int) {
-        bookmarks[bookmarkKey(itemId: itemId, chapterNumber: chapterNumber)] = page
+    /// single saved slot implies. `kind`/`title`/`coverURL` are just along
+    /// for the ride here (MangaReaderView already has all three), snapshot
+    /// straight into the bookmark so MangaDiscoverView's "Continua a
+    /// leggere" row can render and route without a fresh lookup.
+    func setBookmark(itemId: Int, kind: GingaModuleKind, title: String, coverURL: String?, chapterNumber: Double, page: Int) {
+        bookmarks[bookmarkKey(itemId: itemId, chapterNumber: chapterNumber)] = GingaBookmark(
+            itemId: itemId, kind: kind, title: title, coverURL: coverURL, chapterNumber: chapterNumber, page: page, date: Date()
+        )
         save()
+    }
+
+    /// Every bookmark that hasn't been consumed yet, newest first — the
+    /// only "in progress" signal this manager has, so it's what
+    /// MangaDiscoverView's "Continua a leggere" row is built from. A title
+    /// drops out of it the moment its bookmarked chapter is reopened (the
+    /// bookmark is consumed then, see consumeBookmark below), same as
+    /// everywhere else this one-shot bookmark is used.
+    var activeBookmarks: [GingaBookmark] {
+        bookmarks.values.sorted { $0.date > $1.date }
     }
 
     /// Reads AND removes the bookmarked page in one step — called once,
@@ -121,7 +170,7 @@ final class GingaReadProgressManager: ObservableObject {
     /// tap) has nothing left to consume on the next open.
     func consumeBookmark(itemId: Int, chapterNumber: Double) -> Int? {
         let key = bookmarkKey(itemId: itemId, chapterNumber: chapterNumber)
-        guard let page = bookmarks[key] else { return nil }
+        guard let page = bookmarks[key]?.page else { return nil }
         bookmarks[key] = nil
         save()
         return page

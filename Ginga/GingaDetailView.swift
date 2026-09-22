@@ -166,7 +166,7 @@ struct GingaDetailView: View {
             sourcePickerButtons
         }
         .fullScreenCover(item: $readerTarget) { target in
-            MangaReaderView(itemId: itemId, kind: kind, mangaTitle: title, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
+            MangaReaderView(itemId: itemId, kind: kind, mangaTitle: title, coverURL: coverURL, chapters: chapters.map { (number: $0.number, sources: $0.sources) }, startChapterNumber: target.chapterNumber, startSource: target.source)
         }
         .sheet(isPresented: $showingDownloadPicker) {
             GingaDownloadPickerSheet(itemId: itemId, kind: kind, mangaTitle: title, coverURL: coverURL, chapters: chapters.map { (number: $0.number, sources: $0.sources) })
@@ -341,8 +341,18 @@ struct GingaDetailView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill")
-                    Text(hasReadAnyChapter ? "Riprendi" : "Inizia a leggere")
-                        .fontWeight(.semibold)
+                    // The invisible "Inizia a leggere" behind the real
+                    // label reserves the width of the longer of the two
+                    // strings, so the button doesn't shrink/grow when it
+                    // swaps to "Riprendi" — ZStack's default centering then
+                    // puts the shorter word in the middle of that reserved
+                    // space instead of it just sitting flush left.
+                    ZStack {
+                        Text("Inizia a leggere").opacity(0).accessibilityHidden(true)
+                        Text(hasReadAnyChapter ? "Riprendi" : "Inizia a leggere")
+                    }
+                    .fontWeight(.semibold)
+                    .fixedSize()
                 }
                 .font(.subheadline)
                 .foregroundStyle(.white)

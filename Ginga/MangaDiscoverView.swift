@@ -2,20 +2,31 @@
 //  MangaDiscoverView.swift
 //  Hoshi
 //
-//  "Scopri" tab of the Manga/Comics section. For now, just the search bar —
-//  same mechanism as Hoshi's own DiscoverView (type, hit search, fetch from
-//  an external source, show results) but pointed at AniList or Comic Vine
-//  instead of TMDB — a segmented filter below the search bar picks which one
+//  "Scopri" tab of the Manga/Comics section. Search bar — same mechanism as
+//  Hoshi's own DiscoverView (type, hit search, fetch from an external
+//  source, show results) but pointed at AniList or Comic Vine instead of
+//  TMDB — a segmented filter below the search bar picks which one
 //  explicitly (previously AniList always ran first and Comic Vine was just
 //  the fallback when it found nothing; asked to make that an explicit choice
 //  instead, since a title Comic Vine has can still be worth searching for
 //  even when AniList also happens to have something under a similar name).
-//  No browse rows yet. Tapping any result opens GingaDetailView — no comic
-//  module works yet (see MangaServiceManager's header comment), so a
-//  comic's own chapter list will just come back empty until one does.
+//  Tapping any result opens GingaDetailView — no comic module works yet
+//  (see MangaServiceManager's header comment), so a comic's own chapter
+//  list will just come back empty until one does.
 //
 //  Comic Vine results stay empty until ComicVineService.swift has a real API
 //  key configured (see that file) — AniList search works right away.
+//
+//  Idle state (no search text) shows browse rows instead of just a plain
+//  placeholder — see browseSections below: a "Continua a leggere" row per
+//  kind (Ginga's only "in progress" signal is GingaReadProgressManager's
+//  one-shot bookmark — no continuous last-read-position the way the video
+//  side's ProgressManager has, so a title only ever surfaces here once its
+//  reader Bookmark button has actually been used, same
+//  manga-in-AniList's-section/comic-in-Comic-Vine's-section split the
+//  "aggiornati di recente" rows below it use too), and "aggiornati di
+//  recente" rows sourced live from AniList (manga/manhwa/manhua) and Comic
+//  Vine (fumetti).
 //
 
 import SwiftUI
@@ -32,6 +43,16 @@ struct MangaDiscoverView: View {
     @State private var isSearching = false
     @State private var searchErrorMessage: String?
     @FocusState private var isSearchFieldFocused: Bool
+
+    @StateObject private var readProgress = GingaReadProgressManager.shared
+
+    /// Fetched once per appearance (see loadRecentSectionsIfNeeded) rather
+    /// than on every render — both are live network calls to AniList/Comic
+    /// Vine, not something to repeat just because a @Published elsewhere
+    /// (e.g. a bookmark) triggered a body re-evaluation.
+    @State private var recentManga: [GingaSearchResult] = []
+    @State private var recentComics: [GingaSearchResult] = []
+    @State private var hasLoadedRecentSections = false
 
     /// Pagination for the "Carica altri risultati" button. The query/source
     /// that actually produced `results` are tracked separately from
@@ -106,6 +127,7 @@ struct MangaDiscoverView: View {
                     hasMoreResults = false
                 }
             }
+            .task { await loadRecentSectionsIfNeeded() }
             .hoshiSwitchToAnimeButton()
             .hoshiMangaModulesToolbarButton()
             .navigationDestination(isPresented: isShowingDetail) {
@@ -238,12 +260,7 @@ struct MangaDiscoverView: View {
                 .padding(.horizontal)
                 .padding(.top, 8)
             } else {
-                ContentUnavailableCompat(
-                    systemImage: "magnifyingglass",
-                    title: "Scopri manga e fumetti",
-                    message: "Cerca un titolo per iniziare."
-                )
-                .padding(.top, 40)
+                browseSections
             }
         } else if results.isEmpty {
             ContentUnavailableCompat(
@@ -265,6 +282,70 @@ struct MangaDiscoverView: View {
                 loadMoreResultsButton
             }
         }
+    }
+
+    /// One row per non-empty section, "Continua a leggere" (per kind) above
+    /// "aggiornati di recente" (per kind) — falls back to the plain search
+    /// placeholder only when every one of the four is empty (a fresh
+    /// install with nothing bookmarked yet and both live fetches having
+    /// failed or still loading).
+    @ViewBuilder
+    private var browseSections: some View {
+        if continueReadingManga.isEmpty && continueReadingComics.isEmpty && recentManga.isEmpty && recentComics.isEmpty {
+            ContentUnavailableCompat(
+                systemImage: "magnifyingglass",
+                title: "Scopri manga e fumetti",
+                message: "Cerca un titolo per iniziare."
+            )
+            .padding(.top, 40)
+        } else {
+            VStack(alignment: .leading, spacing: 24) {
+                if !continueReadingManga.isEmpty {
+                    GingaBrowseRow(title: "Continua a leggere · Manga", results: continueReadingManga) { selectedResult = $0 }
+                }
+                if !continueReadingComics.isEmpty {
+                    GingaBrowseRow(title: "Continua a leggere · Fumetti", results: continueReadingComics) { selectedResult = $0 }
+                }
+                if !recentManga.isEmpty {
+                    GingaBrowseRow(title: "Manga aggiornati di recente", results: recentManga) { selectedResult = $0 }
+                }
+                if !recentComics.isEmpty {
+                    GingaBrowseRow(title: "Fumetti aggiornati di recente", results: recentComics) { selectedResult = $0 }
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    /// Every active (unconsumed) manga bookmark, one per title (the newest
+    /// wins if more than one chapter of the same title is somehow
+    /// bookmarked at once — activeBookmarks is already newest-first).
+    private var continueReadingManga: [GingaSearchResult] { dedupedBookmarks(kind: .manga) }
+    private var continueReadingComics: [GingaSearchResult] { dedupedBookmarks(kind: .comic) }
+
+    private func dedupedBookmarks(kind: GingaModuleKind) -> [GingaSearchResult] {
+        var seenItems = Set<Int>()
+        return readProgress.activeBookmarks
+            .filter { $0.kind == kind }
+            .filter { seenItems.insert($0.itemId).inserted }
+            .map(GingaSearchResult.init(bookmark:))
+    }
+
+    /// Fetched once per appearance — both calls silently return an empty
+    /// array on failure (no API key, network error, decoding mismatch),
+    /// which just means that row doesn't show rather than an error state,
+    /// same as the rest of this screen's "browse" content is meant to be
+    /// best-effort.
+    private func loadRecentSectionsIfNeeded() async {
+        guard !hasLoadedRecentSections else { return }
+        hasLoadedRecentSections = true
+
+        async let mangaTask = AniListService.shared.recentlyUpdatedManga()
+        async let comicsTask = ComicVineService.shared.recentlyUpdatedComics()
+        let (manga, comics) = await (mangaTask, comicsTask)
+
+        recentManga = manga.map(GingaSearchResult.init(manga:))
+        recentComics = comics
     }
 
     @ViewBuilder
@@ -399,6 +480,39 @@ struct MangaDiscoverView: View {
 
     private func clearRecentSearches() {
         recentSearchesData = Data()
+    }
+}
+
+/// A titled horizontally-scrolling row of GingaResultCard — backs every
+/// section in browseSections above. Cards get an explicit width here
+/// (GingaResultCard's own AsyncImage otherwise expands to fill whatever
+/// container it's in, which is what the search grid's LazyVGrid cell
+/// relies on, but an HStack has no such cell to cap it).
+private struct GingaBrowseRow: View {
+    let title: String
+    let results: [GingaSearchResult]
+    let onSelect: (GingaSearchResult) -> Void
+
+    private let cardWidth: CGFloat = 110
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .padding(.horizontal)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(results) { result in
+                        GingaResultCard(result: result)
+                            .frame(width: cardWidth)
+                            .onTapGesture { onSelect(result) }
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
     }
 }
 

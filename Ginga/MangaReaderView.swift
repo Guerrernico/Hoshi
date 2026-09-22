@@ -122,6 +122,11 @@ struct MangaReaderView: View {
     /// (manga and comics ids aren't drawn from the same namespace).
     let kind: GingaModuleKind
     let mangaTitle: String
+    /// Only needed for the Bookmark button's own snapshot (see
+    /// GingaReadProgressManager.setBookmark) — nil is fine anywhere that
+    /// doesn't have one handy (DownloadedChaptersView), a bookmark just
+    /// renders without a cover in that case.
+    let coverURL: String?
     /// Every chapter known for this title, ascending by number, each with
     /// every module that had it — same shape GingaDetailView built its list
     /// from, so prev/next here doesn't need to re-search anything.
@@ -185,10 +190,11 @@ struct MangaReaderView: View {
     @State private var scrollToOffsetY: CGFloat?
     @State private var bookmarkRestoreDeadline: Date?
 
-    init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
+    init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, coverURL: String? = nil, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
         self.kind = kind
         self.mangaTitle = mangaTitle
+        self.coverURL = coverURL
         self.chapters = chapters
         self.startChapterNumber = startChapterNumber
         self.startSource = startSource
@@ -273,7 +279,7 @@ struct MangaReaderView: View {
                         // once (see GingaReadProgressManager's own
                         // consumeBookmark), not on every future open.
                         Button {
-                            readProgress.setBookmark(itemId: itemId, chapterNumber: currentNumber, page: currentPageIndex)
+                            readProgress.setBookmark(itemId: itemId, kind: kind, title: mangaTitle, coverURL: coverURL, chapterNumber: currentNumber, page: currentPageIndex)
                             dismiss()
                         } label: {
                             Image(systemName: "bookmark")
