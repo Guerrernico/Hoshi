@@ -123,7 +123,30 @@ enum CloudflareRequestPreparer {
             }
             request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         }
+
+        // Found live against batcave.biz: its page-image CDN (a different
+        // host, img.batcave.biz) 403s a request with no Referer at all, but
+        // accepts one whose Referer is anywhere on the site's own
+        // registrable domain — a plain hotlink-protection check, unrelated
+        // to the UA/cookie pair above. Using the registrable domain (last
+        // two labels, same simplistic approach CloudflareChallenge's own
+        // domain matching already uses — not a full public-suffix-list
+        // parse) rather than the request's own host means an image on a
+        // CDN subdomain gets a Referer pointing at the actual site instead
+        // of at itself, which is what a real browser loading that image
+        // embedded in a site page would send. Only a fallback (never
+        // overwrites a Referer a module/source already set on purpose).
+        if request.value(forHTTPHeaderField: "Referer") == nil {
+            request.setValue("https://\(registrableDomain(for: host))/", forHTTPHeaderField: "Referer")
+        }
+
         return request
+    }
+
+    private static func registrableDomain(for host: String) -> String {
+        let labels = host.split(separator: ".")
+        guard labels.count > 2 else { return host }
+        return labels.suffix(2).joined(separator: ".")
     }
 }
 
