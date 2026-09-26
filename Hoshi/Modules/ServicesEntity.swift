@@ -41,10 +41,12 @@ public struct Service: Identifiable, Hashable, Codable {
     let isActive: Bool
     let sortIndex: Int64
 
-    /// Featured modules bundled with Hoshi don't have their manifest hosted
-    /// on their own — only their script is (at `metadata.scriptUrl`) — so
-    /// they're stored with a `bundled://` marker instead of a real manifest
-    /// URL. See `FeaturedModules`.
+    /// A leftover from the three modules Hoshi used to auto-install on first
+    /// launch (removed on request): those didn't have their manifest hosted
+    /// anywhere on their own — only their script was (at `metadata.scriptUrl`)
+    /// — so they were stored with a `bundled://` marker instead of a real
+    /// manifest URL. Kept for any device that already has one installed;
+    /// nothing creates a new one anymore.
     var isBundled: Bool { url.hasPrefix("bundled://") }
 }
 

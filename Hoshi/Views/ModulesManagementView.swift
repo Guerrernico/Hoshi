@@ -10,10 +10,8 @@
 //  Differences from LunaNew: KFImage → AsyncImage (Hoshi has no Kingfisher
 //  dependency), UIAlertController → SwiftUI .alert (Hoshi doesn't otherwise
 //  drop to UIKit for prompts). There's no "Consigliati" quick-add section —
-//  the three ready-made modules bundled with Hoshi (see FeaturedModules.swift)
-//  are installed automatically once, the first time ServiceManager is used
-//  (see bootstrapFeaturedModulesIfNeeded), so they just show up already
-//  installed instead of needing a manual tap.
+//  a fresh install starts with an empty module list, same as Ginga's own
+//  module screen; every module here comes from pasting its manifest URL in.
 //
 
 import SwiftUI

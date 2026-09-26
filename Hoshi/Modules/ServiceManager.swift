@@ -3,14 +3,10 @@
 //  Hoshi
 //
 //  Ported from LunaNew's ServiceManager — downloads/stores/activates modules
-//  and fans a search query out to every active one. The one addition is
-//  `addFeaturedModule(_:)`, used to auto-install the three bundled modules
-//  once per device (see bootstrapFeaturedModulesIfNeeded and
-//  FeaturedModules.swift): those modules' manifests are bundled inside Hoshi
-//  rather than fetched from a URL, so this installs a Service directly from
-//  an in-app ServiceMetadata instead of downloading+parsing a JSON file
-//  first. Everything downstream (JS download/storage/execution) is identical
-//  to the pasted-URL path LunaNew uses.
+//  and fans a search query out to every active one. No modules are
+//  auto-installed on first launch (removed on request — a fresh install
+//  starts with an empty module list, same as the Ginga/manga side already
+//  worked); every module here comes from pasting its manifest URL in.
 //
 
 import CryptoKit
@@ -49,26 +45,8 @@ final class ServiceManager: ObservableObject {
     private static let settingRegex = try! NSRegularExpression(pattern: #"const\s+(\w+)\s*=\s*([^;]+);"#)
     private static let commentRegex = try! NSRegularExpression(pattern: #"//\s*(.+)$"#)
 
-    private static let hasBootstrappedFeaturedModulesKey = "hasBootstrappedFeaturedModules"
-
     private init() {
         loadServicesFromCloud()
-        bootstrapFeaturedModulesIfNeeded()
-    }
-
-    /// Installs the bundled "featured" modules (see FeaturedModules.swift)
-    /// once, ever, per device — there's no other way to get them into the
-    /// app now that the management screen no longer has a separate
-    /// "Consigliati" quick-add section for them.
-    private func bootstrapFeaturedModulesIfNeeded() {
-        guard !UserDefaults.standard.bool(forKey: Self.hasBootstrappedFeaturedModulesKey) else { return }
-        UserDefaults.standard.set(true, forKey: Self.hasBootstrappedFeaturedModulesKey)
-
-        Task {
-            for metadata in FeaturedModules.all {
-                await addFeaturedModule(metadata)
-            }
-        }
     }
 
     // MARK: - Public Functions
@@ -121,38 +99,6 @@ final class ServiceManager: ObservableObject {
         } catch {
             await resetDownloadState()
             Logger.shared.log("Failed to download service: \(error.localizedDescription)", type: "ServiceManager")
-        }
-    }
-
-    /// Installs one of Hoshi's bundled "featured" modules (see
-    /// FeaturedModules.swift) — same download-script-then-store flow as
-    /// downloadService(from:), just skipping the metadata download since we
-    /// already have it in-app.
-    func addFeaturedModule(_ metadata: ServiceMetadata) async {
-        await updateProgress(0.0, "Starting download...")
-        await pause()
-
-        do {
-            await updateProgress(0.5, "Downloading JavaScript...")
-            let jsContent = try await downloadJavaScript(from: metadata.scriptUrl)
-            await pause()
-
-            await updateProgress(0.8, "Saving service...")
-            let serviceId = generateServiceUUID(from: metadata)
-            ServiceStore.shared.storeService(
-                id: serviceId,
-                url: "bundled://\(metadata.sourceName)",
-                jsonMetadata: String(data: try jsonEncoder.encode(metadata), encoding: .utf8) ?? "",
-                jsScript: jsContent,
-                isActive: false
-            )
-            await pause()
-
-            loadServicesFromCloud()
-            await finalizeDownload(with: "Service downloaded successfully!")
-        } catch {
-            await resetDownloadState()
-            Logger.shared.log("Failed to add featured module: \(error.localizedDescription)", type: "ServiceManager")
         }
     }
 
