@@ -24,9 +24,14 @@
 //  selection instead of TabView would tear down and rebuild whichever tab
 //  isn't currently selected, losing its scroll position/state every time.
 //
-//  The extra button's own action is a no-op for now (`onExtraButtonTap`
-//  defaults to doing nothing) — what it should actually do hasn't been
-//  decided yet.
+//  `onExtraButtonTap` defaults to a no-op so this stays usable without an
+//  action wired up — both ContentView and MangaComicsRootView pass one
+//  that opens AccountView.
+//
+//  Same frosted-glass background as the app's other info cards
+//  (.hoshiFrostedBackground(), e.g. MediaDetailView's "Dettagli" card) —
+//  not a flat color, so it picks up whatever's behind it rather than
+//  looking like a different surface.
 //
 
 import SwiftUI
@@ -53,14 +58,16 @@ struct CustomTabBar<Tag: Hashable>: View {
                 }
             }
             .frame(height: Self.barHeight)
-            .background(HoshiPalette.tabBarBackground, in: Capsule())
+            .hoshiFrostedBackground()
+            .clipShape(Capsule())
 
             Button(action: onExtraButtonTap) {
                 Image(systemName: extraButtonIcon)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: Self.barHeight, height: Self.barHeight)
-                    .background(HoshiPalette.tabBarBackground, in: Circle())
+                    .hoshiFrostedBackground()
+                    .clipShape(Circle())
             }
         }
         .padding(.horizontal, 16)
