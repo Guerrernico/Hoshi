@@ -20,6 +20,11 @@
 //  to move to reveal it) rather than anything that touches how a page's
 //  own image is drawn.
 //
+//  Locked to portrait for as long as the reader is on screen
+//  (forcesPortraitOrientation, OrientationLock.swift) — rotating to
+//  landscape would just turn a page sideways, same reasoning the video
+//  player's own landscape lock has in the opposite direction.
+//
 
 import AidokuRunner
 import SwiftUI
@@ -228,6 +233,7 @@ struct MangaReaderView: View {
         .preferredColorScheme(.dark)
         .task(id: currentIndex) { await loadPages() }
         .onDisappear { hidePageCounterTask?.cancel() }
+        .forcesPortraitOrientation()
     }
 
     private func goTo(_ index: Int) {

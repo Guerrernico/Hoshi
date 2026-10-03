@@ -2,13 +2,15 @@
 //  OrientationLock.swift
 //  Hoshi
 //
-//  Forces landscape while HoshiVideoPlayerView is on screen, even if the
-//  phone is held in portrait — the old AVPlayerViewController-based player
-//  got this for free (it overrode `supportedInterfaceOrientations`); a
-//  plain SwiftUI view presented in a `.fullScreenCover` has no such hook,
-//  so the app needs its own UIApplicationDelegate to answer that question,
-//  plus an active geometry-update request to actually rotate the screen
-//  rather than just permitting the user to rotate it themselves.
+//  Forces an orientation while a given view is on screen, even if the phone
+//  is currently held some other way — landscape for HoshiVideoPlayerView,
+//  portrait for Ginga's MangaReaderView. The old AVPlayerViewController-
+//  based player got landscape for free (it overrode
+//  `supportedInterfaceOrientations`); a plain SwiftUI view presented in a
+//  `.fullScreenCover` has no such hook, so the app needs its own
+//  UIApplicationDelegate to answer that question, plus an active
+//  geometry-update request to actually rotate the screen rather than just
+//  permitting the user to rotate it themselves.
 //
 
 import SwiftUI
@@ -34,6 +36,18 @@ final class OrientationLock {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
             Logger.shared.log("Failed to force landscape: \(error)", type: "Player")
+        }
+        updateSupportedOrientations(in: scene)
+    }
+
+    /// Narrows the allowed set to portrait and actively rotates into it —
+    /// used by the manga/comics reader, where landscape would just turn a
+    /// page sideways rather than offer anything useful.
+    fileprivate static func forcePortrait() {
+        shared.mask = .portrait
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { error in
+            Logger.shared.log("Failed to force portrait: \(error)", type: "Player")
         }
         updateSupportedOrientations(in: scene)
     }
@@ -99,6 +113,13 @@ extension View {
     /// portrait, and restores the app's normal orientation set on disappear.
     func forcesLandscapeOrientation() -> some View {
         onAppear { OrientationLock.forceLandscape() }
+            .onDisappear { OrientationLock.restoreDefault() }
+    }
+
+    /// Same idea, opposite direction — used by MangaReaderView so the
+    /// manga/comics reader never rotates into landscape.
+    func forcesPortraitOrientation() -> some View {
+        onAppear { OrientationLock.forcePortrait() }
             .onDisappear { OrientationLock.restoreDefault() }
     }
 }

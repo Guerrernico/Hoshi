@@ -10,12 +10,17 @@
 //  region to pan beyond the original bounds. Also handles double-tap to
 //  zoom in/out, centered on the tap point.
 //
-//  Sized to exactly fill the page (pinned to the scroll view's own FRAME
-//  layout guide, not its content guide, with no intrinsic-size measuring)
-//  instead of growing to fit a tall column of every page at once — the
-//  reader now pages through one at a time instead of scrolling
-//  continuously, so there's no "natural height" to measure anymore, only
-//  "however big the screen is".
+//  Sized to exactly fill the page at zoomScale 1: edges pinned to the
+//  scroll view's own CONTENT layout guide (what UIScrollView actually
+//  measures `contentSize` from and transforms when zooming — pinning to
+//  the FRAME guide instead, an earlier version of this file's mistake,
+//  left `contentSize` stuck at the frame size no matter the zoom, which is
+//  exactly what made every pinch zoom toward the scroll view's origin
+//  (0,0) — the top-left corner — instead of anchoring at the pinch point),
+//  with width/height additionally constrained to match the FRAME guide so
+//  that natural/unzoomed size is "exactly fills the screen" rather than
+//  some intrinsic content size. Zooming in is what grows the content past
+//  the frame, same as any other Auto-Layout-driven zooming scroll view.
 //
 //  Why this doesn't fight the TabView it lives inside: a UIScrollView with
 //  minimumZoomScale 1 and content exactly the size of its own frame has
@@ -23,8 +28,15 @@
 //  content to move, so it passes through untouched to the paging view
 //  controller TabView(.page) is built on, the same relationship a UIKit
 //  photo viewer's zoom already has with the page view controller hosting
-//  it. Only once actually zoomed in does this view's own panning take
-//  over.
+//  it. Once zoomed in, panning is free until it reaches the content's own
+//  edge — alwaysBounceHorizontal/Vertical are off, so a pan that's already
+//  at that edge has nothing left to do and (same reasoning as at
+//  zoomScale 1) passes through to the TabView instead of rubber-banding;
+//  a second, separate swipe in that same direction is what the TabView
+//  then reads as "turn the page" — no custom edge-detection needed, this
+//  is the same gesture hand-off either way. MangaReaderView's own
+//  isCurrent-driven resetZoom binding is what then snaps the new page
+//  back to 1x after the page actually changes.
 //
 
 import SwiftUI
@@ -62,15 +74,16 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
         context.coordinator.hostingController = hosting
         scrollView.addSubview(hosting.view)
 
-        // Pinned to the scroll view's own FRAME (not content) layout guide
-        // on every edge — the page always starts out exactly the size of
-        // the screen, so zoomScale 1 has no extra scrollable space at all;
-        // zooming in is what grows the pannable area beyond it.
+        // Edges pinned to the CONTENT layout guide (see the file header for
+        // why FRAME was wrong), width/height pinned to the FRAME guide so
+        // the natural/unzoomed size is exactly the screen.
         NSLayoutConstraint.activate([
-            hosting.view.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor),
-            hosting.view.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor),
-            hosting.view.topAnchor.constraint(equalTo: scrollView.frameLayoutGuide.topAnchor),
-            hosting.view.bottomAnchor.constraint(equalTo: scrollView.frameLayoutGuide.bottomAnchor)
+            hosting.view.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            hosting.view.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            hosting.view.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            hosting.view.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            hosting.view.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
+            hosting.view.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
         ])
 
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
