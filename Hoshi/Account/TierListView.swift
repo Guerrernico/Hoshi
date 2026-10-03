@@ -6,9 +6,9 @@
 //  TierListManager.swift. Tiers are rows (color chip + a drop zone of poster
 //  thumbnails), with an "unranked tray" row underneath holding whatever was
 //  added from a MediaDetailView but not yet dragged into a tier. Dragging a
-//  poster onto a tier (or back onto the tray) moves it there; there's no
-//  reordering *within* a tier, only between tiers/the tray, to keep the
-//  drag-and-drop logic simple and reliable.
+//  poster onto a tier (or back onto the tray) moves it there; dropping it
+//  onto another poster inserts it right before that one, which is how
+//  reordering within a tier works.
 //
 //  TierManagementView (the "Gestisci livelli" sheet) is where tiers
 //  themselves get added/renamed/recolored/reordered/removed - standard
@@ -22,6 +22,7 @@ import UIKit
 struct TierListView: View {
     @StateObject private var manager = TierListManager.shared
     @State private var showingManageTiers = false
+    @State private var dropTargetId: String?
 
     var body: some View {
         ZStack {
@@ -133,6 +134,24 @@ struct TierListView: View {
         .frame(width: 52, height: 74)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .draggable(entry.id)
+        .dropDestination(for: String.self, action: { items, _ in
+            guard let id = items.first, id != entry.id else { return false }
+            manager.moveEntry(id: id, toTier: entry.tierId, before: entry.id)
+            dropTargetId = nil
+            return true
+        }, isTargeted: { targeted in
+            if targeted {
+                dropTargetId = entry.id
+            } else if dropTargetId == entry.id {
+                dropTargetId = nil
+            }
+        })
+        .overlay {
+            if dropTargetId == entry.id {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.white, lineWidth: 2)
+            }
+        }
         .contextMenu {
             Button(role: .destructive) {
                 manager.removeEntry(id: entry.id)

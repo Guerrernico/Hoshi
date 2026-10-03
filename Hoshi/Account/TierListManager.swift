@@ -134,11 +134,22 @@ final class TierListManager: ObservableObject {
     }
 
     /// Moves an entry into `tierId` (nil sends it back to the unranked
-    /// tray), appended at the end - this tier list doesn't support
-    /// reordering within a tier yet, only moving between tiers/the tray.
-    func moveEntry(id: String, toTier tierId: UUID?) {
-        guard let index = data.entries.firstIndex(where: { $0.id == id }) else { return }
-        data.entries[index].tierId = tierId
+    /// tray). Inserted right before `targetId` if given, otherwise after the
+    /// last entry already in that tier. The global `entries` array order is
+    /// what each tier's display order is derived from, so this is also how
+    /// reordering within a tier works.
+    func moveEntry(id: String, toTier tierId: UUID?, before targetId: String? = nil) {
+        guard targetId != id, let sourceIndex = data.entries.firstIndex(where: { $0.id == id }) else { return }
+        var entry = data.entries.remove(at: sourceIndex)
+        entry.tierId = tierId
+
+        if let targetId, let targetIndex = data.entries.firstIndex(where: { $0.id == targetId }) {
+            data.entries.insert(entry, at: targetIndex)
+        } else if let lastIndex = data.entries.lastIndex(where: { $0.tierId == tierId }) {
+            data.entries.insert(entry, at: lastIndex + 1)
+        } else {
+            data.entries.append(entry)
+        }
         save()
     }
 
