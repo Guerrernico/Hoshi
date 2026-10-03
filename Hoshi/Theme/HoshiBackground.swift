@@ -25,6 +25,11 @@ enum HoshiPalette {
     /// well as a soft background glow but is too dark for legible text.
     static let uiAccent = c(0.38, 0.72, 1.0)
 
+    /// Matches AppTheme.configureTabBarAppearance()'s native UITabBar
+    /// background exactly, so CustomTabBar's capsule/circle read as the
+    /// same bar the app always had, just reshaped.
+    static let tabBarBackground = c(0.06, 0.06, 0.06).opacity(0.92)
+
     static let meshColors: [Color] = [
         c(0.105, 0.070, 0.210), c(0.165, 0.085, 0.235), c(0.085, 0.090, 0.240),
         c(0.195, 0.082, 0.215), c(0.180, 0.110, 0.300), c(0.095, 0.110, 0.285),

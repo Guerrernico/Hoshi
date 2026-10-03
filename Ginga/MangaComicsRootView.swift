@@ -17,29 +17,36 @@ struct MangaComicsRootView: View {
     }
 
     @State private var selectedTab: MangaTab = .discover
+    @State private var showingAccount = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
             MangaDiscoverView()
-                .tabItem {
-                    Image(systemName: "magnifyingglass")
-                    Text("Scopri")
-                }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(MangaTab.discover)
 
             MangaLibraryView()
-                .tabItem {
-                    Image(systemName: "book.closed")
-                    Text("Manga")
-                }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(MangaTab.manga)
 
             ComicsLibraryView()
-                .tabItem {
-                    Image(systemName: "text.book.closed")
-                    Text("Comics")
-                }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(MangaTab.comics)
+        }
+        .safeAreaInset(edge: .bottom) {
+            CustomTabBar(
+                items: [
+                    CustomTabBarItem(icon: "magnifyingglass", title: "Scopri", tag: MangaTab.discover),
+                    CustomTabBarItem(icon: "book.closed", title: "Manga", tag: MangaTab.manga),
+                    CustomTabBarItem(icon: "text.book.closed", title: "Comics", tag: MangaTab.comics)
+                ],
+                selection: $selectedTab,
+                extraButtonIcon: "person.crop.circle",
+                onExtraButtonTap: { showingAccount = true }
+            )
+        }
+        .sheet(isPresented: $showingAccount) {
+            AccountView()
         }
         .tint(.white)
     }
