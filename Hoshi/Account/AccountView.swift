@@ -133,6 +133,11 @@ struct AccountView: View {
             } label: {
                 listLinkRow(icon: "books.vertical", title: "Manga List")
             }
+            NavigationLink {
+                TierListView()
+            } label: {
+                listLinkRow(icon: "trophy", title: "Tier List")
+            }
         }
     }
 

@@ -12,7 +12,9 @@
 //  "Riproduci" and tapping an episode both open ModulesSearchResultsSheet,
 //  same as LunaNew. The "+" button opens AddToLibrarySheet (see Hoshi/Library/)
 //  to save this title into the library, mirroring LunaNew's own
-//  AddToCollectionView.
+//  AddToCollectionView. The trophy button next to it toggles this title's
+//  membership in the personal Tier List (see Hoshi/Account/TierListManager.swift)
+//  - unrelated to LunaNew, Hoshi-only.
 //
 
 import SwiftUI
@@ -53,6 +55,7 @@ struct MediaDetailView: View {
     @State private var isResolvingPlayback = false
     @State private var movieProgress: Double = 0.0
     @State private var showingAddToLibrary = false
+    @State private var isInTierList = false
 
     private let headerHeight: CGFloat = 550
 
@@ -85,6 +88,9 @@ struct MediaDetailView: View {
                 }
         )
         .task { await loadDetails() }
+        .onAppear {
+            isInTierList = TierListManager.shared.isInTierList(mediaId: item.id, isMovie: item.mediaType == .movie)
+        }
         .sheet(item: $moduleSearchContext) { context in
             ModulesSearchResultsSheet(
                 mediaTitle: item.title,
@@ -328,6 +334,22 @@ struct MediaDetailView: View {
                     .frame(width: 42, height: 42)
                     .hoshiFrostedBackground()
                     .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+
+            Button {
+                isInTierList = TierListManager.shared.toggle(
+                    mediaId: item.id,
+                    title: item.title,
+                    posterPath: item.posterPath,
+                    isMovie: item.mediaType == .movie
+                )
+            } label: {
+                Image(systemName: isInTierList ? "trophy.fill" : "trophy")
+                    .font(.title2)
+                    .frame(width: 42, height: 42)
+                    .hoshiFrostedBackground()
+                    .foregroundStyle(isInTierList ? HoshiPalette.uiAccent : .white)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
 
