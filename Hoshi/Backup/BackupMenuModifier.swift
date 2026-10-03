@@ -2,10 +2,12 @@
 //  BackupMenuModifier.swift
 //  Hoshi
 //
-//  The "Esporta/Importa Backup" toolbar menu + its supporting alerts and
-//  file importer — shared between ModulesManagementView (anime) and
-//  MangaModulesManagementView (manga), which both export/import the exact
-//  same HoshiBackup file (see BackupManager.swift), not two separate ones.
+//  The "Esporta/Importa Backup" toolbar menu (plus a third "Svuota cache
+//  immagini" option, unrelated to backup but with nowhere more obvious to
+//  live) + its supporting alerts and file importer — shared between
+//  ModulesManagementView (anime) and MangaModulesManagementView (manga),
+//  which both export/import the exact same HoshiBackup file (see
+//  BackupManager.swift), not two separate ones.
 //
 //  Split into its own ViewModifier rather than left inlined on both
 //  screens (it started that way, copy-pasted): chaining this many
@@ -79,6 +81,11 @@ private struct BackupMenuModifier: ViewModifier {
             } label: {
                 Label("Importa Backup", systemImage: "square.and.arrow.down")
             }
+            Button {
+                clearImageCache()
+            } label: {
+                Label("Svuota cache immagini", systemImage: "trash")
+            }
         } label: {
             Image(systemName: "externaldrive")
                 .foregroundStyle(.white)
@@ -98,6 +105,18 @@ private struct BackupMenuModifier: ViewModifier {
         } catch {
             backupAlertMessage = "Impossibile importare il backup: \(error.localizedDescription)"
         }
+        showingBackupAlert = true
+    }
+
+    /// Clears every poster/cover/avatar AsyncImage and the player/reader's
+    /// own image loading have ever cached — URLCache.shared, configured
+    /// app-wide in TMDBService.configureSharedImageCache (50MB memory /
+    /// 250MB disk). Downloaded episodes/chapters are untouched: those are
+    /// content the user deliberately chose to keep offline, not a disposable
+    /// cache, and live in their own separate storage entirely.
+    private func clearImageCache() {
+        URLCache.shared.removeAllCachedResponses()
+        backupAlertMessage = "Cache immagini svuotata."
         showingBackupAlert = true
     }
 }
