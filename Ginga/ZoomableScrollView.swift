@@ -2,45 +2,29 @@
 //  ZoomableScrollView.swift
 //  Hoshi
 //
-//  Pinch-to-zoom for MangaReaderView, anchored exactly at the pinch point
-//  and free to pan anywhere across the zoomed content while still
-//  scrolling through pages — none of which SwiftUI's own
-//  MagnificationGesture + .scaleEffect can actually do: that gesture
-//  never reports where the pinch is centered at all (only a scale
-//  factor), and .scaleEffect is a purely visual transform that doesn't
-//  grow the surrounding ScrollView's scrollable region to match, so
-//  panning past the original (unzoomed) bounds is impossible with it.
-//  A real UIScrollView keeps `contentSize` and `zoomScale` in sync
-//  automatically and anchors pinches at the touch point on its own — the
-//  same mechanism every UIKit photo viewer already uses — so this wraps
-//  one via UIViewRepresentable instead of trying to reimplement that by
-//  hand.
+//  Pinch-to-zoom (anchored exactly at the pinch point) + pan while zoomed
+//  for a single manga/comic page inside MangaReaderView's page-by-page
+//  TabView — a real UIScrollView under the hood, same reason as before:
+//  SwiftUI's own MagnificationGesture never reports where the pinch is
+//  centered, and .scaleEffect doesn't grow the surrounding scrollable
+//  region to pan beyond the original bounds. Also handles double-tap to
+//  zoom in/out, centered on the tap point.
 //
-//  This replaces SwiftUI's own ScrollView for the reader entirely (not
-//  just a zoom layered on top of it) — both the normal page-to-page
-//  vertical scroll and the zoom/pan need to be the same UIScrollView for
-//  "keep scrolling through pages while staying zoomed in" to work at
-//  all. One real cost: content hosted this way can't use LazyVStack's
-//  laziness (a LazyVStack only defers rendering based on a SwiftUI
-//  ScrollView ancestor, which this isn't) — MangaReaderView uses a plain
-//  VStack here instead, which is fine given pages are already fetched
-//  eagerly (see prefetchPages) regardless of whether their views are lazy.
+//  Sized to exactly fill the page (pinned to the scroll view's own FRAME
+//  layout guide, not its content guide, with no intrinsic-size measuring)
+//  instead of growing to fit a tall column of every page at once — the
+//  reader now pages through one at a time instead of scrolling
+//  continuously, so there's no "natural height" to measure anymore, only
+//  "however big the screen is".
 //
-//  Sizing: an earlier version manually measured the hosted content's
-//  natural size via a GeometryReader and set the hosting view's frame
-//  from that — which doesn't actually work, because a GeometryReader only
-//  ever reports back the size IT was given by the surrounding layout, not
-//  some independently-discovered "ideal" size. Seeding that frame with a
-//  1pt-tall starting guess (so the initial layout pass wasn't at zero
-//  width) meant the content was laid out — and thus measured — inside a
-//  1pt-tall box forever after, a circular dependency that left the whole
-//  reader stuck rendering nothing (a black screen, nothing loaded). Auto
-//  Layout, pinning the hosted view to the scroll view's own
-//  content/frame layout guides, is what actually lets a UIHostingController
-//  size itself correctly for a fixed width — that's what this does now,
-//  plus `sizingOptions = [.intrinsicContentSize]` (iOS 16+) so it keeps
-//  re-measuring as page images finish loading and change the content's
-//  height, not just once up front.
+//  Why this doesn't fight the TabView it lives inside: a UIScrollView with
+//  minimumZoomScale 1 and content exactly the size of its own frame has
+//  nothing to pan at zoomScale 1 — a horizontal drag has no scrollable
+//  content to move, so it passes through untouched to the paging view
+//  controller TabView(.page) is built on, the same relationship a UIKit
+//  photo viewer's zoom already has with the page view controller hosting
+//  it. Only once actually zoomed in does this view's own panning take
+//  over.
 //
 
 import SwiftUI
@@ -48,20 +32,9 @@ import UIKit
 
 struct ZoomableScrollView<Content: View>: UIViewRepresentable {
     var maxZoomScale: CGFloat = 4
-    /// Set to true to snap back to 1x (e.g. on chapter change) — flipped
-    /// back to false automatically once applied.
+    /// Set to true to snap back to 1x (e.g. once this page stops being the
+    /// one on screen) — flipped back to false automatically once applied.
     @Binding var resetZoom: Bool
-    /// Set (non-nil) to jump straight to this exact content offset — used
-    /// to restore a bookmarked page on first open. An *absolute* value
-    /// rather than a relative nudge on purpose: MangaReaderView
-    /// recomputes and re-sets this every time its own estimate of the
-    /// target's true offset improves (page heights are still settling in
-    /// as images load right after opening), so re-applying the latest
-    /// absolute value just corrects to it — a relative delta compounded
-    /// instead, which is what made an earlier version of this drift
-    /// further off with every correction rather than converging. Reset to
-    /// nil automatically once applied.
-    @Binding var scrollToOffsetY: CGFloat?
     @ViewBuilder var content: () -> Content
 
     func makeCoordinator() -> Coordinator {
@@ -74,37 +47,35 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = maxZoomScale
         scrollView.bouncesZoom = true
+        scrollView.alwaysBounceHorizontal = false
+        scrollView.alwaysBounceVertical = false
         scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
         scrollView.backgroundColor = .clear
-        // Reader is meant to be edge-to-edge (Color.black.ignoresSafeArea()
-        // behind it already) — the default .automatic here was leaving an
-        // extra gap of scrollable space below the last page, tall enough
-        // to look like a stray solid bar covering the bottom of the screen
-        // (and, sitting right where it does, the page-counter pill too).
         scrollView.contentInsetAdjustmentBehavior = .never
 
         let hosting = UIHostingController(rootView: content())
         hosting.view.backgroundColor = .clear
-        hosting.sizingOptions = [.intrinsicContentSize]
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
-        hosting.view.insetsLayoutMarginsFromSafeArea = false
 
         context.coordinator.scrollView = scrollView
         context.coordinator.hostingController = hosting
         scrollView.addSubview(hosting.view)
 
-        // Pinning to the scroll view's own layout guides (not the scroll
-        // view itself) is what makes it derive `contentSize` from the
-        // hosted view's Auto-Layout-computed size automatically — a fixed
-        // width (matching the visible frame) so the content lays out at
-        // one known width and reports back whatever height it needs.
+        // Pinned to the scroll view's own FRAME (not content) layout guide
+        // on every edge — the page always starts out exactly the size of
+        // the screen, so zoomScale 1 has no extra scrollable space at all;
+        // zooming in is what grows the pannable area beyond it.
         NSLayoutConstraint.activate([
-            hosting.view.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
-            hosting.view.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
-            hosting.view.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
-            hosting.view.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
-            hosting.view.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor)
+            hosting.view.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor),
+            hosting.view.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor),
+            hosting.view.topAnchor.constraint(equalTo: scrollView.frameLayoutGuide.topAnchor),
+            hosting.view.bottomAnchor.constraint(equalTo: scrollView.frameLayoutGuide.bottomAnchor)
         ])
+
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
 
         return scrollView
     }
@@ -118,13 +89,6 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
             }
             DispatchQueue.main.async { self.resetZoom = false }
         }
-
-        if let targetY = scrollToOffsetY {
-            let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
-            let clampedY = min(max(targetY, 0), maxY)
-            scrollView.setContentOffset(CGPoint(x: 0, y: clampedY), animated: false)
-            DispatchQueue.main.async { self.scrollToOffsetY = nil }
-        }
     }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
@@ -133,6 +97,19 @@ struct ZoomableScrollView<Content: View>: UIViewRepresentable {
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
             hostingController?.view
+        }
+
+        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+            guard let scrollView else { return }
+            if scrollView.zoomScale > scrollView.minimumZoomScale {
+                scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
+                return
+            }
+            let targetScale = min(scrollView.maximumZoomScale, 2.5)
+            let point = gesture.location(in: hostingController?.view)
+            let size = CGSize(width: scrollView.bounds.width / targetScale, height: scrollView.bounds.height / targetScale)
+            let origin = CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2)
+            scrollView.zoom(to: CGRect(origin: origin, size: size), animated: true)
         }
     }
 }

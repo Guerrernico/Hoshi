@@ -2,15 +2,23 @@
 //  MangaReaderView.swift
 //  Hoshi
 //
-//  The chapter reader — a vertical scroll of full-width page images (via
-//  ZoomableScrollView, a real UIScrollView under the hood so pinch-to-zoom
-//  anchors at the pinch point and panning/scrolling both keep working
-//  while zoomed in — see that file's own header for why plain SwiftUI
-//  can't do this), prev/next chapter buttons in the toolbar, read-progress
-//  tracking (GingaReadProgressManager), and a transient "Pagina X di Y"
-//  counter (see PagePositionPreferenceKey) that appears briefly whenever
-//  the page changes. The scroll-position "dash" on the trailing edge is
-//  just UIScrollView's own native indicator (shown by default).
+//  The chapter reader — one page per screen in a horizontal TabView
+//  (swipe to turn the page) instead of a continuous vertical scroll,
+//  pinch-to-zoom per page (ZoomableScrollView, a real UIScrollView so
+//  pinches anchor at the touch point and pan beyond the unzoomed bounds —
+//  see that file's own header for why plain SwiftUI can't do this),
+//  prev/next chapter buttons in the toolbar, read-progress tracking
+//  (GingaReadProgressManager), and a transient "Pagina X di Y" counter
+//  that appears briefly whenever the page changes.
+//
+//  Swipe direction is deliberately different for manga vs. comics — a
+//  specific, user-confirmed choice (not the "traditional" pairing either
+//  way round): a manga page turns with a left-to-right finger swipe, a
+//  comic with a right-to-left one. Achieved by flipping the TabView's own
+//  `layoutDirection` per kind (.rightToLeft mirrors which edge the next
+//  page comes in from, which is also what flips which way the finger has
+//  to move to reveal it) rather than anything that touches how a page's
+//  own image is drawn.
 //
 
 import AidokuRunner
@@ -82,44 +90,14 @@ private func basePageRequest(for page: MangaPageRef) async -> URLRequest? {
     return request
 }
 
-/// Each page reports its own top-edge Y position (in .global/screen
-/// coordinates — see MangaReaderView.readerTopY for why) here — merged
-/// into one `[pageIndex: minY]` dictionary MangaReaderView reads via
-/// `.onPreferenceChange` to figure out which page is currently at the top
-/// of the screen. `reduce` just keeps whichever value comes later — every
-/// page reports its own unique index as a key, so entries never actually
-/// collide.
-private struct PagePositionPreferenceKey: PreferenceKey {
-    static var defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
-/// Each page's own rendered height — used only to restore a bookmarked
-/// page (see MangaReaderView.applyPendingBookmarkRestore), which needs to
-/// compute an absolute target scroll offset (the summed height of every
-/// page before it) rather than relying on re-reading a page's on-screen
-/// position after each programmatic scroll adjustment, the way
-/// PagePositionPreferenceKey does for the page counter. A page's own size
-/// doesn't depend on where the scroll view's content offset currently is,
-/// unlike its position — which is what made that approach unreliable here
-/// (an earlier version scrolled based on it and drifted to a consistently
-/// wrong page instead of converging).
-private struct PageHeightPreferenceKey: PreferenceKey {
-    static var defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
 struct MangaReaderView: View {
     /// AniList/Comic Vine id of the title being read — the key
     /// GingaReadProgressManager marks completed chapters under, same one
     /// GingaLibraryItem already uses.
     let itemId: Int
     /// Needed alongside itemId to look a chapter up in MangaDownloadManager
-    /// (manga and comics ids aren't drawn from the same namespace).
+    /// (manga and comics ids aren't drawn from the same namespace), and to
+    /// decide the page-turn swipe direction (see pagingLayoutDirection).
     let kind: GingaModuleKind
     let mangaTitle: String
     /// Only needed for the Bookmark button's own snapshot (see
@@ -143,52 +121,13 @@ struct MangaReaderView: View {
     @State private var isLoading = true
     @State private var loadError: String?
 
-    /// Which page (index into `pages`) is currently at the top of the
-    /// screen — drives both the scroll-position dash and the transient
-    /// page-counter, fed by each page's own frame reported through
-    /// PagePositionPreferenceKey below.
+    /// Which page (index into `pages`) the TabView currently has selected —
+    /// drives the transient page counter and read-progress marking
+    /// directly, no scroll-position inference needed now that paging
+    /// *is* the navigation.
     @State private var currentPageIndex = 0
     @State private var showingPageCounter = false
     @State private var hidePageCounterTask: Task<Void, Never>?
-    /// The reader's own top edge in screen (.global) coordinates, measured
-    /// once from outside ZoomableScrollView. Named coordinate spaces
-    /// (`.coordinateSpace(name:)`) can't be used for this instead: a
-    /// UIHostingController hosted inside a UIScrollView (see
-    /// ZoomableScrollView) is its own separate SwiftUI root, so a
-    /// coordinate space tagged from outside it can't be resolved by
-    /// GeometryReaders inside it, and one tagged *inside* it (e.g. on the
-    /// page VStack itself) would be anchored to content that scrolls
-    /// along with the pages — their relative position to it would never
-    /// change no matter how far you scroll, since the actual scrolling
-    /// happens externally via the UIScrollView's contentOffset, invisible
-    /// to the hosted content's own layout math. `.global` coordinates
-    /// don't have that problem (resolved from real on-screen UIKit
-    /// frames, not a SwiftUI-tree-relative mechanism), so each page's
-    /// global position minus this gives the same "distance from the top
-    /// of the reader" this was always meant to measure.
-    @State private var readerTopY: CGFloat = 0
-
-    /// Flipped to true whenever a new chapter loads (see loadPages()) so
-    /// ZoomableScrollView snaps back to 1x — otherwise the same zoom
-    /// level would carry over into a chapter you haven't zoomed in on
-    /// yourself, since the underlying UIScrollView's zoomScale isn't
-    /// SwiftUI @State and wouldn't reset just because `pages` did.
-    @State private var shouldResetZoom = false
-
-    /// Set right after a chapter's pages load when it has a bookmark to
-    /// restore (see GingaReadProgressManager.consumeBookmark) — the target
-    /// page index to scroll to. Page heights are still settling in as
-    /// images load right after opening (each starts at a placeholder
-    /// height until its real image arrives, shifting everything below it),
-    /// so the exact offset isn't known up front; applyPendingBookmarkRestore
-    /// recomputes it from PageHeightPreferenceKey's own reports every time
-    /// they improve, for as long as bookmarkRestoreDeadline hasn't passed —
-    /// a wall-clock budget, since a burst of near-simultaneous preference
-    /// updates (common right as several images finish loading together)
-    /// can fire this many times in quick succession.
-    @State private var pendingBookmarkPageIndex: Int?
-    @State private var scrollToOffsetY: CGFloat?
-    @State private var bookmarkRestoreDeadline: Date?
 
     init(itemId: Int, kind: GingaModuleKind, mangaTitle: String, coverURL: String? = nil, chapters: [(number: Double, sources: [MangaChapterSource])], startChapterNumber: Double, startSource: MangaChapterSource) {
         self.itemId = itemId
@@ -208,6 +147,15 @@ struct MangaReaderView: View {
     private var hasPrevious: Bool { currentIndex > 0 }
     private var hasNext: Bool { currentIndex < chapters.count - 1 }
 
+    /// User-confirmed, not the "traditional" pairing either way round: a
+    /// manga page turns on a left-to-right finger swipe, a comic on a
+    /// right-to-left one. `.rightToLeft` here is what makes the *next*
+    /// page sit to the left instead of the right, which is what a
+    /// left-to-right swipe reveals — see the file header.
+    private var pagingLayoutDirection: LayoutDirection {
+        kind == .manga ? .rightToLeft : .leftToRight
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -218,46 +166,18 @@ struct MangaReaderView: View {
                 } else if let loadError {
                     ContentUnavailableCompat(systemImage: "exclamationmark.triangle", title: "Errore", message: loadError)
                 } else {
-                    ZoomableScrollView(resetZoom: $shouldResetZoom, scrollToOffsetY: $scrollToOffsetY) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
-                                PageImageView(page: page)
-                                    .background(
-                                        GeometryReader { pageGeometry in
-                                            Color.clear
-                                                .preference(
-                                                    key: PagePositionPreferenceKey.self,
-                                                    value: [index: pageGeometry.frame(in: .global).minY]
-                                                )
-                                                .preference(
-                                                    key: PageHeightPreferenceKey.self,
-                                                    value: [index: pageGeometry.size.height]
-                                                )
-                                        }
-                                    )
-                            }
-                        }
-                        .onPreferenceChange(PagePositionPreferenceKey.self) { positions in
-                            updateCurrentPage(from: positions)
-                        }
-                        .onPreferenceChange(PageHeightPreferenceKey.self) { heights in
-                            applyPendingBookmarkRestore(from: heights)
+                    TabView(selection: $currentPageIndex) {
+                        ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
+                            MangaPageContainer(page: page, isCurrent: index == currentPageIndex)
+                                .tag(index)
                         }
                     }
-                    .background(
-                        GeometryReader { readerGeometry in
-                            Color.clear.onAppear {
-                                readerTopY = readerGeometry.frame(in: .global).minY
-                            }
-                        }
-                    )
-                    // Without this, ZoomableScrollView's own laid-out frame
-                    // (not just the black Color behind it) stopped short of
-                    // the true bottom edge to avoid the safe area — since
-                    // page images are usually light-colored and fill that
-                    // frame exactly, the plain black gap below it read as a
-                    // distinct bar rather than blending into the background.
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .environment(\.layoutDirection, pagingLayoutDirection)
                     .ignoresSafeArea()
+                    .onChange(of: currentPageIndex) { newValue in
+                        handlePageChange(newValue)
+                    }
 
                     pageCounterOverlay
                 }
@@ -316,11 +236,11 @@ struct MangaReaderView: View {
         currentIndex = index
     }
 
-    /// The toolbar's own "next chapter" button — unlike just scrolling to
-    /// the last page (see the ForEach's onAppear above), jumping ahead
-    /// with this counts the chapter being left as read even if its last
-    /// page was never actually reached, same as skipping to the next
-    /// episode would on the video side.
+    /// The toolbar's own "next chapter" button — unlike just turning to the
+    /// last page (see handlePageChange below), jumping ahead with this
+    /// counts the chapter being left as read even if its last page was
+    /// never actually reached, same as skipping to the next episode would
+    /// on the video side.
     private func goToNext() {
         readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
         goTo(currentIndex + 1)
@@ -336,14 +256,11 @@ struct MangaReaderView: View {
         currentPageIndex = 0
         hidePageCounterTask?.cancel()
         showingPageCounter = false
-        shouldResetZoom = true
-        pendingBookmarkPageIndex = nil
-        bookmarkRestoreDeadline = nil
 
         // Opening a chapter that's already marked read resets it right
-        // away — the mark only reapplies once the last page is actually
-        // reached again (see the ForEach's onAppear below), so leaving
-        // early during a re-read doesn't leave a stale "read" status.
+        // away — the mark only reapplies once the chapter is actually
+        // finished again (see handlePageChange below), so leaving early
+        // during a re-read doesn't leave a stale "read" status.
         if readProgress.isRead(itemId: itemId, chapterNumber: currentNumber) {
             readProgress.resetChapter(itemId: itemId, chapterNumber: currentNumber)
         }
@@ -420,57 +337,16 @@ struct MangaReaderView: View {
         isLoading = false
     }
 
-    /// Consumes this chapter's bookmark (if any) right as its pages
-    /// become known — see GingaReadProgressManager.consumeBookmark for why
-    /// this only ever fires once per Bookmark tap rather than on every
-    /// future open. Gives the restore a fixed 3-second wall-clock budget
-    /// (see applyPendingBookmarkRestore for why a fixed attempt count
-    /// isn't used instead).
+    /// Consumes this chapter's bookmark (if any) right as its pages become
+    /// known — see GingaReadProgressManager.consumeBookmark for why this
+    /// only ever fires once per Bookmark tap rather than on every future
+    /// open. Jumping straight to the bookmarked page is now just setting
+    /// the TabView's own selection — no scroll-offset math needed the way
+    /// the continuous-scroll version required.
     private func applyBookmarkIfNeeded() {
         guard let bookmarkedPage = readProgress.consumeBookmark(itemId: itemId, chapterNumber: currentNumber),
               pages.indices.contains(bookmarkedPage) else { return }
-        pendingBookmarkPageIndex = bookmarkedPage
-        bookmarkRestoreDeadline = Date().addingTimeInterval(3)
-    }
-
-    /// Recomputes the bookmarked page's target scroll offset — the summed
-    /// height of every page before it — from whatever PageHeightPreferenceKey
-    /// currently knows, and re-sets ZoomableScrollView's absolute
-    /// scrollToOffsetY to it. Called every time that preference changes
-    /// (a page's placeholder height being replaced by its real image's,
-    /// most commonly) while a restore is pending. An earlier version
-    /// instead re-read the target's own on-screen *position* after each
-    /// programmatic scroll and nudged by the observed delta — but that
-    /// position didn't reliably reflect the scroll adjustments this same
-    /// mechanism had just made (UIScrollView content offset changes
-    /// triggered from outside SwiftUI's own scroll machinery don't
-    /// dependably re-trigger a fresh GeometryReader read the way genuine
-    /// user scrolling does), so each correction compounded on a stale
-    /// reading instead of converging — drifting to a consistently wrong
-    /// page rather than the bookmarked one. Heights don't have that
-    /// problem: a page's own size doesn't depend on the current scroll
-    /// offset at all, and setting an *absolute* target every time (not a
-    /// relative nudge) means a stale or repeated call just re-applies the
-    /// same correct value instead of accumulating error.
-    private func applyPendingBookmarkRestore(from heights: [Int: CGFloat]) {
-        guard let targetIndex = pendingBookmarkPageIndex, let deadline = bookmarkRestoreDeadline else { return }
-        guard Date() < deadline else {
-            pendingBookmarkPageIndex = nil
-            bookmarkRestoreDeadline = nil
-            return
-        }
-        guard targetIndex > 0 else {
-            // First page — nothing before it to sum, no scrolling needed.
-            pendingBookmarkPageIndex = nil
-            bookmarkRestoreDeadline = nil
-            return
-        }
-        let knownHeightsBeforeTarget = (0..<targetIndex).compactMap { heights[$0] }
-        // Only proceed once every preceding page has reported some height
-        // (even a placeholder one) — a partial sum would put the target
-        // well short of where it actually belongs.
-        guard knownHeightsBeforeTarget.count == targetIndex else { return }
-        scrollToOffsetY = knownHeightsBeforeTarget.reduce(0, +)
+        currentPageIndex = bookmarkedPage
     }
 
     /// A page's image only starts downloading once it's about to scroll
@@ -511,40 +387,17 @@ struct MangaReaderView: View {
         number.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(number)) : String(number)
     }
 
-    /// The page whose top has scrolled to (or just above) the top of the
-    /// screen is treated as "current" — a small positive tolerance so page
-    /// 0 still counts before any scrolling happens, and so the switch
-    /// feels like it happens right as a page reaches the top rather than
-    /// only once it's scrolled fully past.
-    private func updateCurrentPage(from positions: [Int: CGFloat]) {
-        let tolerance: CGFloat = 80
-        // `positions` are in .global (screen) coordinates — subtracting
-        // the reader's own top edge turns them back into "distance from
-        // the top of the reader", same meaning the tolerance check below
-        // always assumed.
-        let relative = positions.mapValues { $0 - readerTopY }
-        guard let newIndex = relative.filter({ $0.value <= tolerance }).max(by: { $0.value < $1.value })?.key,
-              newIndex != currentPageIndex else { return }
-        currentPageIndex = newIndex
-
-        // The chapter counts as "finished" once its second-to-last page
-        // has scrolled to the top of the screen, not just its very last
-        // one — per request, so a chapter you've all but finished (one
-        // page left, often just an end-of-chapter credits/ad panel
-        // anyway) still counts if you leave from there. This used to be
-        // an .onAppear on the last page, back when LazyVStack made
-        // .onAppear an accurate "scrolled into view" signal; a plain
-        // VStack (needed for ZoomableScrollView, see its own header)
-        // instantiates every page immediately regardless of scroll
-        // position, so .onAppear would fire for the last page right as
-        // the chapter opens instead. This scroll-position tracking
-        // (already needed for the page counter) is accurate either way —
-        // except while a bookmark restore is actively jumping the scroll
-        // position around (see applyPendingBookmarkRestore), which can
-        // report wildly-off transient positions before it settles;
-        // skipping the read-mark during that window is what a bookmarked
-        // chapter's own restore was getting wrongly credited as "finished".
-        if pendingBookmarkPageIndex == nil, newIndex >= pages.count - 2 {
+    /// Fires whenever the TabView's own selection changes — the direct
+    /// replacement for the old scroll-position-derived updateCurrentPage,
+    /// since paging *is* the page-change signal now instead of something
+    /// to infer from where things have scrolled to.
+    private func handlePageChange(_ newIndex: Int) {
+        // The chapter counts as "finished" once its second-to-last page is
+        // reached, not just its very last one — per request, so a chapter
+        // you've all but finished (one page left, often just an
+        // end-of-chapter credits/ad panel anyway) still counts if you stop
+        // there.
+        if newIndex >= pages.count - 2 {
             readProgress.markAsRead(itemId: itemId, chapterNumber: currentNumber)
         }
 
@@ -558,7 +411,7 @@ struct MangaReaderView: View {
     }
 
     /// "Pagina X di Y" — appears for a moment every time `currentPageIndex`
-    /// changes (see updateCurrentPage) and fades back out, same idea as a
+    /// changes (see handlePageChange) and fades back out, same idea as a
     /// video player's transient seek HUD.
     @ViewBuilder
     private var pageCounterOverlay: some View {
@@ -579,10 +432,33 @@ struct MangaReaderView: View {
     }
 }
 
+/// One page inside the reader's TabView — owns its own zoom state,
+/// resetting to 1x the moment it stops being the page on screen (whether
+/// from paging away or a new chapter loading a fresh `pages` array, which
+/// gives every page a brand new identity/state anyway), so zooming into
+/// one page never carries over into another.
+private struct MangaPageContainer: View {
+    let page: MangaPageRef
+    let isCurrent: Bool
+
+    @State private var resetZoom = false
+
+    var body: some View {
+        ZoomableScrollView(resetZoom: $resetZoom) {
+            PageImageView(page: page)
+        }
+        .onChange(of: isCurrent) { stillCurrent in
+            if !stillCurrent { resetZoom = true }
+        }
+    }
+}
+
 /// AsyncImage-alike that can send custom HTTP headers with the image
 /// request — needed for a page whose CDN requires them (see MangaPageRef).
 /// Shares the same app-wide URLCache AsyncImage itself uses, so a page
-/// already warmed by prefetchPages above loads instantly here too.
+/// already warmed by prefetchPages above loads instantly here too. Fills
+/// the whole page slot (not just full-width with a natural height) now
+/// that each page gets the entire screen to itself.
 private struct PageImageView: View {
     let page: MangaPageRef
 
@@ -595,18 +471,17 @@ private struct PageImageView: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if failed {
                 Color.white.opacity(0.05)
-                    .frame(height: 200)
                     .overlay(Image(systemName: "exclamationmark.triangle").foregroundStyle(.white.opacity(0.4)))
             } else {
                 Color.white.opacity(0.05)
-                    .frame(height: 400)
                     .overlay(ProgressView().tint(.white))
                     .task { await load() }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func load() async {

@@ -3,11 +3,11 @@
 //  Hoshi
 //
 //  Adapted from LunaNew's own ServiceSettingsView — the "pencil" editor
-//  shown for modules whose manifest declares `"settings": true` (of the
-//  three bundled modules, only StreamingUnity does; this is what lets you
-//  change its baseUrl). It reads/writes the `// Settings start ... // Settings
-//  end` block inside the module's own JS via ServiceManager, so it works for
-//  any module that follows that convention, not just StreamingUnity.
+//  shown for modules whose manifest declares `"settings": true` (currently
+//  StreamingUnity, AnimeWorld and AnimeUnity, each exposing an editable
+//  baseUrl). It reads/writes the `// Settings start ... // Settings end`
+//  block inside the module's own JS via ServiceManager, so it works for
+//  any module that follows that convention.
 //
 //  Differences from LunaNew: KFImage → AsyncImage, no
 //  .applyLiquidGlassBackground (Hoshi has no such modifier), Italian text.
