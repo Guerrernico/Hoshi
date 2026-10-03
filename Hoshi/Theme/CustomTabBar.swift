@@ -28,11 +28,11 @@
 //  action wired up — both ContentView and MangaComicsRootView pass one
 //  that opens AccountView.
 //
-//  Background is plain `.ultraThinMaterial` — no extra black tint on top,
-//  unlike .hoshiFrostedBackground() on the app's info cards. The floating
-//  bar is meant to read as simply translucent/"opacized" over whatever's
-//  behind it (closer to LunaNew's own reference look) rather than as a
-//  darker tinted panel.
+//  Background is the real iOS 26 Liquid Glass (glassEffect, via the shared
+//  glassChrome modifier) — the same look as Eclipse's native tab bar in the
+//  reference screenshot — with plain `.ultraThinMaterial` as the fallback on
+//  older systems. Deliberately not .hoshiFrostedBackground(): that one adds
+//  a black tint on top, which is what made the bar look like a flat color.
 //
 
 import SwiftUI
@@ -59,16 +59,14 @@ struct CustomTabBar<Tag: Hashable>: View {
                 }
             }
             .frame(height: Self.barHeight)
-            .background(.ultraThinMaterial)
-            .clipShape(Capsule())
+            .glassChrome(Capsule(), enabled: true, off: Material.ultraThinMaterial)
 
             Button(action: onExtraButtonTap) {
                 Image(systemName: extraButtonIcon)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: Self.barHeight, height: Self.barHeight)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Circle())
+                    .glassChrome(Circle(), enabled: true, off: Material.ultraThinMaterial)
             }
         }
         .padding(.horizontal, 16)
