@@ -105,7 +105,7 @@ final class AniListAccountService {
     """
 
     func fetchViewerProfile() async throws -> AniListViewerProfile {
-        guard let token = AniListAuthManager.shared.accessToken else { throw AniListAccountError.notSignedIn }
+        guard let token = await AniListAuthManager.shared.accessToken else { throw AniListAccountError.notSignedIn }
 
         struct Response: Decodable {
             let data: DataPayload?
@@ -163,7 +163,7 @@ final class AniListAccountService {
     }
 
     func fetchRecentActivity(userId: Int, limit: Int = 5) async throws -> [AniListActivityPreview] {
-        guard let token = AniListAuthManager.shared.accessToken else { throw AniListAccountError.notSignedIn }
+        guard let token = await AniListAuthManager.shared.accessToken else { throw AniListAccountError.notSignedIn }
 
         struct Response: Decodable {
             let data: DataPayload?
