@@ -3,11 +3,12 @@
 //  Hoshi
 //
 //  "Anime List"/"Manga List", reached from AccountView's two new links —
-//  every entry from the signed-in AniList account's list for that media
-//  type (AniListAccountService.fetchMediaList), grouped by status the same
-//  way AniList's own site groups a list. Tapping a row opens ScoreEditorSheet
-//  to change its score in place (AniListAccountService.updateEntryScore),
-//  mirroring what AniList's own list view lets you do from a row.
+//  only the COMPLETED entries from the signed-in AniList account's list for
+//  that media type (AniListAccountService.fetchMediaList filters to
+//  `status: COMPLETED` server-side), sorted alphabetically. Tapping a row
+//  opens ScoreEditorSheet to change its score in place
+//  (AniListAccountService.updateEntryScore), mirroring what AniList's own
+//  list view lets you do from a row.
 //
 
 import SwiftUI
@@ -22,8 +23,6 @@ struct MediaListView: View {
     @State private var errorMessage: String?
     @State private var editingEntry: AniListListEntry?
 
-    private static let statusOrder = ["CURRENT", "REPEATING", "PLANNING", "PAUSED", "COMPLETED", "DROPPED"]
-
     var body: some View {
         ZStack {
             HoshiBackground()
@@ -33,7 +32,11 @@ struct MediaListView: View {
             } else if let errorMessage {
                 ContentUnavailableCompat(systemImage: "exclamationmark.triangle", title: "Errore", message: errorMessage)
             } else if entries.isEmpty {
-                ContentUnavailableCompat(systemImage: "tray", title: "Lista vuota", message: "Non ci sono ancora voci in questa lista.")
+                ContentUnavailableCompat(
+                    systemImage: "tray",
+                    title: "Lista vuota",
+                    message: kind == .anime ? "Non hai ancora completato nessun anime." : "Non hai ancora completato nessun manga."
+                )
             } else {
                 listContent
             }
@@ -52,28 +55,17 @@ struct MediaListView: View {
 
     private var listContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                ForEach(groupedStatuses, id: \.self) { status in
-                    Text(statusLabel(status))
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .padding(.top, 8)
-
-                    ForEach(entriesByStatus[status] ?? []) { entry in
-                        entryRow(entry)
-                    }
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(sortedEntries) { entry in
+                    entryRow(entry)
                 }
             }
             .padding()
         }
     }
 
-    private var entriesByStatus: [String: [AniListListEntry]] {
-        Dictionary(grouping: entries, by: \.status)
-    }
-
-    private var groupedStatuses: [String] {
-        Self.statusOrder.filter { entriesByStatus[$0]?.isEmpty == false }
+    private var sortedEntries: [AniListListEntry] {
+        entries.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
     private func entryRow(_ entry: AniListListEntry) -> some View {
@@ -129,18 +121,6 @@ struct MediaListView: View {
     private func progressText(_ entry: AniListListEntry) -> String {
         guard let total = entry.totalUnits, total > 0 else { return "\(entry.progress)" }
         return "\(entry.progress)/\(total)"
-    }
-
-    private func statusLabel(_ status: String) -> String {
-        switch status {
-        case "CURRENT": return kind == .anime ? "In visione" : "In lettura"
-        case "REPEATING": return "In rivisione"
-        case "PLANNING": return "Da vedere"
-        case "PAUSED": return "In pausa"
-        case "COMPLETED": return "Completati"
-        case "DROPPED": return "Abbandonati"
-        default: return status.capitalized
-        }
     }
 
     private func load() async {

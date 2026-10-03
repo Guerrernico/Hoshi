@@ -143,7 +143,7 @@ final class AniListAccountService {
 
     private static let mediaListQuery = """
     query ($userId: Int, $type: MediaType) {
-        MediaListCollection(userId: $userId, type: $type) {
+        MediaListCollection(userId: $userId, type: $type, status: COMPLETED) {
             lists {
                 entries {
                     id
