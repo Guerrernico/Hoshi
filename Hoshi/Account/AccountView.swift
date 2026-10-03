@@ -112,12 +112,45 @@ struct AccountView: View {
             VStack(spacing: 20) {
                 profileHeader(profile)
                 statsGrid(profile)
+                listLinksSection(profile)
                 if !activity.isEmpty {
                     activitySection
                 }
             }
             .padding()
         }
+    }
+
+    private func listLinksSection(_ profile: AniListViewerProfile) -> some View {
+        VStack(spacing: 10) {
+            NavigationLink {
+                MediaListView(kind: .anime, userId: profile.id, scoreFormat: profile.scoreFormat)
+            } label: {
+                listLinkRow(icon: "sparkles.tv", title: "Anime List")
+            }
+            NavigationLink {
+                MediaListView(kind: .manga, userId: profile.id, scoreFormat: profile.scoreFormat)
+            } label: {
+                listLinkRow(icon: "books.vertical", title: "Manga List")
+            }
+        }
+    }
+
+    private func listLinkRow(icon: String, title: String) -> some View {
+        HStack {
+            Image(systemName: icon)
+                .foregroundStyle(HoshiPalette.uiAccent)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundStyle(.gray)
+        }
+        .padding()
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     private func profileHeader(_ profile: AniListViewerProfile) -> some View {

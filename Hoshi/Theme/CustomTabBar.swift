@@ -28,10 +28,11 @@
 //  action wired up — both ContentView and MangaComicsRootView pass one
 //  that opens AccountView.
 //
-//  Same frosted-glass background as the app's other info cards
-//  (.hoshiFrostedBackground(), e.g. MediaDetailView's "Dettagli" card) —
-//  not a flat color, so it picks up whatever's behind it rather than
-//  looking like a different surface.
+//  Background is plain `.ultraThinMaterial` — no extra black tint on top,
+//  unlike .hoshiFrostedBackground() on the app's info cards. The floating
+//  bar is meant to read as simply translucent/"opacized" over whatever's
+//  behind it (closer to LunaNew's own reference look) rather than as a
+//  darker tinted panel.
 //
 
 import SwiftUI
@@ -58,7 +59,7 @@ struct CustomTabBar<Tag: Hashable>: View {
                 }
             }
             .frame(height: Self.barHeight)
-            .hoshiFrostedBackground()
+            .background(.ultraThinMaterial)
             .clipShape(Capsule())
 
             Button(action: onExtraButtonTap) {
@@ -66,7 +67,7 @@ struct CustomTabBar<Tag: Hashable>: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: Self.barHeight, height: Self.barHeight)
-                    .hoshiFrostedBackground()
+                    .background(.ultraThinMaterial)
                     .clipShape(Circle())
             }
         }

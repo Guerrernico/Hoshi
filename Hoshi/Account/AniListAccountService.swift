@@ -39,6 +39,7 @@ struct AniListViewerProfile {
     let name: String
     let avatarURL: String?
     let bannerURL: String?
+    let scoreFormat: AniListScoreFormat
     let animeCount: Int
     let episodesWatched: Int
     let minutesWatched: Int
@@ -52,6 +53,57 @@ struct AniListViewerProfile {
     /// stats screen on AniList's own site always shows this as days, so
     /// this mirrors that instead of showing a raw minute count.
     var daysWatched: Double { Double(minutesWatched) / 60 / 24 }
+}
+
+/// Anime or Manga List screen, reached from AccountView. Matches AniList's
+/// own `MediaType` enum values exactly, since they're sent straight through
+/// as a GraphQL variable.
+enum AniListMediaKind: String {
+    case anime = "ANIME"
+    case manga = "MANGA"
+}
+
+/// Every AniList account picks one scale, site-wide, to enter scores in
+/// (Settings > Score Format there) — `MediaList.score`/`SaveMediaListEntry`
+/// both always speak in whichever one the account has configured, never a
+/// fixed 0-10, so the editor UI has to adapt to it instead of assuming.
+enum AniListScoreFormat: String {
+    case point100 = "POINT_100"
+    case point10Decimal = "POINT_10_DECIMAL"
+    case point10 = "POINT_10"
+    case point5 = "POINT_5"
+    case point3 = "POINT_3"
+
+    var range: ClosedRange<Double> {
+        switch self {
+        case .point100: return 0...100
+        case .point10Decimal, .point10: return 0...10
+        case .point5: return 0...5
+        case .point3: return 0...3
+        }
+    }
+
+    var step: Double {
+        self == .point10Decimal ? 0.5 : 1
+    }
+
+    func displayText(for score: Double) -> String {
+        self == .point10Decimal && score.truncatingRemainder(dividingBy: 1) != 0
+            ? String(format: "%.1f", score)
+            : String(format: "%.0f", score)
+    }
+}
+
+/// One row of an Anime List/Manga List screen.
+struct AniListListEntry: Identifiable {
+    let id: Int
+    let status: String
+    var score: Double
+    let progress: Int
+    let mediaId: Int
+    let title: String
+    let coverURL: String?
+    let totalUnits: Int?
 }
 
 struct AniListActivityPreview: Identifiable {
@@ -80,10 +132,42 @@ final class AniListAccountService {
             name
             avatar { large }
             bannerImage
+            mediaListOptions { scoreFormat }
             statistics {
                 anime { count episodesWatched minutesWatched meanScore }
                 manga { count chaptersRead volumesRead meanScore }
             }
+        }
+    }
+    """
+
+    private static let mediaListQuery = """
+    query ($userId: Int, $type: MediaType) {
+        MediaListCollection(userId: $userId, type: $type) {
+            lists {
+                entries {
+                    id
+                    status
+                    score
+                    progress
+                    media {
+                        id
+                        title { userPreferred }
+                        coverImage { medium }
+                        episodes
+                        chapters
+                    }
+                }
+            }
+        }
+    }
+    """
+
+    private static let updateScoreMutation = """
+    mutation ($id: Int, $score: Float) {
+        SaveMediaListEntry(id: $id, score: $score) {
+            id
+            score
         }
     }
     """
@@ -119,8 +203,10 @@ final class AniListAccountService {
                 let name: String
                 let avatar: Avatar?
                 let bannerImage: String?
+                let mediaListOptions: MediaListOptions?
                 let statistics: Statistics?
                 struct Avatar: Decodable { let large: String? }
+                struct MediaListOptions: Decodable { let scoreFormat: String? }
                 struct Statistics: Decodable {
                     let anime: AnimeStats?
                     let manga: MangaStats?
@@ -151,6 +237,7 @@ final class AniListAccountService {
             name: viewer.name,
             avatarURL: viewer.avatar?.large,
             bannerURL: viewer.bannerImage,
+            scoreFormat: AniListScoreFormat(rawValue: viewer.mediaListOptions?.scoreFormat ?? "") ?? .point10,
             animeCount: viewer.statistics?.anime?.count ?? 0,
             episodesWatched: viewer.statistics?.anime?.episodesWatched ?? 0,
             minutesWatched: viewer.statistics?.anime?.minutesWatched ?? 0,
@@ -220,6 +307,93 @@ final class AniListAccountService {
         }
     }
 
+    func fetchMediaList(kind: AniListMediaKind, userId: Int) async throws -> [AniListListEntry] {
+        guard let token = await AniListAuthManager.shared.accessToken else { throw AniListAccountError.notSignedIn }
+
+        struct Response: Decodable {
+            let data: DataPayload?
+            let errors: [GraphQLError]?
+            struct DataPayload: Decodable {
+                let collection: CollectionPayload
+                enum CodingKeys: String, CodingKey { case collection = "MediaListCollection" }
+            }
+            struct CollectionPayload: Decodable {
+                let lists: [ListPayload]
+            }
+            struct ListPayload: Decodable {
+                let entries: [EntryPayload]
+            }
+            struct EntryPayload: Decodable {
+                let id: Int
+                let status: String?
+                let score: Double?
+                let progress: Int?
+                let media: MediaPayload
+                struct MediaPayload: Decodable {
+                    let id: Int
+                    let title: TitlePayload
+                    let coverImage: CoverPayload?
+                    let episodes: Int?
+                    let chapters: Int?
+                    struct TitlePayload: Decodable { let userPreferred: String? }
+                    struct CoverPayload: Decodable { let medium: String? }
+                }
+            }
+        }
+
+        let decoded: Response = try await execute(
+            query: Self.mediaListQuery,
+            variables: ["userId": .int(userId), "type": .string(kind.rawValue)],
+            token: token
+        )
+        guard let lists = decoded.data?.collection.lists else {
+            if let message = decoded.errors?.first?.message { throw AniListAccountError.apiError(message) }
+            throw AniListAccountError.decodingFailed
+        }
+
+        return lists.flatMap(\.entries).map { entry in
+            AniListListEntry(
+                id: entry.id,
+                status: entry.status ?? "CURRENT",
+                score: entry.score ?? 0,
+                progress: entry.progress ?? 0,
+                mediaId: entry.media.id,
+                title: entry.media.title.userPreferred ?? "",
+                coverURL: entry.media.coverImage?.medium,
+                totalUnits: kind == .anime ? entry.media.episodes : entry.media.chapters
+            )
+        }
+    }
+
+    @discardableResult
+    func updateEntryScore(entryId: Int, score: Double) async throws -> Double {
+        guard let token = await AniListAuthManager.shared.accessToken else { throw AniListAccountError.notSignedIn }
+
+        struct Response: Decodable {
+            let data: DataPayload?
+            let errors: [GraphQLError]?
+            struct DataPayload: Decodable {
+                let entry: EntryPayload
+                enum CodingKeys: String, CodingKey { case entry = "SaveMediaListEntry" }
+            }
+            struct EntryPayload: Decodable {
+                let id: Int
+                let score: Double?
+            }
+        }
+
+        let decoded: Response = try await execute(
+            query: Self.updateScoreMutation,
+            variables: ["id": .int(entryId), "score": .double(score)],
+            token: token
+        )
+        guard let entry = decoded.data?.entry else {
+            if let message = decoded.errors?.first?.message { throw AniListAccountError.apiError(message) }
+            throw AniListAccountError.decodingFailed
+        }
+        return entry.score ?? score
+    }
+
     // MARK: - Request plumbing
 
     private struct GraphQLError: Decodable { let message: String }
@@ -230,12 +404,14 @@ final class AniListAccountService {
     enum AnyGraphQLValue: Encodable {
         case int(Int)
         case string(String)
+        case double(Double)
 
         func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()
             switch self {
             case .int(let value): try container.encode(value)
             case .string(let value): try container.encode(value)
+            case .double(let value): try container.encode(value)
             }
         }
     }
