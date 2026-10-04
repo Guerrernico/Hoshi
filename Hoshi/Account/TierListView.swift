@@ -4,11 +4,14 @@
 //
 //  Reached from AccountView - one of the two personal tier lists described
 //  in TierListManager.swift, picked with a segmented control at the top.
-//  Tiers are rows (color chip + a drop zone of poster thumbnails), with an
+//  Tiers are rows (a drop zone of poster thumbnails), with an
 //  "unranked tray" row underneath holding whatever was added but not yet
 //  dragged into a tier. Dragging a poster onto a tier (or back onto the
 //  tray) moves it there; dropping it onto another poster inserts it right
 //  before that one, which is how reordering within a tier works.
+//
+//  Each tier shows its name in a tag above its row (same look as a library
+//  folder's name), and the row has a full-height strip in the tier's color.
 //
 //  TierManagementView (the "Gestisci livelli" sheet) is where the current
 //  list's name and its tiers get renamed/recolored/reordered/removed -
@@ -70,27 +73,31 @@ struct TierListView: View {
     }
 
     private func tierRow(_ tier: TierListTier) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(tier.name)
-                .font(.headline.weight(.bold))
+                .font(.caption.weight(.bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
                 .foregroundStyle(.black.opacity(0.75))
-                .frame(width: 44, height: 44)
-                .background(tier.color)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .background(tier.color, in: RoundedRectangle(cornerRadius: 8))
 
-            entryGrid(for: manager.entries(inTier: tier.id, list: currentList.id))
-                .frame(minHeight: 64)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(Color.white.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .dropDestination(for: String.self) { items, _ in
-                    guard let id = items.first else { return false }
-                    manager.moveEntry(id: id, toTier: tier.id, inList: currentList.id)
-                    return true
-                }
+            HStack(spacing: 0) {
+                tier.color
+                    .frame(width: 8)
+
+                entryGrid(for: manager.entries(inTier: tier.id, list: currentList.id))
+                    .frame(minHeight: 64)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(Color.white.opacity(0.06))
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let id = items.first else { return false }
+                        manager.moveEntry(id: id, toTier: tier.id, inList: currentList.id)
+                        return true
+                    }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }
 
