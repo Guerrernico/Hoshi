@@ -66,6 +66,10 @@ final class LibraryManager: ObservableObject {
     /// add-to-collection behavior, where tapping an already-checked
     /// destination removes it instead of no-op'ing.
     func toggle(_ item: LibraryItem, in destination: LibraryDestination) {
+        var item = item
+        if item.customTitle == nil {
+            item.customTitle = customTitle(forItemId: item.id, isMovie: item.isMovie)
+        }
         switch destination {
         case .animeRoot:
             if let idx = data.animeItems.firstIndex(where: { $0.id == item.id }) {
@@ -89,6 +93,61 @@ final class LibraryManager: ObservableObject {
             }
         }
         save()
+    }
+
+    /// The user's own title for a title, if they've set one on any copy of it
+    /// anywhere in the library — a title can sit in more than one folder.
+    func customTitle(forItemId id: Int, isMovie: Bool) -> String? {
+        var found: String?
+        Self.forEachItem(in: data) { item in
+            guard found == nil, item.id == id, item.isMovie == isMovie else { return }
+            found = item.customTitle
+        }
+        return found
+    }
+
+    /// Sets (or, with a blank name, clears back to the original) the user's own
+    /// title on every copy of this title, so it reads the same wherever it's shown.
+    func setCustomTitle(_ title: String?, forItemId id: Int, isMovie: Bool) {
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        mutateMatchingItems(id: id, isMovie: isMovie) { $0.customTitle = value }
+        save()
+    }
+
+    private static func forEachItem(in data: LibraryData, _ visit: (LibraryItem) -> Void) {
+        data.animeItems.forEach(visit)
+        data.movieItems.forEach(visit)
+        for folder in data.animeFolders + data.movieFolders {
+            forEachItem(in: folder, visit)
+        }
+    }
+
+    private static func forEachItem(in folder: LibraryFolder, _ visit: (LibraryItem) -> Void) {
+        folder.items.forEach(visit)
+        for subfolder in folder.subfolders {
+            forEachItem(in: subfolder, visit)
+        }
+    }
+
+    private func mutateMatchingItems(id: Int, isMovie: Bool, _ mutation: (inout LibraryItem) -> Void) {
+        Self.mutateMatching(&data.animeItems, id: id, isMovie: isMovie, mutation)
+        Self.mutateMatching(&data.movieItems, id: id, isMovie: isMovie, mutation)
+        Self.mutateMatching(inFolders: &data.animeFolders, id: id, isMovie: isMovie, mutation)
+        Self.mutateMatching(inFolders: &data.movieFolders, id: id, isMovie: isMovie, mutation)
+    }
+
+    private static func mutateMatching(_ items: inout [LibraryItem], id: Int, isMovie: Bool, _ mutation: (inout LibraryItem) -> Void) {
+        for index in items.indices where items[index].id == id && items[index].isMovie == isMovie {
+            mutation(&items[index])
+        }
+    }
+
+    private static func mutateMatching(inFolders folders: inout [LibraryFolder], id: Int, isMovie: Bool, _ mutation: (inout LibraryItem) -> Void) {
+        for index in folders.indices {
+            mutateMatching(&folders[index].items, id: id, isMovie: isMovie, mutation)
+            mutateMatching(inFolders: &folders[index].subfolders, id: id, isMovie: isMovie, mutation)
+        }
     }
 
     func removeFromRoot(tmdbId: Int, isMovie: Bool) {

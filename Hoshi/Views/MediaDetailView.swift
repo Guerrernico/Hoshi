@@ -12,9 +12,9 @@
 //  "Riproduci" and tapping an episode both open ModulesSearchResultsSheet,
 //  same as LunaNew. The "+" button opens AddToLibrarySheet (see Hoshi/Library/)
 //  to save this title into the library, mirroring LunaNew's own
-//  AddToCollectionView. The trophy button next to it toggles this title's
-//  membership in the personal Tier List (see Hoshi/Account/TierListManager.swift)
-//  - unrelated to LunaNew, Hoshi-only.
+//  AddToCollectionView. The trophy button next to it opens a menu to file this
+//  title into either of the two personal Tier Lists (see
+//  Hoshi/Account/TierListManager.swift) - Hoshi-only, not from LunaNew.
 //
 
 import SwiftUI
@@ -55,12 +55,18 @@ struct MediaDetailView: View {
     @State private var isResolvingPlayback = false
     @State private var movieProgress: Double = 0.0
     @State private var showingAddToLibrary = false
-    @State private var isInTierList = false
+    @ObservedObject private var tierListManager = TierListManager.shared
 
     private let headerHeight: CGFloat = 550
 
     private var synopsis: String {
         movieDetail?.overview ?? tvShowDetail?.overview ?? ""
+    }
+
+    /// The title module searches use — the user's own name for it if they've
+    /// renamed it in the library, otherwise TMDB's.
+    private var searchTitle: String {
+        LibraryManager.shared.customTitle(forItemId: item.id, isMovie: item.mediaType == .movie) ?? item.title
     }
 
     var body: some View {
@@ -88,13 +94,10 @@ struct MediaDetailView: View {
                 }
         )
         .task { await loadDetails() }
-        .onAppear {
-            isInTierList = TierListManager.shared.isInTierList(mediaId: item.id, isMovie: item.mediaType == .movie)
-        }
         .sheet(item: $moduleSearchContext) { context in
             ModulesSearchResultsSheet(
-                mediaTitle: item.title,
-                originalTitle: nil,
+                mediaTitle: searchTitle,
+                originalTitle: searchTitle == item.title ? nil : item.title,
                 isMovie: item.mediaType == .movie,
                 selectedEpisode: context.episode,
                 tmdbId: item.id,
@@ -337,19 +340,32 @@ struct MediaDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
 
-            Button {
-                isInTierList = TierListManager.shared.toggle(
-                    mediaId: item.id,
-                    title: item.title,
-                    posterPath: item.posterPath,
-                    isMovie: item.mediaType == .movie
-                )
+            Menu {
+                ForEach(tierListManager.lists) { list in
+                    let isIn = tierListManager.isInList(list.id, mediaId: item.id, isMovie: item.mediaType == .movie)
+                    Button {
+                        tierListManager.toggle(
+                            mediaId: item.id,
+                            title: item.title,
+                            posterPath: item.posterPath,
+                            isMovie: item.mediaType == .movie,
+                            inList: list.id
+                        )
+                    } label: {
+                        if isIn {
+                            Label(list.name, systemImage: "checkmark")
+                        } else {
+                            Text(list.name)
+                        }
+                    }
+                }
             } label: {
-                Image(systemName: isInTierList ? "trophy.fill" : "trophy")
+                let isInAny = tierListManager.isInAnyList(mediaId: item.id, isMovie: item.mediaType == .movie)
+                Image(systemName: isInAny ? "trophy.fill" : "trophy")
                     .font(.title2)
                     .frame(width: 42, height: 42)
                     .hoshiFrostedBackground()
-                    .foregroundStyle(isInTierList ? HoshiPalette.uiAccent : .white)
+                    .foregroundStyle(isInAny ? HoshiPalette.uiAccent : .white)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
 

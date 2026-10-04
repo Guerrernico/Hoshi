@@ -36,6 +36,9 @@ struct HoshiBackup: Codable {
     var gingaLibrary: GingaLibraryData?
     var gingaReadProgress: [Int: Set<Double>]?
     var gingaServices: [MangaService]?
+    /// Optional for the same reason as the Ginga fields — a backup from before
+    /// tier lists existed has nothing to restore here.
+    var tierLists: TierListStore?
 }
 
 enum BackupError: LocalizedError {
@@ -68,7 +71,8 @@ enum BackupManager {
             services: ServiceManager.shared.services,
             gingaLibrary: GingaLibraryManager.shared.data,
             gingaReadProgress: GingaReadProgressManager.shared.readChapters,
-            gingaServices: MangaServiceManager.shared.services
+            gingaServices: MangaServiceManager.shared.services,
+            tierLists: TierListManager.shared.store
         )
         guard let data = try? JSONEncoder().encode(backup) else { throw BackupError.encodingFailed }
 
@@ -128,6 +132,9 @@ enum BackupManager {
                 )
             }
             MangaServiceManager.shared.services = MangaServiceStore.shared.getServices()
+        }
+        if let tierLists = backup.tierLists {
+            TierListManager.shared.restore(tierLists)
         }
     }
 }

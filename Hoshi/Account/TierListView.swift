@@ -2,18 +2,18 @@
 //  TierListView.swift
 //  Hoshi
 //
-//  Reached from AccountView - the personal tier list described in
-//  TierListManager.swift. Tiers are rows (color chip + a drop zone of poster
-//  thumbnails), with an "unranked tray" row underneath holding whatever was
-//  added from a MediaDetailView but not yet dragged into a tier. Dragging a
-//  poster onto a tier (or back onto the tray) moves it there; dropping it
-//  onto another poster inserts it right before that one, which is how
-//  reordering within a tier works.
+//  Reached from AccountView - one of the two personal tier lists described
+//  in TierListManager.swift, picked with a segmented control at the top.
+//  Tiers are rows (color chip + a drop zone of poster thumbnails), with an
+//  "unranked tray" row underneath holding whatever was added but not yet
+//  dragged into a tier. Dragging a poster onto a tier (or back onto the
+//  tray) moves it there; dropping it onto another poster inserts it right
+//  before that one, which is how reordering within a tier works.
 //
-//  TierManagementView (the "Gestisci livelli" sheet) is where tiers
-//  themselves get added/renamed/recolored/reordered/removed - standard
-//  List + EditButton editing, not custom drag gestures, since that's a far
-//  safer bet to get right without a device to test gestures on.
+//  TierManagementView (the "Gestisci livelli" sheet) is where the current
+//  list's name and its tiers get renamed/recolored/reordered/removed -
+//  standard List + EditButton editing, not custom drag gestures, since
+//  that's a far safer bet to get right without a device to test on.
 //
 
 import SwiftUI
@@ -21,8 +21,13 @@ import UIKit
 
 struct TierListView: View {
     @StateObject private var manager = TierListManager.shared
+    @State private var selectedIndex = 0
     @State private var showingManageTiers = false
     @State private var dropTargetId: String?
+
+    private var currentList: TierList {
+        manager.lists[min(selectedIndex, manager.lists.count - 1)]
+    }
 
     var body: some View {
         ZStack {
@@ -30,7 +35,14 @@ struct TierListView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(manager.data.tiers) { tier in
+                    Picker("Lista", selection: $selectedIndex) {
+                        ForEach(manager.lists.indices, id: \.self) { index in
+                            Text(manager.lists[index].name).tag(index)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    ForEach(currentList.tiers) { tier in
                         tierRow(tier)
                     }
                     unrankedTray
@@ -53,7 +65,7 @@ struct TierListView: View {
             }
         }
         .sheet(isPresented: $showingManageTiers) {
-            TierManagementView()
+            TierManagementView(listId: currentList.id)
         }
     }
 
@@ -68,7 +80,7 @@ struct TierListView: View {
                 .background(tier.color)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
-            entryGrid(for: manager.entries(inTier: tier.id))
+            entryGrid(for: manager.entries(inTier: tier.id, list: currentList.id))
                 .frame(minHeight: 64)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
@@ -76,7 +88,7 @@ struct TierListView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .dropDestination(for: String.self) { items, _ in
                     guard let id = items.first else { return false }
-                    manager.moveEntry(id: id, toTier: tier.id)
+                    manager.moveEntry(id: id, toTier: tier.id, inList: currentList.id)
                     return true
                 }
         }
@@ -88,7 +100,7 @@ struct TierListView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.gray)
 
-            entryGrid(for: manager.entries(inTier: nil))
+            entryGrid(for: manager.entries(inTier: nil, list: currentList.id))
                 .frame(minHeight: 64)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
@@ -101,12 +113,12 @@ struct TierListView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .dropDestination(for: String.self) { items, _ in
                     guard let id = items.first else { return false }
-                    manager.moveEntry(id: id, toTier: nil)
+                    manager.moveEntry(id: id, toTier: nil, inList: currentList.id)
                     return true
                 }
 
-            if manager.data.entries.isEmpty {
-                Text("Aggiungi un titolo alla tier list dalla sua pagina dei dettagli, poi trascinalo qui dentro un livello.")
+            if currentList.entries.isEmpty {
+                Text("Aggiungi un titolo a questa lista dalla sua pagina dei dettagli (il trofeo), poi trascinalo qui dentro un livello.")
                     .font(.caption)
                     .foregroundStyle(.gray)
                     .padding(.top, 4)
@@ -136,7 +148,7 @@ struct TierListView: View {
         .draggable(entry.id)
         .dropDestination(for: String.self, action: { items, _ in
             guard let id = items.first, id != entry.id else { return false }
-            manager.moveEntry(id: id, toTier: entry.tierId, before: entry.id)
+            manager.moveEntry(id: id, toTier: entry.tierId, before: entry.id, inList: currentList.id)
             dropTargetId = nil
             return true
         }, isTargeted: { targeted in
@@ -154,7 +166,7 @@ struct TierListView: View {
         }
         .contextMenu {
             Button(role: .destructive) {
-                manager.removeEntry(id: entry.id)
+                manager.removeEntry(id: entry.id, inList: currentList.id)
             } label: {
                 Label("Rimuovi dalla Tier List", systemImage: "trash")
             }
@@ -162,31 +174,45 @@ struct TierListView: View {
     }
 }
 
-/// The "Gestisci livelli" sheet - add/rename/recolor/reorder/remove tiers.
-/// Removing a tier doesn't delete its entries, they fall back to the
-/// unranked tray (TierListManager.removeTier).
+/// The "Gestisci livelli" sheet - renames the list and adds/renames/
+/// recolors/reorders/removes its tiers. Removing a tier doesn't delete its
+/// entries, they fall back to the unranked tray (TierListManager.removeTier).
 private struct TierManagementView: View {
+    let listId: UUID
+
     @StateObject private var manager = TierListManager.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var nameDraft = ""
     @State private var newTierName = ""
     @State private var newTierColor = Color.blue
+
+    private var list: TierList? { manager.list(id: listId) }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 HoshiBackground()
                 List {
+                    Section("Nome lista") {
+                        TextField("Nome", text: $nameDraft)
+                            .foregroundStyle(.white)
+                            .onChange(of: nameDraft) { newName in
+                                manager.renameList(listId, to: newName)
+                            }
+                    }
+
                     Section("Livelli") {
-                        ForEach(manager.data.tiers) { tier in
+                        ForEach(list?.tiers ?? []) { tier in
                             tierEditorRow(tier)
                         }
                         .onDelete { offsets in
+                            guard let tiers = list?.tiers else { return }
                             for offset in offsets {
-                                manager.removeTier(id: manager.data.tiers[offset].id)
+                                manager.removeTier(id: tiers[offset].id, listId: listId)
                             }
                         }
                         .onMove { source, destination in
-                            manager.moveTiers(fromOffsets: source, toOffset: destination)
+                            manager.moveTiers(fromOffsets: source, toOffset: destination, listId: listId)
                         }
                     }
 
@@ -200,7 +226,7 @@ private struct TierManagementView: View {
                             Button("Aggiungi") {
                                 let trimmed = newTierName.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !trimmed.isEmpty else { return }
-                                manager.addTier(name: trimmed, color: newTierColor)
+                                manager.addTier(name: trimmed, color: newTierColor, listId: listId)
                                 newTierName = ""
                             }
                             .disabled(newTierName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -225,6 +251,7 @@ private struct TierManagementView: View {
         }
         .tint(.white)
         .preferredColorScheme(.dark)
+        .onAppear { nameDraft = list?.name ?? "" }
     }
 
     private func tierEditorRow(_ tier: TierListTier) -> some View {
@@ -240,7 +267,7 @@ private struct TierManagementView: View {
                         updated.colorRed = Double(r)
                         updated.colorGreen = Double(g)
                         updated.colorBlue = Double(b)
-                        manager.updateTier(updated)
+                        manager.updateTier(updated, listId: listId)
                     }
                 ),
                 supportsOpacity: false
@@ -255,7 +282,7 @@ private struct TierManagementView: View {
                     set: { newName in
                         var updated = tier
                         updated.name = newName
-                        manager.updateTier(updated)
+                        manager.updateTier(updated, listId: listId)
                     }
                 )
             )

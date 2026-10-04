@@ -36,6 +36,13 @@ struct LibraryItem: Codable, Identifiable, Equatable {
     /// item is a synthetic negative number (see
     /// LibraryItem.syntheticModuleId) rather than a real TMDB id.
     var moduleSource: ModuleLibrarySource? = nil
+    /// The user's own title for this entry, used everywhere the library shows
+    /// it and as the name searched for in modules (see LibraryManager.setCustomTitle).
+    /// Stored on the item itself, so it goes away with the title when it's
+    /// removed from the library, and survives relaunches with the rest of it.
+    var customTitle: String? = nil
+
+    var displayTitle: String { customTitle ?? title }
 }
 
 /// What's needed to reopen a module-saved LibraryItem with no TMDB

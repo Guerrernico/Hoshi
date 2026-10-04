@@ -13,6 +13,7 @@ struct AnimeLibraryView: View {
     @State private var newFolderName = ""
     @State private var renamingFolderId: UUID?
     @State private var renameText = ""
+    @State private var renamingItem: LibraryItem?
     @AppStorage("librarySort.anime") private var sortOption: LibrarySortOption = .byAddedDesc
 
     private var rootItems: [LibraryItem] {
@@ -135,6 +136,7 @@ struct AnimeLibraryView: View {
             }
             Button("Annulla", role: .cancel) {}
         }
+        .libraryTitleRename(item: $renamingItem)
     }
 
     private var isShowingDetail: Binding<Bool> {
@@ -167,6 +169,11 @@ struct AnimeLibraryView: View {
             .buttonStyle(.plain)
             .listRowBackground(Color.clear)
             .contextMenu {
+                Button {
+                    renamingItem = item
+                } label: {
+                    Label("Rinomina titolo", systemImage: "pencil")
+                }
                 Button(role: .destructive) {
                     libraryManager.removeFromRoot(tmdbId: item.id, isMovie: item.isMovie)
                 } label: {

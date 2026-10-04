@@ -77,7 +77,7 @@ struct ModuleLibraryDetailView: View {
                 .scrollIndicators(.visible)
             }
         }
-        .navigationTitle(item.title)
+        .navigationTitle(item.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await loadEpisodes() }

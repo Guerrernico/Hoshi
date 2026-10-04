@@ -86,6 +86,14 @@ struct CustomTabBar<Tag: Hashable>: View {
             }
             .foregroundStyle(isSelected ? .white : .white.opacity(0.5))
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .background {
+                if isSelected {
+                    Capsule().fill(Color.white.opacity(0.16))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: isSelected)
         }
         .buttonStyle(.plain)
     }

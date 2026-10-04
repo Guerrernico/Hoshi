@@ -61,7 +61,7 @@ enum LibraryFolderDisplayEntry: Identifiable {
 
     var displayName: String {
         switch self {
-        case .item(let item): return item.title
+        case .item(let item): return item.displayTitle
         case .subfolder(let folder): return folder.name
         }
     }

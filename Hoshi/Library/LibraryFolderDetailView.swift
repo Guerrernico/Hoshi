@@ -27,6 +27,7 @@ struct LibraryFolderDetailView: View {
     @State private var newFolderName = ""
     @State private var renamingSubfolderId: UUID?
     @State private var renameText = ""
+    @State private var renamingItem: LibraryItem?
     /// Keyed per folder (and so per subfolder, which has its own id) so every
     /// folder remembers its own ordering independently of the library root
     /// and of every other folder.
@@ -142,6 +143,7 @@ struct LibraryFolderDetailView: View {
             }
             Button("Annulla", role: .cancel) {}
         }
+        .libraryTitleRename(item: $renamingItem)
     }
 
     @ViewBuilder
@@ -160,6 +162,11 @@ struct LibraryFolderDetailView: View {
             .buttonStyle(.plain)
             .listRowBackground(Color.clear)
             .contextMenu {
+                Button {
+                    renamingItem = item
+                } label: {
+                    Label("Rinomina titolo", systemImage: "pencil")
+                }
                 Button(role: .destructive) {
                     libraryManager.removeItem(item.id, fromFolder: folderId)
                 } label: {

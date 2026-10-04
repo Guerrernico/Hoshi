@@ -15,6 +15,7 @@ import SwiftUI
 struct LibraryEntryRow: View {
     let item: LibraryItem
 
+    @ObservedObject private var tierLists = TierListManager.shared
     @State private var genres: [String] = []
     @State private var totalEpisodes: Int?
     @State private var watchedEpisodes: Int = 0
@@ -45,7 +46,7 @@ struct LibraryEntryRow: View {
             .shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 1)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.title)
+                Text(item.displayTitle)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
@@ -77,9 +78,18 @@ struct LibraryEntryRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            Image(systemName: isInTierList ? "trophy.fill" : "trophy")
+                .font(.caption)
+                .foregroundStyle(isInTierList ? HoshiPalette.uiAccent : .white.opacity(0.25))
+                .padding(.top, 2)
         }
         .padding(.vertical, 4)
         .task { await loadDetails() }
+    }
+
+    private var isInTierList: Bool {
+        tierLists.isInAnyList(mediaId: item.id, isMovie: item.isMovie)
     }
 
     private var progressLine: String {
@@ -249,5 +259,48 @@ struct LibrarySubfolderRow: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white.opacity(0.8))
             )
+    }
+}
+
+extension View {
+    /// Presents the "Rinomina titolo" alert whenever `item` is set (set it from
+    /// a row's context menu). Attached once per library list, not per row, so
+    /// every library screen shares this one alert instead of repeating it.
+    func libraryTitleRename(item: Binding<LibraryItem?>) -> some View {
+        modifier(LibraryTitleRenameModifier(item: item))
+    }
+}
+
+private struct LibraryTitleRenameModifier: ViewModifier {
+    @Binding var item: LibraryItem?
+    @State private var text = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                "Rinomina titolo",
+                isPresented: Binding(
+                    get: { item != nil },
+                    set: { if !$0 { item = nil } }
+                )
+            ) {
+                TextField(item?.title ?? "", text: $text)
+                Button("Salva") {
+                    guard let item else { return }
+                    LibraryManager.shared.setCustomTitle(text, forItemId: item.id, isMovie: item.isMovie)
+                }
+                if item?.customTitle != nil {
+                    Button("Ripristina originale", role: .destructive) {
+                        guard let item else { return }
+                        LibraryManager.shared.setCustomTitle(nil, forItemId: item.id, isMovie: item.isMovie)
+                    }
+                }
+                Button("Annulla", role: .cancel) {}
+            } message: {
+                Text("Il titolo scritto qui viene usato anche per cercare gli episodi nei moduli.")
+            }
+            .onChange(of: item) { newItem in
+                text = newItem?.displayTitle ?? ""
+            }
     }
 }
