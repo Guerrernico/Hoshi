@@ -51,6 +51,8 @@ struct CustomTabBar<Tag: Hashable>: View {
 
     private static var barHeight: CGFloat { 56 }
 
+    @Namespace private var selectionNamespace
+
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
@@ -59,6 +61,7 @@ struct CustomTabBar<Tag: Hashable>: View {
                 }
             }
             .frame(height: Self.barHeight)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selection)
             .glassChrome(Capsule(), enabled: true, off: Material.ultraThinMaterial)
 
             Button(action: onExtraButtonTap) {
@@ -85,15 +88,16 @@ struct CustomTabBar<Tag: Hashable>: View {
                     .font(.system(size: 10, weight: .medium))
             }
             .foregroundStyle(isSelected ? .white : .white.opacity(0.5))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
-            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if isSelected {
-                    Capsule().fill(Color.white.opacity(0.16))
+                    Capsule()
+                        .fill(Color.white.opacity(0.16))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .matchedGeometryEffect(id: "selectedTab", in: selectionNamespace)
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: isSelected)
         }
         .buttonStyle(.plain)
     }
