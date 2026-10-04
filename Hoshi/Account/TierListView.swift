@@ -77,7 +77,7 @@ struct TierListView: View {
             Text(tier.name)
                 .font(.caption.weight(.bold))
                 .lineLimit(1)
-                .foregroundStyle(.black.opacity(0.75))
+                .foregroundStyle(tier.labelTextColor)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 8)
                 .background(tier.color, in: RoundedRectangle(cornerRadius: 8))

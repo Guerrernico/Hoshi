@@ -32,6 +32,18 @@ struct TierListTier: Codable, Identifiable, Equatable {
 }
 
 extension TierListTier {
+    /// Black or white, whichever reads better on this tier's color (WCAG
+    /// contrast ratio against the sRGB relative luminance).
+    var labelTextColor: Color {
+        func linear(_ channel: Double) -> Double {
+            channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(colorRed) + 0.7152 * linear(colorGreen) + 0.0722 * linear(colorBlue)
+        let contrastWithBlack = (luminance + 0.05) / 0.05
+        let contrastWithWhite = 1.05 / (luminance + 0.05)
+        return contrastWithBlack >= contrastWithWhite ? .black.opacity(0.85) : .white
+    }
+
     init(name: String, color: Color) {
         var r: CGFloat = 1, g: CGFloat = 1, b: CGFloat = 1, a: CGFloat = 1
         UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
