@@ -3,10 +3,12 @@
 //  Hoshi
 //
 //  Install/activate/remove manga modules and fan a search out across every
-//  active one — mirrors Hoshi/Modules/ServiceManager.swift, trimmed down:
-//  no per-module settings editor (the video side ported the logic but never
-//  built UI for it either), no bulk "update all" or manual reordering. Just
-//  what the manga read pipeline actually needs.
+//  active one — mirrors Hoshi/Modules/ServiceManager.swift, trimmed down: no
+//  bulk "update all" or manual reordering. The settings editor (reads/writes
+//  a module's own `// Settings start ... // Settings end` block, same as the
+//  video side's ServiceSettingsView) is ported in full, just against
+//  MangaService/MangaServiceStore instead — see getServiceSettings below.
+//  Just what the manga read pipeline actually needs otherwise.
 //
 //  Deliberately no bundled/auto-installed module, unlike the video side's
 //  three featured ones — Mangaworld's own module.json + script live as
@@ -32,6 +34,14 @@ final class MangaServiceManager: ObservableObject {
     @Published var downloadErrorMessage: String?
 
     private static let searchTimeoutNanoseconds: UInt64 = 20_000_000_000
+
+    private enum SettingsMarker {
+        static let start = "// Settings start"
+        static let end = "// Settings end"
+    }
+
+    private static let settingRegex = try! NSRegularExpression(pattern: #"const\s+(\w+)\s*=\s*([^;]+);"#)
+    private static let commentRegex = try! NSRegularExpression(pattern: #"//\s*(.+)$"#)
 
     private init() {
         loadServices()
@@ -138,6 +148,173 @@ final class MangaServiceManager: ObservableObject {
 
     private func loadServices() {
         services = MangaServiceStore.shared.getServices()
+    }
+
+    // MARK: - Per-module settings
+
+    func getServiceSettings(_ service: MangaService) -> [ServiceSetting] {
+        parseSettingsFromJS(service.jsScript)
+    }
+
+    func updateServiceSettings(_ service: MangaService, settings: [ServiceSetting]) -> Bool {
+        let jsScript = updateSettingsInJS(service.jsScript, with: settings)
+        guard let entity = MangaServiceStore.shared.getEntities().first(where: { $0.id == service.id }) else { return false }
+        entity.jsScript = jsScript
+        MangaServiceStore.shared.save()
+        loadServices()
+        return true
+    }
+
+    private func parseSettingsFromJS(_ jsContent: String) -> [ServiceSetting] {
+        let lines = jsContent.components(separatedBy: .newlines)
+        var settings: [ServiceSetting] = []
+        var inSettingsSection = false
+
+        for line in lines {
+            let trimmedLine = line.trimmingCharacters(in: .whitespaces)
+
+            if trimmedLine.contains(SettingsMarker.start) {
+                inSettingsSection = true
+                continue
+            } else if trimmedLine.contains(SettingsMarker.end) {
+                break
+            }
+
+            if inSettingsSection && trimmedLine.hasPrefix("const "),
+               let setting = parseSettingLine(trimmedLine) {
+                settings.append(setting)
+            }
+        }
+
+        return settings
+    }
+
+    private func parseSettingLine(_ line: String) -> ServiceSetting? {
+        let range = NSRange(location: 0, length: line.utf16.count)
+
+        guard let match = Self.settingRegex.firstMatch(in: line, range: range),
+              let keyRange = Range(match.range(at: 1), in: line),
+              let valueRange = Range(match.range(at: 2), in: line) else {
+            return nil
+        }
+
+        let key = String(line[keyRange])
+        let valueString = String(line[valueRange]).trimmingCharacters(in: .whitespaces)
+
+        let rawComment = Self.commentRegex.firstMatch(in: line, range: range).flatMap { match in
+            Range(match.range(at: 1), in: line).map { String(line[$0]) }
+        }
+
+        var comment: String? = nil
+        var options: [String]? = nil
+        if let rc = rawComment {
+            if let start = rc.firstIndex(of: "["), let end = rc.firstIndex(of: "]"), end > start {
+                let optsSub = rc[rc.index(after: start)..<end]
+                let rawOpts = optsSub.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                let cleaned = rawOpts.map { opt -> String in
+                    var s = opt.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let first = s.first, let last = s.last,
+                       "\"'“”‘’".contains(first), "\"'“”‘’".contains(last) {
+                        s = String(s[s.index(after: s.startIndex)..<s.index(before: s.endIndex)])
+                    }
+                    return s
+                }.filter { !$0.isEmpty }
+
+                if !cleaned.isEmpty {
+                    options = cleaned
+                }
+
+                var temp = rc
+                temp.removeSubrange(start...end)
+                let trimmed = temp.trimmingCharacters(in: .whitespacesAndNewlines)
+                comment = trimmed.isEmpty ? nil : trimmed
+            } else {
+                comment = rc.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+
+        let (type, cleanValue) = determineSettingType(from: valueString)
+
+        return ServiceSetting(key: key, value: cleanValue, type: type, comment: comment, options: options)
+    }
+
+    private func determineSettingType(from valueString: String) -> (ServiceSetting.SettingType, String) {
+        func stripQuotes(_ s: String) -> String {
+            var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.count >= 2, let first = t.first, let last = t.last,
+               "\"'“”‘’".contains(first), "\"'“”‘’".contains(last) {
+                t = String(t[t.index(after: t.startIndex)..<t.index(before: t.endIndex)])
+            }
+            return t
+        }
+
+        let trimmed = valueString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let first = trimmed.first, let last = trimmed.last, "\"'“”‘’".contains(first) && "\"'“”‘’".contains(last) {
+            return (.string, stripQuotes(trimmed))
+        } else if valueString.lowercased() == "true" || valueString.lowercased() == "false" {
+            return (.bool, valueString.lowercased())
+        } else if valueString.contains(".") {
+            return (.float, valueString)
+        } else if Int(valueString) != nil {
+            return (.int, valueString)
+        } else {
+            return (.string, stripQuotes(valueString))
+        }
+    }
+
+    private func updateSettingsInJS(_ jsContent: String, with settings: [ServiceSetting]) -> String {
+        var lines = jsContent.components(separatedBy: .newlines)
+        let settingsMap = Dictionary(uniqueKeysWithValues: settings.map { ($0.key, $0) })
+
+        var inSettingsSection = false
+
+        for (index, line) in lines.enumerated() {
+            let trimmedLine = line.trimmingCharacters(in: .whitespaces)
+
+            if trimmedLine.contains(SettingsMarker.start) {
+                inSettingsSection = true
+                continue
+            } else if trimmedLine.contains(SettingsMarker.end) {
+                break
+            }
+
+            if inSettingsSection && trimmedLine.hasPrefix("const ") {
+                let range = NSRange(location: 0, length: trimmedLine.utf16.count)
+
+                if let match = Self.settingRegex.firstMatch(in: trimmedLine, range: range),
+                   let keyRange = Range(match.range(at: 1), in: trimmedLine) {
+                    let key = String(trimmedLine[keyRange])
+
+                    if let setting = settingsMap[key] {
+                        let formattedValue = formatSettingValue(setting)
+
+                        var commentParts: [String] = []
+                        if let c = setting.comment, !c.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            commentParts.append(c)
+                        }
+                        if let opts = setting.options, !opts.isEmpty {
+                            let optsEscaped = opts.map { "\"\($0)\"" }.joined(separator: ", ")
+                            commentParts.append("[\(optsEscaped)]")
+                        }
+
+                        let commentPart = commentParts.isEmpty ? "" : " // " + commentParts.joined(separator: " ")
+                        let leadingWhitespace = String(line.prefix(while: \.isWhitespace))
+                        lines[index] = "\(leadingWhitespace)const \(setting.key) = \(formattedValue);\(commentPart)"
+                    }
+                }
+            }
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
+    private func formatSettingValue(_ setting: ServiceSetting) -> String {
+        switch setting.type {
+        case .string:
+            return "\"\(setting.value)\""
+        case .bool, .int, .float:
+            return setting.value
+        }
     }
 
     private func downloadScript(from urlString: String) async throws -> String {

@@ -3,11 +3,13 @@
 //  Hoshi
 //
 //  Install/activate/remove manga modules — mirrors Hoshi's own
-//  ModulesManagementView, trimmed down (no per-module settings, no manual
-//  reordering) to match MangaServiceManager's own reduced scope. Also
-//  lists/installs Aidoku .aix modules (AidokuModuleManager) alongside the
-//  plain JS ones — a different install mechanism (import a local file, or
-//  paste a URL to one) since a .aix isn't a JSON manifest.
+//  ModulesManagementView, trimmed down (no manual reordering) to match
+//  MangaServiceManager's own reduced scope. A module whose manifest declares
+//  `"settings": true` gets the same pencil-icon editor the video side's
+//  modules do (MangaServiceSettingsView). Also lists/installs Aidoku .aix
+//  modules (AidokuModuleManager) alongside the plain JS ones — a different
+//  install mechanism (import a local file, or paste a URL to one) since a
+//  .aix isn't a JSON manifest, and has no settings editor of its own.
 //
 //  Backup export/import IS shared with the anime side, on purpose — one
 //  Hoshi-wide backup file either module screen can produce/consume (see
@@ -225,9 +227,14 @@ private struct MangaModuleRow: View {
     @ObservedObject var serviceManager: MangaServiceManager
 
     @State private var showingCloudflareSolver = false
+    @State private var showingSettings = false
 
     private var isServiceActive: Bool {
         serviceManager.services.first(where: { $0.id == service.id })?.isActive ?? service.isActive
+    }
+
+    private var hasSettings: Bool {
+        service.metadata.settings == true
     }
 
     var body: some View {
@@ -261,6 +268,19 @@ private struct MangaModuleRow: View {
 
             Spacer()
 
+            // For a module whose manifest declares `"settings": true` —
+            // opens MangaServiceSettingsView, reading/writing the module's
+            // own `// Settings start ... // Settings end` JS block.
+            if hasSettings {
+                Button {
+                    showingSettings = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .foregroundStyle(.gray)
+                }
+                .buttonStyle(.plain)
+            }
+
             // For a module whose site sits behind a Cloudflare "Verifying
             // you are human" check — fetch/fetchv2 run in JavaScriptCore,
             // which can never solve that itself. Opens a real, visible
@@ -290,6 +310,9 @@ private struct MangaModuleRow: View {
             if let url = cloudflareSolveURL {
                 CloudflareSolverView(url: url, siteName: service.metadata.sourceName) {}
             }
+        }
+        .sheet(isPresented: $showingSettings) {
+            MangaServiceSettingsView(service: service, serviceManager: serviceManager)
         }
     }
 

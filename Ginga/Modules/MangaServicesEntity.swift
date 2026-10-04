@@ -34,6 +34,7 @@ public struct MangaServiceMetadata: Codable, Hashable {
     let searchBaseUrl: String
     let scriptUrl: String
     let kind: String?
+    let settings: Bool?
 
     var moduleKind: GingaModuleKind { kind.flatMap(GingaModuleKind.init(rawValue:)) ?? .manga }
 
