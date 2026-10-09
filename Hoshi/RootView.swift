@@ -4,8 +4,9 @@
 //
 //  Top-level switch between Hoshi's two sections — see AppMode.swift. The
 //  switch plays the particle burst ported from Eclipse-main (see
-//  Views/AppModeSwitchTransition.swift) plus a fade/scale pop for whichever
-//  section is coming in; ContentView always stays static underneath.
+//  Views/AppModeSwitchTransition.swift) plus a plain cross-fade for
+//  whichever section is coming in; ContentView always stays static
+//  underneath.
 //
 //  MangaComicsRootView used to carry a circular-wave *mask* transition
 //  instead of the fade/scale — confirmed (by testing) to freeze that
@@ -67,10 +68,16 @@ struct RootView: View {
         ZStack {
             if appMode.section == .mangaAndComics {
                 MangaComicsRootView()
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .center)),
-                        removal: .opacity
-                    ))
+                    // Plain opacity, no accompanying .scale() — a scale
+                    // transform forces repeated re-rendering of whatever's
+                    // under it at each intermediate size, and since both
+                    // sections' tab bars switched to the real native Liquid
+                    // Glass (itself a comparatively expensive live effect),
+                    // scaling the whole section while it's live started
+                    // visibly stuttering. A plain cross-fade doesn't resize
+                    // anything mid-transition, just blends two already-
+                    // rendered layers, so it stays smooth regardless.
+                    .transition(.opacity)
                     .zIndex(1)
             } else {
                 ContentView()
