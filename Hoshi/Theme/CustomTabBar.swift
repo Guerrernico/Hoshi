@@ -38,9 +38,9 @@
 //  screenshots the user supplied of another app's bar: the same pill that
 //  normally marks the current tab widens, brightens, and grows taller than
 //  the bar itself the moment you hold it — poking out past its top/bottom
-//  edges, since nothing clips the bar to its own capsule shape (glassChrome
-//  only draws glass behind the content, it doesn't clip what's drawn after
-//  it) — and slides continuously (not snapping between fixed tab slots)
+//  edges (see the three-layer ZStack comment in body for why the pill has
+//  its own independent glassChrome call instead of sharing the bar's) —
+//  and slides continuously (not snapping between fixed tab slots)
 //  to stay centered under the finger as you drag — it's one continuous
 //  shape living inside the bar itself, not a separate circle or lens
 //  floating above it. Whichever tab(s) the widened pill currently overlaps
@@ -87,7 +87,22 @@ struct CustomTabBar<Tag: Hashable>: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            // Three independent layers, bottom to top: the bar's own glass
+            // background, the highlight pill, then the icons. Each glass
+            // surface (the bar's, the pill's) has to be its own dedicated
+            // glassChrome call on its own view — glassEffect composites
+            // everything it's applied to as if embedded within the glass
+            // itself, bounded to its shape, so a single glassChrome wrapping
+            // all three as one unit (what this used to do) capped the pill
+            // at the bar's own height no matter how tall its own frame was.
+            // Kept as ZStack siblings rather than the pill living in an
+            // .overlay() after the bar's glassChrome, too, since an overlay
+            // added that late would render above the icons and dim them,
+            // not just above the bar's background.
             ZStack {
+                Color.clear
+                    .glassChrome(Capsule(), enabled: true, off: Material.ultraThinMaterial)
+
                 highlightPill
 
                 HStack(spacing: 0) {
@@ -106,7 +121,6 @@ struct CustomTabBar<Tag: Hashable>: View {
             )
             .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isScrubbing)
             .animation(.spring(response: 0.32, dampingFraction: 0.78), value: selection)
-            .glassChrome(Capsule(), enabled: true, off: Material.ultraThinMaterial)
             .gesture(scrubGesture)
 
             Button(action: onExtraButtonTap) {
@@ -122,19 +136,19 @@ struct CustomTabBar<Tag: Hashable>: View {
     }
 
     /// The one highlight shape — a normal single-slot pill behind the
-    /// current selection at rest, or a wider pill continuously tracking the
-    /// finger's x position while scrubbing. Not real `.glassEffect`:
-    /// layering another live glass surface directly on top of the bar's own
-    /// risks the two visually fighting each other, so this just leans on
-    /// `.ultraThinMaterial` plus a brighter tint while active instead.
+    /// current selection at rest, or a wider, taller pill continuously
+    /// tracking the finger's x position while scrubbing. Real
+    /// `.glassEffect` only while scrubbing (same as the circular extra
+    /// button next to the bar already does independently of it) — the
+    /// small idle pill stays a plain tint, no need for real glass on
+    /// something that subtle.
     @ViewBuilder
     private var highlightPill: some View {
         if pillWidth > 0 {
             let frame = highlightFrame
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Color.white.opacity(isScrubbing ? 0.24 : 0.12)))
+            Color.clear
                 .frame(width: frame.width, height: isScrubbing ? Self.scrubbingPillHeight : Self.pillHeight)
+                .glassChrome(Capsule(), enabled: isScrubbing, off: Color.white.opacity(0.12))
                 .position(x: frame.x, y: Self.barHeight / 2)
         }
     }
