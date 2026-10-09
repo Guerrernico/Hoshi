@@ -34,14 +34,18 @@
 //  older systems. Deliberately not .hoshiFrostedBackground(): that one adds
 //  a black tint on top, which is what made the bar look like a flat color.
 //
-//  Selecting a tab is a press-and-drag "scrub", not a plain tap target per
-//  item: holding anywhere on the bar enlarges and fades it, and dragging
-//  across tabs moves the highlight to follow the finger without switching
-//  anything yet — only releasing commits whatever's under the finger as the
-//  new selection. A quick tap (released before the hold delay, without much
-//  movement) still switches immediately. Both are handled by the one
-//  `scrubGesture` rather than a Button per tab, since a Button's own tap
-//  recognition would otherwise race a drag placed on top of it.
+//  Selecting a tab is a press-and-drag "scrub", modeled after a reference
+//  screenshot the user supplied of another app's bar: holding anywhere on it
+//  pops up a circular magnifying loupe above the bar, centered on the
+//  finger, showing an enlarged, highlighted copy of whichever icon(s) are
+//  under it; dragging slides the loupe (and which icon it's magnifying)
+//  without touching the real selection at all; only releasing commits
+//  whatever's under the loupe as the new selection. A quick tap (released
+//  before the hold delay, without much movement) still switches immediately.
+//  The loupe is a second copy of the same icon row, scaled up around the
+//  finger's position with `scaleEffect(anchor:)` (which keeps that one point
+//  visually fixed while everything around it grows) and clipped to a
+//  circle positioned at the same point — not a transform on the real bar.
 //
 
 import SwiftUI
@@ -61,23 +65,22 @@ struct CustomTabBar<Tag: Hashable>: View {
     private static var barHeight: CGFloat { 56 }
     private static var holdToScrubDelay: UInt64 { 280_000_000 }
     private static var dragActivationDistance: CGFloat { 16 }
+    private static var lensDiameter: CGFloat { 96 }
+    private static var lensMagnification: CGFloat { 1.6 }
+    /// How far above the bar's top edge the loupe's center floats.
+    private static var lensLift: CGFloat { 14 }
 
-    @Namespace private var selectionNamespace
     @State private var pillWidth: CGFloat = 0
     @State private var isScrubbing = false
     @State private var scrubTag: Tag?
     @State private var latestDragX: CGFloat = 0
     @State private var activePressToken: UUID?
 
-    /// What the highlight capsule tracks: the tab under the finger while
-    /// scrubbing, otherwise the real selection.
-    private var highlightedTag: Tag { scrubTag ?? selection }
-
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    tabLabel(for: item)
+                    tabLabel(for: item, highlighted: item.tag == selection)
                 }
             }
             .frame(height: Self.barHeight)
@@ -88,11 +91,14 @@ struct CustomTabBar<Tag: Hashable>: View {
                         .onChange(of: geo.size.width) { newWidth in pillWidth = newWidth }
                 }
             )
-            .scaleEffect(isScrubbing ? 1.08 : 1.0)
-            .opacity(isScrubbing ? 0.62 : 1.0)
-            .animation(.spring(response: 0.35, dampingFraction: 0.78), value: highlightedTag)
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isScrubbing)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selection)
             .glassChrome(Capsule(), enabled: true, off: Material.ultraThinMaterial)
+            .overlay(alignment: .topLeading) {
+                if isScrubbing, pillWidth > 0 {
+                    magnifierLens
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
             .gesture(scrubGesture)
 
             Button(action: onExtraButtonTap) {
@@ -107,27 +113,62 @@ struct CustomTabBar<Tag: Hashable>: View {
         .padding(.bottom, 8)
     }
 
-    private func tabLabel(for item: CustomTabBarItem<Tag>) -> some View {
-        let isHighlighted = item.tag == highlightedTag
-        return VStack(spacing: 4) {
+    private func tabLabel(for item: CustomTabBarItem<Tag>, highlighted: Bool) -> some View {
+        VStack(spacing: 4) {
             Image(systemName: item.icon)
                 .font(.system(size: 20))
             Text(item.title)
                 .font(.system(size: 10, weight: .medium))
         }
-        .foregroundStyle(isHighlighted ? .white : .white.opacity(0.5))
+        .foregroundStyle(highlighted ? .white : .white.opacity(0.5))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            if isHighlighted {
+            if highlighted {
                 Capsule()
-                    .fill(Color.white.opacity(isScrubbing ? 0.3 : 0.16))
+                    .fill(Color.white.opacity(0.16))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .matchedGeometryEffect(id: "selectedTab", in: selectionNamespace)
             }
         }
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(item.title)
+    }
+
+    /// A second copy of the icon row, magnified around the finger's
+    /// position and clipped to a small floating circle — see the header
+    /// comment for how the anchor/mask math lines the two up.
+    private var magnifierLens: some View {
+        let anchorFraction = min(max(latestDragX / pillWidth, 0), 1)
+        let lensCenter = CGPoint(
+            x: min(max(latestDragX, Self.lensDiameter / 2), pillWidth - Self.lensDiameter / 2),
+            y: -Self.lensLift
+        )
+
+        return HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                tabLabel(for: item, highlighted: item.tag == scrubTag)
+            }
+        }
+        .scaleEffect(Self.lensMagnification, anchor: UnitPoint(x: anchorFraction, y: 0.5))
+        .mask(
+            Circle()
+                .frame(width: Self.lensDiameter, height: Self.lensDiameter)
+                .position(lensCenter)
+        )
+        .background(
+            Circle()
+                .fill(.ultraThinMaterial)
+                .frame(width: Self.lensDiameter, height: Self.lensDiameter)
+                .position(lensCenter)
+        )
+        .overlay(
+            Circle()
+                .stroke(Color.white.opacity(0.35), lineWidth: 1)
+                .frame(width: Self.lensDiameter, height: Self.lensDiameter)
+                .position(lensCenter)
+        )
+        .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+        .allowsHitTesting(false)
     }
 
     // MARK: - Press-and-drag "scrub" gesture
@@ -166,13 +207,17 @@ struct CustomTabBar<Tag: Hashable>: View {
             .onEnded { value in
                 activePressToken = nil
                 selection = tag(forX: value.location.x)
-                isScrubbing = false
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                    isScrubbing = false
+                }
                 scrubTag = nil
             }
     }
 
     private func beginScrubbing(at x: CGFloat) {
-        isScrubbing = true
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+            isScrubbing = true
+        }
         scrubTag = tag(forX: x)
     }
 
