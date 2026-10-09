@@ -12,7 +12,6 @@
 		AA0000000000000000000001 /* HoshiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000009 /* HoshiApp.swift */; };
 		AA0000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000010 /* ContentView.swift */; };
 		AA0000000000000000000003 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000011 /* AppTheme.swift */; };
-		AA0000000000000000000670 /* CustomTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000671 /* CustomTabBar.swift */; };
 		AA0000000000000000000682 /* KeychainTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000681 /* KeychainTokenStore.swift */; };
 		AA0000000000000000000684 /* AniListAuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000683 /* AniListAuthManager.swift */; };
 		AA0000000000000000000686 /* AniListAccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000685 /* AniListAccountService.swift */; };
@@ -142,7 +141,6 @@
 		AA0000000000000000000009 /* HoshiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoshiApp.swift; sourceTree = "<group>"; };
 		AA0000000000000000000010 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000011 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
-		AA0000000000000000000671 /* CustomTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomTabBar.swift; sourceTree = "<group>"; };
 		AA0000000000000000000681 /* KeychainTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTokenStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000683 /* AniListAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AniListAuthManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000685 /* AniListAccountService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AniListAccountService.swift; sourceTree = "<group>"; };
@@ -322,7 +320,6 @@
 			children = (
 				AA0000000000000000000011 /* AppTheme.swift */,
 				AA0000000000000000000037 /* HoshiBackground.swift */,
-				AA0000000000000000000671 /* CustomTabBar.swift */,
 			);
 			path = Theme;
 			sourceTree = "<group>";
@@ -648,7 +645,6 @@
 				AA0000000000000000000001 /* HoshiApp.swift in Sources */,
 				AA0000000000000000000002 /* ContentView.swift in Sources */,
 				AA0000000000000000000003 /* AppTheme.swift in Sources */,
-				AA0000000000000000000670 /* CustomTabBar.swift in Sources */,
 				AA0000000000000000000682 /* KeychainTokenStore.swift in Sources */,
 				AA0000000000000000000684 /* AniListAuthManager.swift in Sources */,
 				AA0000000000000000000686 /* AniListAccountService.swift in Sources */,

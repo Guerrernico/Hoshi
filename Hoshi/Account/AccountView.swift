@@ -2,10 +2,13 @@
 //  AccountView.swift
 //  Hoshi
 //
-//  Reached from the new circular button next to the custom tab bar (see
-//  Theme/CustomTabBar.swift) — one shared screen for both the Hoshi and
-//  Ginga sections, not a separate account per section, since it's the
-//  same AniList identity either way.
+//  The Account tab in both root views (ContentView.swift, Ginga's
+//  MangaComicsRootView.swift) — a `Tab(role: .search)`, which iOS 26 pulls
+//  out into its own separate floating circle next to the main tab capsule.
+//  One shared screen for both the Hoshi and Ginga sections, not a separate
+//  account per section, since it's the same AniList identity either way.
+//  Real tab content now, not a sheet, so there's no "Chiudi" to dismiss —
+//  leaving the tab is just tapping a different one.
 //
 //  Signed out: just a "Collega AniList" button (AniListAuthManager.signIn,
 //  an ASWebAuthenticationSession). Signed in: avatar, name, a stat-tile
@@ -18,7 +21,6 @@ import SwiftUI
 
 struct AccountView: View {
     @StateObject private var auth = AniListAuthManager.shared
-    @Environment(\.dismiss) private var dismiss
 
     @State private var profile: AniListViewerProfile?
     @State private var activity: [AniListActivityPreview] = []
@@ -45,10 +47,6 @@ struct AccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Chiudi") { dismiss() }
-                        .foregroundStyle(.white)
-                }
                 if auth.isSignedIn {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button("Disconnetti") {

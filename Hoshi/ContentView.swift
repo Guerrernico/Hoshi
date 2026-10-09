@@ -2,10 +2,28 @@
 //  ContentView.swift
 //  Hoshi
 //
-//  The native tab bar chrome is hidden per-tab and replaced with
-//  CustomTabBar (see Theme/CustomTabBar.swift for why) laid into its place
-//  via .safeAreaInset(edge: .bottom) — TabView itself still owns tab
-//  selection/content lifecycle, only its own bottom chrome is swapped out.
+//  Uses Apple's own native tab bar (TabView + Tab) instead of a hand-built
+//  one, so the floating glass capsule — material, blur, selection morph,
+//  everything — is exactly what system apps get on iOS 26+, not a
+//  hand-approximated copy of it (see git history for the hand-built
+//  CustomTabBar this replaces, and the trouble getting its glass right).
+//  Account is a `Tab(role: .search)`, which iOS 26 automatically pulls out
+//  into its own separate floating circle next to the main capsule —
+//  precisely the LunaNew/Eclipse look this was always modeled on, now from
+//  the real API instead of reimplemented by hand. Its content is
+//  AccountView directly, as this tab's own content, not a sheet — a native
+//  Tab always switches content rather than presenting something transient,
+//  so there's no "close" button on it anymore; leaving it is just tapping
+//  another tab.
+//
+//  .tabBarMinimizeBehavior(.never) turns off the bar's default
+//  shrink-on-scroll — Hoshi wants it always fully visible, never collapsing.
+//
+//  Below iOS 26 there's no Tab/role API at all, so `modernTabView` only
+//  exists on 26+; older iOS falls back to `legacyTabView`, the classic
+//  .tabItem-based TabView, which still looks and behaves like every other
+//  app's bar on that OS version — never a broken or empty one, and no
+//  change to Hoshi's iOS 16 minimum just for this.
 //
 
 import SwiftUI
@@ -15,41 +33,59 @@ struct ContentView: View {
         case discover
         case anime
         case moviesAndShows
+        case account
     }
 
     @State private var selectedTab: AppTab = .discover
-    @State private var showingAccount = false
 
     var body: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                modernTabView
+            } else {
+                legacyTabView
+            }
+        }
+        .tint(.white)
+    }
+
+    @available(iOS 26.0, *)
+    private var modernTabView: some View {
+        TabView(selection: $selectedTab) {
+            Tab("Scopri", systemImage: "magnifyingglass", value: AppTab.discover) {
+                DiscoverView()
+            }
+            Tab("Anime", systemImage: "sparkles", value: AppTab.anime) {
+                AnimeLibraryView()
+            }
+            Tab("Film/TV", systemImage: "film.fill", value: AppTab.moviesAndShows) {
+                MoviesLibraryView()
+            }
+            Tab("Account", systemImage: "person.crop.circle", value: AppTab.account, role: .search) {
+                AccountView()
+            }
+        }
+        .tabBarMinimizeBehavior(.never)
+    }
+
+    private var legacyTabView: some View {
         TabView(selection: $selectedTab) {
             DiscoverView()
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { Label("Scopri", systemImage: "magnifyingglass") }
                 .tag(AppTab.discover)
 
             AnimeLibraryView()
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { Label("Anime", systemImage: "sparkles") }
                 .tag(AppTab.anime)
 
             MoviesLibraryView()
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { Label("Film/TV", systemImage: "film.fill") }
                 .tag(AppTab.moviesAndShows)
-        }
-        .safeAreaInset(edge: .bottom) {
-            CustomTabBar(
-                items: [
-                    CustomTabBarItem(icon: "magnifyingglass", title: "Scopri", tag: AppTab.discover),
-                    CustomTabBarItem(icon: "sparkles", title: "Anime", tag: AppTab.anime),
-                    CustomTabBarItem(icon: "film.fill", title: "Film/TV", tag: AppTab.moviesAndShows)
-                ],
-                selection: $selectedTab,
-                extraButtonIcon: "person.crop.circle",
-                onExtraButtonTap: { showingAccount = true }
-            )
-        }
-        .sheet(isPresented: $showingAccount) {
+
             AccountView()
+                .tabItem { Label("Account", systemImage: "person.crop.circle") }
+                .tag(AppTab.account)
         }
-        .tint(.white)
     }
 }
 
