@@ -4,9 +4,13 @@
 //
 //  Top-level switch between Hoshi's two sections — see AppMode.swift. The
 //  switch plays the particle burst ported from Eclipse-main (see
-//  Views/AppModeSwitchTransition.swift) plus a plain cross-fade for
-//  whichever section is coming in; ContentView always stays static
-//  underneath.
+//  Views/AppModeSwitchTransition.swift); the content underneath swaps
+//  instantly (.transition(.identity), no cross-fade) rather than keeping
+//  both sections mounted together for any stretch of the animation — with
+//  both now carrying the real native Liquid Glass tab bar, having two of
+//  that continuously-rendered effect alive together is what was actually
+//  causing the stutter reported after the native tab bar migration, not
+//  the specific transition curve.
 //
 //  MangaComicsRootView used to carry a circular-wave *mask* transition
 //  instead of the fade/scale — confirmed (by testing) to freeze that
@@ -66,22 +70,24 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
+            // A hard cut, not a cross-fade — both sections' tab bars carry
+            // the real native Liquid Glass now (a continuously-rendered
+            // live effect), and any transition style that keeps the
+            // outgoing section mounted alongside the incoming one for even
+            // a fraction of a second means two of those live effects
+            // running at once, which is what was actually stuttering (a
+            // first attempt that only dropped the accompanying .scale()
+            // wasn't enough — the overlap itself was the cost, not the
+            // transform). The swap underneath is instant; the burst overlay
+            // below, unchanged, is what sells it as a transition rather
+            // than a jump cut.
             if appMode.section == .mangaAndComics {
                 MangaComicsRootView()
-                    // Plain opacity, no accompanying .scale() — a scale
-                    // transform forces repeated re-rendering of whatever's
-                    // under it at each intermediate size, and since both
-                    // sections' tab bars switched to the real native Liquid
-                    // Glass (itself a comparatively expensive live effect),
-                    // scaling the whole section while it's live started
-                    // visibly stuttering. A plain cross-fade doesn't resize
-                    // anything mid-transition, just blends two already-
-                    // rendered layers, so it stays smooth regardless.
-                    .transition(.opacity)
+                    .transition(.identity)
                     .zIndex(1)
             } else {
                 ContentView()
-                    .transition(.hoshiModeStatic)
+                    .transition(.identity)
                     .zIndex(0)
             }
 

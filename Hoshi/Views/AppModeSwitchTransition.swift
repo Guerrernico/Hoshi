@@ -4,8 +4,10 @@
 //
 //  Ported from Eclipse-main's own anime<->manga mode switch (SoraApp.swift —
 //  there called Kanzen/"reader mode" vs Eclipse/"media mode"): a particle
-//  burst radiating from wherever the switch button was tapped, playing
-//  alongside a plain fade/scale pop-in for whichever section is coming in.
+//  burst radiating from wherever the switch button was tapped. RootView
+//  swaps the actual section content underneath instantly (no cross-fade —
+//  see its own header comment for why), so this burst is what reads as the
+//  transition.
 //
 //  Originally MangaComicsRootView also carried a circular mask "wipe" (grows
 //  on insertion, erases on removal, ā la Eclipse's own Kanzen transition) —
@@ -15,10 +17,14 @@
 //  .transition(.modifier(active:identity:)) seems to be the issue generally
 //  (a fix that made the modifier's body render nothing at rest didn't help
 //  either — the problem wasn't what it drew), not anything specific to this
-//  one effect, so it wasn't rebuilt with a different mask shape. The particle
-//  burst below is unaffected — it's a `zIndex(2)` overlay that's never itself
-//  the thing being navigated into, and has no interactive content of its own
-//  to freeze.
+//  one effect, so it wasn't rebuilt with a different mask shape. A later,
+//  simpler cross-fade/static-underneath transition (also .modifier-based,
+//  also wrapping real persistent content) turned out to have a performance
+//  problem of its own once both sections carried a real native Liquid Glass
+//  tab bar — RootView dropped that too, in favor of the instant swap. The
+//  particle burst below is unaffected by either — it's a `zIndex(2)`
+//  overlay that's never itself the thing being navigated into, and has no
+//  interactive content of its own to freeze or slow down.
 //
 //  The origin/container-size geometry is resolved ONCE by RootView, in plain
 //  values, and handed down here — not re-derived per animation frame via a
@@ -54,21 +60,6 @@ struct AppModeRootFramePreferenceKey: PreferenceKey {
     }
 }
 
-// MARK: - Static-side modifier
-
-/// The static side of the switch — always fully visible, on both insertion
-/// and removal, so only whichever section is coming in animates.
-private struct AppModeKeepAliveModifier: ViewModifier, Animatable {
-    var progress: CGFloat
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-    func body(content: Content) -> some View {
-        content.opacity(1)
-    }
-}
-
 /// Diameter needed for a circle centered at `origin` to fully cover a
 /// `size`-sized rect — reaches the farthest corner plus a small overshoot.
 private func waveCoverageRadius(from origin: CGPoint, in size: CGSize) -> CGFloat {
@@ -78,17 +69,6 @@ private func waveCoverageRadius(from origin: CGPoint, in size: CGSize) -> CGFloa
         hypot(origin.x, size.height - origin.y),
         hypot(size.width - origin.x, size.height - origin.y)
     ) + 44
-}
-
-extension AnyTransition {
-    /// Applied to ContentView: no visual transition of its own — it just
-    /// stays put while whichever section is coming in animates over it.
-    static var hoshiModeStatic: AnyTransition {
-        .modifier(
-            active: AppModeKeepAliveModifier(progress: 1),
-            identity: AppModeKeepAliveModifier(progress: 0)
-        )
-    }
 }
 
 // MARK: - Particle burst overlay
