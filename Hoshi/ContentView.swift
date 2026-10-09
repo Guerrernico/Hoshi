@@ -39,7 +39,7 @@ struct ContentView: View {
                 items: [
                     CustomTabBarItem(icon: "magnifyingglass", title: "Scopri", tag: AppTab.discover),
                     CustomTabBarItem(icon: "sparkles", title: "Anime", tag: AppTab.anime),
-                    CustomTabBarItem(icon: "film.fill", title: "Film e Serie TV", tag: AppTab.moviesAndShows)
+                    CustomTabBarItem(icon: "film.fill", title: "Film/TV", tag: AppTab.moviesAndShows)
                 ],
                 selection: $selectedTab,
                 extraButtonIcon: "person.crop.circle",

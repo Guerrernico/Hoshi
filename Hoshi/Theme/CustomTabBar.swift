@@ -34,10 +34,13 @@
 //  older systems. Deliberately not .hoshiFrostedBackground(): that one adds
 //  a black tint on top, which is what made the bar look like a flat color.
 //
-//  Selecting a tab is a press-and-drag "scrub", modeled after a reference
-//  screenshot the user supplied of another app's bar: the same pill that
-//  normally marks the current tab widens and brightens the moment you hold
-//  the bar, and slides continuously (not snapping between fixed tab slots)
+//  Selecting a tab is a press-and-drag "scrub", modeled after reference
+//  screenshots the user supplied of another app's bar: the same pill that
+//  normally marks the current tab widens, brightens, and grows taller than
+//  the bar itself the moment you hold it — poking out past its top/bottom
+//  edges, since nothing clips the bar to its own capsule shape (glassChrome
+//  only draws glass behind the content, it doesn't clip what's drawn after
+//  it) — and slides continuously (not snapping between fixed tab slots)
 //  to stay centered under the finger as you drag — it's one continuous
 //  shape living inside the bar itself, not a separate circle or lens
 //  floating above it. Whichever tab(s) the widened pill currently overlaps
@@ -66,6 +69,10 @@ struct CustomTabBar<Tag: Hashable>: View {
 
     private static var barHeight: CGFloat { 56 }
     private static var pillHeight: CGFloat { 44 }
+    /// How tall the pill grows to while scrubbing — taller than the bar
+    /// itself, so it visibly pokes out past its top and bottom edges
+    /// instead of staying capped at the bar's own height.
+    private static var scrubbingPillHeight: CGFloat { 72 }
     private static var holdToScrubDelay: UInt64 { 280_000_000 }
     private static var dragActivationDistance: CGFloat { 16 }
     /// How much wider than a single tab's slot the pill grows to while
@@ -127,7 +134,7 @@ struct CustomTabBar<Tag: Hashable>: View {
             Capsule()
                 .fill(.ultraThinMaterial)
                 .overlay(Capsule().fill(Color.white.opacity(isScrubbing ? 0.24 : 0.12)))
-                .frame(width: frame.width, height: Self.pillHeight)
+                .frame(width: frame.width, height: isScrubbing ? Self.scrubbingPillHeight : Self.pillHeight)
                 .position(x: frame.x, y: Self.barHeight / 2)
         }
     }
