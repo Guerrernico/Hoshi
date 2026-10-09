@@ -34,6 +34,15 @@
 //  older systems. Deliberately not .hoshiFrostedBackground(): that one adds
 //  a black tint on top, which is what made the bar look like a flat color.
 //
+//  Selecting a tab is a press-and-drag "scrub", not a plain tap target per
+//  item: holding anywhere on the bar enlarges and fades it, and dragging
+//  across tabs moves the highlight to follow the finger without switching
+//  anything yet — only releasing commits whatever's under the finger as the
+//  new selection. A quick tap (released before the hold delay, without much
+//  movement) still switches immediately. Both are handled by the one
+//  `scrubGesture` rather than a Button per tab, since a Button's own tap
+//  recognition would otherwise race a drag placed on top of it.
+//
 
 import SwiftUI
 
@@ -50,19 +59,41 @@ struct CustomTabBar<Tag: Hashable>: View {
     var onExtraButtonTap: () -> Void = {}
 
     private static var barHeight: CGFloat { 56 }
+    private static var holdToScrubDelay: UInt64 { 280_000_000 }
+    private static var dragActivationDistance: CGFloat { 16 }
 
     @Namespace private var selectionNamespace
+    @State private var pillWidth: CGFloat = 0
+    @State private var isScrubbing = false
+    @State private var scrubTag: Tag?
+    @State private var latestDragX: CGFloat = 0
+    @State private var activePressToken: UUID?
+
+    /// What the highlight capsule tracks: the tab under the finger while
+    /// scrubbing, otherwise the real selection.
+    private var highlightedTag: Tag { scrubTag ?? selection }
 
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    tabButton(for: item)
+                    tabLabel(for: item)
                 }
             }
             .frame(height: Self.barHeight)
-            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selection)
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { pillWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { newWidth in pillWidth = newWidth }
+                }
+            )
+            .scaleEffect(isScrubbing ? 1.08 : 1.0)
+            .opacity(isScrubbing ? 0.62 : 1.0)
+            .animation(.spring(response: 0.35, dampingFraction: 0.78), value: highlightedTag)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isScrubbing)
             .glassChrome(Capsule(), enabled: true, off: Material.ultraThinMaterial)
+            .gesture(scrubGesture)
 
             Button(action: onExtraButtonTap) {
                 Image(systemName: extraButtonIcon)
@@ -76,29 +107,80 @@ struct CustomTabBar<Tag: Hashable>: View {
         .padding(.bottom, 8)
     }
 
-    private func tabButton(for item: CustomTabBarItem<Tag>) -> some View {
-        let isSelected = item.tag == selection
-        return Button {
-            selection = item.tag
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 20))
-                Text(item.title)
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(isSelected ? .white : .white.opacity(0.5))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if isSelected {
-                    Capsule()
-                        .fill(Color.white.opacity(0.16))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .matchedGeometryEffect(id: "selectedTab", in: selectionNamespace)
-                }
+    private func tabLabel(for item: CustomTabBarItem<Tag>) -> some View {
+        let isHighlighted = item.tag == highlightedTag
+        return VStack(spacing: 4) {
+            Image(systemName: item.icon)
+                .font(.system(size: 20))
+            Text(item.title)
+                .font(.system(size: 10, weight: .medium))
+        }
+        .foregroundStyle(isHighlighted ? .white : .white.opacity(0.5))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if isHighlighted {
+                Capsule()
+                    .fill(Color.white.opacity(isScrubbing ? 0.3 : 0.16))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .matchedGeometryEffect(id: "selectedTab", in: selectionNamespace)
             }
         }
-        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(item.title)
+    }
+
+    // MARK: - Press-and-drag "scrub" gesture
+
+    private var scrubGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                latestDragX = value.location.x
+
+                // Starts a one-shot delayed check the moment a touch begins;
+                // activePressToken lets a later press (or this same press
+                // already ending/scrubbing by then) cancel it cheaply instead
+                // of needing an explicit Task handle to cancel.
+                if activePressToken == nil {
+                    let token = UUID()
+                    activePressToken = token
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: Self.holdToScrubDelay)
+                        guard activePressToken == token, !isScrubbing else { return }
+                        beginScrubbing(at: latestDragX)
+                    }
+                }
+
+                // Moving far enough before the hold delay elapses also
+                // enters scrub mode right away, so a deliberate drag doesn't
+                // have to wait out the hold timer first.
+                let moved = hypot(value.translation.width, value.translation.height)
+                if !isScrubbing && moved > Self.dragActivationDistance {
+                    beginScrubbing(at: value.location.x)
+                }
+
+                if isScrubbing {
+                    scrubTag = tag(forX: value.location.x)
+                }
+            }
+            .onEnded { value in
+                activePressToken = nil
+                selection = tag(forX: value.location.x)
+                isScrubbing = false
+                scrubTag = nil
+            }
+    }
+
+    private func beginScrubbing(at x: CGFloat) {
+        isScrubbing = true
+        scrubTag = tag(forX: x)
+    }
+
+    private func tag(forX x: CGFloat) -> Tag {
+        guard pillWidth > 0, !items.isEmpty else { return selection }
+        let slotWidth = pillWidth / CGFloat(items.count)
+        let clampedX = min(max(x, 0), pillWidth - 0.001)
+        let index = min(max(Int(clampedX / slotWidth), 0), items.count - 1)
+        return items[index].tag
     }
 }
