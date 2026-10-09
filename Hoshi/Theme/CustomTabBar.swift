@@ -35,17 +35,17 @@
 //  a black tint on top, which is what made the bar look like a flat color.
 //
 //  Selecting a tab is a press-and-drag "scrub", modeled after a reference
-//  screenshot the user supplied of another app's bar: holding anywhere on it
-//  pops up a circular magnifying loupe above the bar, centered on the
-//  finger, showing an enlarged, highlighted copy of whichever icon(s) are
-//  under it; dragging slides the loupe (and which icon it's magnifying)
-//  without touching the real selection at all; only releasing commits
-//  whatever's under the loupe as the new selection. A quick tap (released
-//  before the hold delay, without much movement) still switches immediately.
-//  The loupe is a second copy of the same icon row, scaled up around the
-//  finger's position with `scaleEffect(anchor:)` (which keeps that one point
-//  visually fixed while everything around it grows) and clipped to a
-//  circle positioned at the same point — not a transform on the real bar.
+//  screenshot the user supplied of another app's bar: the small pill that
+//  normally marks the current tab inline, in the bar itself, disappears
+//  from the bar the moment you hold it and reappears as a single enlarged
+//  badge floating above the bar, centered over whichever tab is under the
+//  finger — not a magnifying lens revealing several icons through a window,
+//  just the one current/previewed tab's own icon+label, bigger. Dragging
+//  slides that badge between tabs without touching the real selection at
+//  all; only releasing commits whatever's under it as the new selection,
+//  at which point the badge goes away and the bar's own inline pill
+//  reappears at the new tab. A quick tap (released before the hold delay,
+//  without much movement) still switches immediately.
 //
 
 import SwiftUI
@@ -65,10 +65,9 @@ struct CustomTabBar<Tag: Hashable>: View {
     private static var barHeight: CGFloat { 56 }
     private static var holdToScrubDelay: UInt64 { 280_000_000 }
     private static var dragActivationDistance: CGFloat { 16 }
-    private static var lensDiameter: CGFloat { 96 }
-    private static var lensMagnification: CGFloat { 1.6 }
-    /// How far above the bar's top edge the loupe's center floats.
-    private static var lensLift: CGFloat { 14 }
+    private static var badgeDiameter: CGFloat { 72 }
+    /// How far above the bar's top edge the floating badge's center sits.
+    private static var badgeLift: CGFloat { 50 }
 
     @State private var pillWidth: CGFloat = 0
     @State private var isScrubbing = false
@@ -80,7 +79,7 @@ struct CustomTabBar<Tag: Hashable>: View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    tabLabel(for: item, highlighted: item.tag == selection)
+                    tabLabel(for: item, highlighted: !isScrubbing && item.tag == selection)
                 }
             }
             .frame(height: Self.barHeight)
@@ -91,12 +90,14 @@ struct CustomTabBar<Tag: Hashable>: View {
                         .onChange(of: geo.size.width) { newWidth in pillWidth = newWidth }
                 }
             )
+            .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isScrubbing)
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selection)
             .glassChrome(Capsule(), enabled: true, off: Material.ultraThinMaterial)
             .overlay(alignment: .topLeading) {
-                if isScrubbing, pillWidth > 0 {
-                    magnifierLens
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                if isScrubbing, pillWidth > 0, let previewItem = items.first(where: { $0.tag == scrubTag }) {
+                    previewBadge(for: previewItem)
+                        .position(x: clampedBadgeX, y: -Self.badgeLift)
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
                 }
             }
             .gesture(scrubGesture)
@@ -134,41 +135,25 @@ struct CustomTabBar<Tag: Hashable>: View {
         .accessibilityLabel(item.title)
     }
 
-    /// A second copy of the icon row, magnified around the finger's
-    /// position and clipped to a small floating circle — see the header
-    /// comment for how the anchor/mask math lines the two up.
-    private var magnifierLens: some View {
-        let anchorFraction = min(max(latestDragX / pillWidth, 0), 1)
-        let lensCenter = CGPoint(
-            x: min(max(latestDragX, Self.lensDiameter / 2), pillWidth - Self.lensDiameter / 2),
-            y: -Self.lensLift
-        )
-
-        return HStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                tabLabel(for: item, highlighted: item.tag == scrubTag)
-            }
+    /// The single enlarged badge that floats above the bar while scrubbing,
+    /// showing just the one tab currently under the finger — not a lens
+    /// revealing the row underneath it.
+    private func previewBadge(for item: CustomTabBarItem<Tag>) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: item.icon)
+                .font(.system(size: 28))
+            Text(item.title)
+                .font(.system(size: 11, weight: .semibold))
         }
-        .scaleEffect(Self.lensMagnification, anchor: UnitPoint(x: anchorFraction, y: 0.5))
-        .mask(
-            Circle()
-                .frame(width: Self.lensDiameter, height: Self.lensDiameter)
-                .position(lensCenter)
-        )
-        .background(
-            Circle()
-                .fill(.ultraThinMaterial)
-                .frame(width: Self.lensDiameter, height: Self.lensDiameter)
-                .position(lensCenter)
-        )
-        .overlay(
-            Circle()
-                .stroke(Color.white.opacity(0.35), lineWidth: 1)
-                .frame(width: Self.lensDiameter, height: Self.lensDiameter)
-                .position(lensCenter)
-        )
+        .foregroundStyle(.white)
+        .frame(width: Self.badgeDiameter, height: Self.badgeDiameter)
+        .background(.ultraThinMaterial, in: Circle())
+        .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
-        .allowsHitTesting(false)
+    }
+
+    private var clampedBadgeX: CGFloat {
+        min(max(latestDragX, Self.badgeDiameter / 2), pillWidth - Self.badgeDiameter / 2)
     }
 
     // MARK: - Press-and-drag "scrub" gesture
@@ -207,17 +192,13 @@ struct CustomTabBar<Tag: Hashable>: View {
             .onEnded { value in
                 activePressToken = nil
                 selection = tag(forX: value.location.x)
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                    isScrubbing = false
-                }
+                isScrubbing = false
                 scrubTag = nil
             }
     }
 
     private func beginScrubbing(at x: CGFloat) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            isScrubbing = true
-        }
+        isScrubbing = true
         scrubTag = tag(forX: x)
     }
 
