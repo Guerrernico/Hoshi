@@ -1,6 +1,8 @@
 Hoshi & Ginga — Elenco delle funzionalità
 HOSHI — ANIME E FILM/SERIE TV
 
+https://github.com/Guerrernico/Hoshi/blob/main/HoshiSideStore.json
+
 Scopri e ricerca
 - [x] Ricerca titoli tramite TMDB (film e serie TV in un unico elenco)
 - [x] Righe di anteprima: film al cinema, anime aggiornati di recente, anime popolari, film popolari, serie TV popolari
