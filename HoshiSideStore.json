@@ -1,0 +1,43 @@
+{
+  "name": "My Apps",
+  "subtitle": "All the apps I create for personal use",
+  "description": "All the app I try to make just for fun",
+  "iconURL": "https://i.imgur.com/fSfSr2A.png",
+  "website": "",
+  "patreonURL": "",
+  "tintColor": "#6156e2",
+  "featuredApps": [],
+  "apps": [
+    {
+      "name": "Hoshi",
+      "bundleIdentifier": "com.nicola.hoshi",
+      "marketplaceID": "",
+      "developerName": "Guerrernico",
+      "subtitle": "My App",
+      "localizedDescription": "App I made to watch Anime and Films and read Comics and Manga",
+      "iconURL": "https://i.imgur.com/Kyc9SBF.png",
+      "tintColor": "#4c7fb2",
+      "category": "entertainment",
+      "screenshots": [],
+      "versions": [
+        {
+          "downloadURL": "https://github.com/Guerrernico/Hoshi/releases/download/Release/Hoshi.ipa",
+          "size": 4100000,
+          "version": "4.00",
+          "buildVersion": null,
+          "date": "2026-10-25T17:55:00+01:00",
+          "localizedDescription": null,
+          "minOSVersion": null
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSAccentColorName": "AccentColor"
+        }
+      },
+      "patreon": {}
+    }
+  ],
+  "news": []
+}
