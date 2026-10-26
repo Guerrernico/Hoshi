@@ -603,9 +603,31 @@ struct MediaDetailView: View {
                 .padding(.vertical, 16)
                 .hoshiFrostedBackground()
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .contextMenu {
+                    if let season = unsplitSoleSeason(of: show) {
+                        Button {
+                            editingSeasonSplit = season
+                        } label: {
+                            Label("Sistema le stagioni", systemImage: "square.stack.3d.up")
+                        }
+                    }
+                }
                 .padding(.horizontal)
             }
         }
+    }
+
+    /// Only a show with exactly one real TMDB season, not yet split into
+    /// several, has no season tile at all to long-press for
+    /// "Dividi in più stagioni" — this is this card's own long-press entry
+    /// point into the same editor for exactly that case. A show with
+    /// several real seasons, or one already split, keeps using the season
+    /// selector's own long-press instead, so this returns nil there.
+    private func unsplitSoleSeason(of show: TMDBTVShowWithSeasons) -> TMDBSeason? {
+        let seasons = show.seasons.filter { $0.seasonNumber > 0 }
+        guard seasons.count == 1, let season = seasons.first else { return nil }
+        let tiles = DisplaySeason.tiles(for: season, splits: customSeasonManager.splits(showId: item.id, seasonNumber: season.seasonNumber))
+        return tiles.count <= 1 ? season : nil
     }
 
     /// The play button on "Dettagli"'s own row — only shows up once
