@@ -32,6 +32,16 @@ struct MediaDetailView: View {
     @State private var selectedSeason: TMDBSeason?
     @State private var seasonDetail: TMDBSeasonDetail?
     @State private var isLoadingSeason = false
+    @ObservedObject private var customSeasonManager = CustomSeasonManager.shared
+    /// Which DisplaySeason tile is highlighted — distinct from
+    /// `selectedSeason` since several tiles can share the same real TMDB
+    /// season (see CustomSeasonManager).
+    @State private var selectedDisplaySeasonId: String?
+    /// The highlighted tile's own slice of `seasonDetail.episodes` — nil
+    /// (show everything) only until the first selection lands.
+    @State private var selectedEpisodeRange: ClosedRange<Int>?
+    /// Non-nil while CustomSeasonSplitEditorView is up for this real season.
+    @State private var editingSeasonSplit: TMDBSeason?
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var ambientColor: Color = .black
@@ -125,6 +135,9 @@ struct MediaDetailView: View {
             if let trailer {
                 TrailerPlayerView(videoKey: trailer.key)
             }
+        }
+        .sheet(item: $editingSeasonSplit) { season in
+            CustomSeasonSplitEditorView(showId: item.id, season: season)
         }
         .sheet(item: $moduleSearchContext) { context in
             ModulesSearchResultsSheet(
@@ -670,7 +683,8 @@ struct MediaDetailView: View {
         if let show = tvShowDetail {
             let seasons = show.seasons.filter { $0.seasonNumber > 0 }
             if !seasons.isEmpty {
-                if seasons.count > 1 {
+                let tiles = displayTiles(for: seasons)
+                if tiles.count > 1 {
                     Text("Stagioni")
                         .font(.title2)
                         .fontWeight(.bold)
@@ -678,7 +692,7 @@ struct MediaDetailView: View {
                         .padding(.horizontal)
                         .padding(.top)
 
-                    seasonSelector(seasons: seasons, showId: show.id)
+                    seasonSelector(tiles: tiles, showId: show.id)
                 }
 
                 Text("Episodi")
@@ -693,16 +707,27 @@ struct MediaDetailView: View {
         }
     }
 
-    private func seasonSelector(seasons: [TMDBSeason], showId: Int) -> some View {
+    /// Every real TMDB season expanded through CustomSeasonManager's own
+    /// splits (see DisplaySeason.tiles) — a show with no splits anywhere
+    /// gets back exactly `seasons`, one tile each, same as before this
+    /// feature existed.
+    private func displayTiles(for seasons: [TMDBSeason]) -> [DisplaySeason] {
+        seasons
+            .sorted { $0.seasonNumber < $1.seasonNumber }
+            .flatMap { season in
+                DisplaySeason.tiles(for: season, splits: customSeasonManager.splits(showId: item.id, seasonNumber: season.seasonNumber))
+            }
+    }
+
+    private func seasonSelector(tiles: [DisplaySeason], showId: Int) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
-                ForEach(seasons) { season in
+                ForEach(tiles) { tile in
                     Button {
-                        selectedSeason = season
-                        Task { await loadSeason(showId: showId, season: season) }
+                        selectTile(tile, showId: showId)
                     } label: {
                         VStack(spacing: 8) {
-                            AsyncImage(url: season.fullPosterURL) { phase in
+                            AsyncImage(url: tile.fullPosterURL) { phase in
                                 switch phase {
                                 case .success(let image):
                                     image.resizable().aspectRatio(2 / 3, contentMode: .fill)
@@ -714,29 +739,39 @@ struct MediaDetailView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8)
-                                    .stroke(selectedSeason?.id == season.id ? Color.white : Color.clear, lineWidth: 2)
+                                    .stroke(selectedDisplaySeasonId == tile.id ? Color.white : Color.clear, lineWidth: 2)
                             )
 
-                            Text(season.name)
+                            Text(tile.title)
                                 .font(.caption)
                                 .fontWeight(.medium)
                                 .lineLimit(1)
                                 .frame(width: 80)
-                                .foregroundStyle(selectedSeason?.id == season.id ? .white : .gray)
+                                .foregroundStyle(selectedDisplaySeasonId == tile.id ? .white : .gray)
                         }
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button {
-                            Task { await markSeason(season, showId: showId, watched: true) }
+                            Task { await markSeason(tile, showId: showId, watched: true) }
                         } label: {
                             Label("Segna Stagione come Completata", systemImage: "checkmark.circle.fill")
                         }
 
                         Button(role: .destructive) {
-                            Task { await markSeason(season, showId: showId, watched: false) }
+                            Task { await markSeason(tile, showId: showId, watched: false) }
                         } label: {
                             Label("Resetta Progressi Stagione", systemImage: "arrow.counterclockwise")
+                        }
+
+                        Divider()
+
+                        Button {
+                            if let realSeason = tvShowDetail?.seasons.first(where: { $0.seasonNumber == tile.realSeasonNumber }) {
+                                editingSeasonSplit = realSeason
+                            }
+                        } label: {
+                            Label("Dividi in più stagioni", systemImage: "scissors")
                         }
                     }
                 }
@@ -745,11 +780,28 @@ struct MediaDetailView: View {
         }
     }
 
+    /// Tapping a tile only re-fetches when it belongs to a different real
+    /// TMDB season than the one already loaded — switching between two
+    /// slices of the same long season (the whole point of this feature)
+    /// reuses the episode list already in memory instead of refetching it.
+    private func selectTile(_ tile: DisplaySeason, showId: Int) {
+        selectedDisplaySeasonId = tile.id
+        selectedEpisodeRange = tile.episodeRange
+        guard selectedSeason?.seasonNumber != tile.realSeasonNumber,
+              let realSeason = tvShowDetail?.seasons.first(where: { $0.seasonNumber == tile.realSeasonNumber })
+        else { return }
+        selectedSeason = realSeason
+        Task { await loadSeason(showId: showId, season: realSeason) }
+    }
+
     @ViewBuilder
     private var episodeList: some View {
         if let seasonDetail {
+            let episodes = selectedEpisodeRange.map { range in
+                seasonDetail.episodes.filter { range.contains($0.episodeNumber) }
+            } ?? seasonDetail.episodes
             LazyVStack(spacing: 12) {
-                ForEach(seasonDetail.episodes) { episode in
+                ForEach(episodes) { episode in
                     EpisodeRow(episode: episode, showId: item.id, showTitle: item.title) {
                         moduleSearchContext = ModuleSearchContext(episode: episode, isDownload: true)
                     }
@@ -902,18 +954,32 @@ struct MediaDetailView: View {
                 await MainActor.run {
                     self.selectedSeason = season
                     self.seasonDetail = detail
+                    self.applyDisplaySelection(for: season, episodeNumber: unwatched.episodeNumber)
                 }
                 return unwatched
             }
         }
 
-        if let firstSeasonWithEpisodes, let firstSeasonDetailWithEpisodes {
+        if let firstSeasonWithEpisodes, let firstSeasonDetailWithEpisodes, let firstEpisodeOverall {
             await MainActor.run {
                 self.selectedSeason = firstSeasonWithEpisodes
                 self.seasonDetail = firstSeasonDetailWithEpisodes
+                self.applyDisplaySelection(for: firstSeasonWithEpisodes, episodeNumber: firstEpisodeOverall.episodeNumber)
             }
         }
         return firstEpisodeOverall
+    }
+
+    /// Highlights whichever DisplaySeason tile actually contains
+    /// `episodeNumber` and narrows episodeList to its slice — keeps the
+    /// season selector in sync when findFirstUnwatchedEpisode() lands on a
+    /// season/episode on its own, outside of selectTile(_:showId:).
+    private func applyDisplaySelection(for season: TMDBSeason, episodeNumber: Int) {
+        let splits = customSeasonManager.splits(showId: item.id, seasonNumber: season.seasonNumber)
+        let tiles = DisplaySeason.tiles(for: season, splits: splits)
+        guard let match = tiles.first(where: { $0.episodeRange.contains(episodeNumber) }) else { return }
+        selectedDisplaySeasonId = match.id
+        selectedEpisodeRange = match.episodeRange
     }
 
     /// Long-press on "Riproduci" for a show — same as LunaNew's own
@@ -935,17 +1001,20 @@ struct MediaDetailView: View {
         }
     }
 
-    /// Long-press a season thumbnail — fetches that season's episode list
-    /// fresh (it may not be the currently-loaded one) then marks it all
-    /// watched or resets it via ProgressManager.
-    private func markSeason(_ season: TMDBSeason, showId: Int, watched: Bool) async {
-        guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: showId, seasonNumber: season.seasonNumber) else {
+    /// Long-press a season thumbnail — fetches that real season's episode
+    /// list fresh (it may not be the currently-loaded one), then marks/
+    /// resets just the tile's own slice of it: for an untouched (unsplit)
+    /// season that's every episode in it, same as before this feature
+    /// existed; for a split one, just that one "sub-season"'s episodes.
+    private func markSeason(_ tile: DisplaySeason, showId: Int, watched: Bool) async {
+        guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: showId, seasonNumber: tile.realSeasonNumber) else {
             return
         }
+        let episodes = detail.episodes.filter { tile.episodeRange.contains($0.episodeNumber) }
         if watched {
-            ProgressManager.shared.markSeasonAsWatched(showId: showId, showTitle: item.title, seasonNumber: season.seasonNumber, episodes: detail.episodes)
+            ProgressManager.shared.markSeasonAsWatched(showId: showId, showTitle: item.title, seasonNumber: tile.realSeasonNumber, episodes: episodes)
         } else {
-            ProgressManager.shared.resetSeasonProgress(showId: showId, seasonNumber: season.seasonNumber, episodes: detail.episodes)
+            ProgressManager.shared.resetSeasonProgress(showId: showId, seasonNumber: tile.realSeasonNumber, episodes: episodes)
         }
     }
 

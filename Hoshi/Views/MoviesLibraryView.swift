@@ -15,6 +15,12 @@ struct MoviesLibraryView: View {
     @State private var renameText = ""
     @State private var renamingItem: LibraryItem?
     @AppStorage("librarySort.movies") private var sortOption: LibrarySortOption = .byAddedDesc
+    /// Toggled (never read) by the .progressDataDidUpdate listener below —
+    /// sortedEntries already reads ProgressManager live, so this exists
+    /// only to force a body re-render for "Ultimo guardato" after watching
+    /// something, instead of the list only catching up the next time this
+    /// view happens to get rebuilt on its own.
+    @State private var sortRefreshTick = false
 
     private var rootItems: [LibraryItem] {
         libraryManager.data.movieItems
@@ -110,6 +116,9 @@ struct MoviesLibraryView: View {
                 if let selectedModuleItem {
                     ModuleLibraryDetailView(item: selectedModuleItem)
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .progressDataDidUpdate)) { _ in
+                sortRefreshTick.toggle()
             }
         }
         .tint(.white)

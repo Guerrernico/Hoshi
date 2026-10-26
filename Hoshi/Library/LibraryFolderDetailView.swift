@@ -32,6 +32,12 @@ struct LibraryFolderDetailView: View {
     /// folder remembers its own ordering independently of the library root
     /// and of every other folder.
     @AppStorage private var sortOption: LibrarySortOption
+    /// Toggled (never read) by the .progressDataDidUpdate listener below —
+    /// sortedEntries already reads ProgressManager live, so this exists
+    /// only to force a body re-render for "Ultimo guardato" after watching
+    /// something, instead of the list only catching up the next time this
+    /// view happens to get rebuilt on its own.
+    @State private var sortRefreshTick = false
 
     init(folderId: UUID) {
         self.folderId = folderId
@@ -119,6 +125,9 @@ struct LibraryFolderDetailView: View {
             if let selectedModuleItem {
                 ModuleLibraryDetailView(item: selectedModuleItem)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .progressDataDidUpdate)) { _ in
+            sortRefreshTick.toggle()
         }
         .alert("Nuova sottocartella", isPresented: $showingCreateSubfolder) {
             TextField("Nome sottocartella", text: $newFolderName)

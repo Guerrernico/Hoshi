@@ -172,11 +172,16 @@ struct TMDBSeason: Codable, Identifiable, Hashable {
     let name: String
     let posterPath: String?
     let seasonNumber: Int
+    /// Optional since it's only ever read for CustomSeasonManager's split
+    /// editor (to know where the last slice ends) — nothing else here
+    /// depends on it being present.
+    let episodeCount: Int?
 
     enum CodingKeys: String, CodingKey {
         case id, name
         case posterPath = "poster_path"
         case seasonNumber = "season_number"
+        case episodeCount = "episode_count"
     }
 
     var fullPosterURL: URL? {

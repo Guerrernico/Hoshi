@@ -33,6 +33,7 @@ struct TrailerPlayerView: View {
             }
             .padding()
         }
+        .forcesLandscapeOrientation()
     }
 }
 

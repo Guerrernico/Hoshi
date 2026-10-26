@@ -85,6 +85,8 @@
 		AA0000000000000000000181 /* OrientationLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000182 /* OrientationLock.swift */; };
 		AA0000000000000000000183 /* AppModeSwitchTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000184 /* AppModeSwitchTransition.swift */; };
 		AA0000000000000000000185 /* LibrarySorting.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000186 /* LibrarySorting.swift */; };
+		AA0000000000000000000701 /* CustomSeasonManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000702 /* CustomSeasonManager.swift */; };
+		AA0000000000000000000703 /* CustomSeasonSplitEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000704 /* CustomSeasonSplitEditorView.swift */; };
 		AA0000000000000000000187 /* LibraryEntryRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000188 /* LibraryEntryRow.swift */; };
 		AA0000000000000000000189 /* DownloadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000190 /* DownloadModels.swift */; };
 		AA0000000000000000000191 /* HLSDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000192 /* HLSDownloader.swift */; };
@@ -217,6 +219,8 @@
 		AA0000000000000000000182 /* OrientationLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationLock.swift; sourceTree = "<group>"; };
 		AA0000000000000000000184 /* AppModeSwitchTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModeSwitchTransition.swift; sourceTree = "<group>"; };
 		AA0000000000000000000186 /* LibrarySorting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySorting.swift; sourceTree = "<group>"; };
+		AA0000000000000000000702 /* CustomSeasonManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomSeasonManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000704 /* CustomSeasonSplitEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomSeasonSplitEditorView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000188 /* LibraryEntryRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryEntryRow.swift; sourceTree = "<group>"; };
 		AA0000000000000000000190 /* DownloadModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000192 /* HLSDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HLSDownloader.swift; sourceTree = "<group>"; };
@@ -367,6 +371,7 @@
 				AA0000000000000000000184 /* AppModeSwitchTransition.swift */,
 				AA0000000000000000000698 /* TrailerPlayerView.swift */,
 				AA0000000000000000000700 /* TrailerRow.swift */,
+				AA0000000000000000000704 /* CustomSeasonSplitEditorView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -518,6 +523,7 @@
 				AA0000000000000000000179 /* LibraryFolderDetailView.swift */,
 				AA0000000000000000000186 /* LibrarySorting.swift */,
 				AA0000000000000000000188 /* LibraryEntryRow.swift */,
+				AA0000000000000000000702 /* CustomSeasonManager.swift */,
 			);
 			path = Library;
 			sourceTree = "<group>";
@@ -669,6 +675,8 @@
 				AA0000000000000000000040 /* SearchResultCard.swift in Sources */,
 				AA0000000000000000000697 /* TrailerPlayerView.swift in Sources */,
 				AA0000000000000000000699 /* TrailerRow.swift in Sources */,
+				AA0000000000000000000701 /* CustomSeasonManager.swift in Sources */,
+				AA0000000000000000000703 /* CustomSeasonSplitEditorView.swift in Sources */,
 				AA0000000000000000000045 /* HeroCarousel.swift in Sources */,
 				AA0000000000000000000047 /* MediaRow.swift in Sources */,
 				AA0000000000000000000049 /* TMDBDetailModels.swift in Sources */,
