@@ -169,15 +169,26 @@ final class TMDBService {
     }
 
     /// Trailers/teasers TMDB has on file for a movie — feeds the detail
-    /// screen's play button.
+    /// screen's play button. `include_video_language` is required here for
+    /// the same reason `titleLogoURL` needs `include_image_language`: this
+    /// endpoint only returns videos matching the request's `language`
+    /// (it-IT) unless told otherwise, and most titles (e.g. Black Clover)
+    /// have no Italian-dubbed trailer on file at all — just the original
+    /// English one, which it-IT alone silently filters out to an empty list.
     func movieVideos(id: Int) async throws -> [TMDBVideo] {
-        let response: TMDBVideosResponse = try await fetchJSON(path: "/movie/\(id)/videos")
+        let response: TMDBVideosResponse = try await fetchJSON(
+            path: "/movie/\(id)/videos",
+            query: ["include_video_language": "it,en,null"]
+        )
         return response.results
     }
 
     /// Same as `movieVideos(id:)`, for a TV show.
     func tvVideos(id: Int) async throws -> [TMDBVideo] {
-        let response: TMDBVideosResponse = try await fetchJSON(path: "/tv/\(id)/videos")
+        let response: TMDBVideosResponse = try await fetchJSON(
+            path: "/tv/\(id)/videos",
+            query: ["include_video_language": "it,en,null"]
+        )
         return response.results
     }
 
