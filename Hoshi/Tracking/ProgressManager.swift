@@ -331,6 +331,27 @@ final class ProgressManager: @unchecked Sendable {
         return result
     }
 
+    /// Powers the "Ultimo guardato" library sort — nil when nothing's ever
+    /// been played, so the caller can sort that to the back rather than
+    /// treating it as some arbitrarily-ancient date. A movie has one entry
+    /// of its own; a show's "last watched" is the most recent of any of its
+    /// episodes', not just the latest one by number (rewatching an early
+    /// episode should bump the show back up, same as it would for a movie).
+    func lastWatchedDate(tmdbId: Int, isMovie: Bool) -> Date? {
+        var result: Date?
+        accessQueue.sync {
+            if isMovie {
+                result = self.progressData.findMovie(id: tmdbId)?.lastUpdated
+            } else {
+                result = self.progressData.episodeProgress
+                    .filter { $0.showId == tmdbId }
+                    .map(\.lastUpdated)
+                    .max()
+            }
+        }
+        return result
+    }
+
     func markEpisodeAsWatched(showId: Int, seasonNumber: Int, episodeNumber: Int) {
         accessQueue.async(flags: .barrier) { [weak self] in
             guard let self = self else { return }

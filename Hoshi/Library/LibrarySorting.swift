@@ -22,6 +22,7 @@ enum LibrarySortOption: String, CaseIterable, Hashable {
     case byRatingDesc
     case byReleaseDate
     case byReleaseDateDesc
+    case byLastWatched
 
     var label: String {
         switch self {
@@ -33,6 +34,7 @@ enum LibrarySortOption: String, CaseIterable, Hashable {
         case .byRatingDesc: return "Valutazione (decrescente)"
         case .byReleaseDate: return "Data di Uscita (meno recenti prima)"
         case .byReleaseDateDesc: return "Data di Uscita (più recenti prima)"
+        case .byLastWatched: return "Ultimo guardato"
         }
     }
 
@@ -42,6 +44,7 @@ enum LibrarySortOption: String, CaseIterable, Hashable {
         case .byAdded, .byAddedDesc: return "calendar.badge.plus"
         case .byRating, .byRatingDesc: return "star"
         case .byReleaseDate, .byReleaseDateDesc: return "calendar"
+        case .byLastWatched: return "clock.arrow.circlepath"
         }
     }
 }
@@ -90,6 +93,22 @@ enum LibraryFolderDisplayEntry: Identifiable {
         case .subfolder: return ""
         }
     }
+
+    /// `.distantPast` for anything never watched, so it naturally sorts to
+    /// the back of "Ultimo guardato" rather than before real dates. A
+    /// subfolder has no watch history of its own — it takes the most
+    /// recent watch date among the titles directly inside it, the same
+    /// "pool the contents" idea `LibraryFolder.allItems` uses elsewhere.
+    var lastWatched: Date {
+        switch self {
+        case .item(let item):
+            return ProgressManager.shared.lastWatchedDate(tmdbId: item.id, isMovie: item.isMovie) ?? .distantPast
+        case .subfolder(let folder):
+            return folder.allItems
+                .compactMap { ProgressManager.shared.lastWatchedDate(tmdbId: $0.id, isMovie: $0.isMovie) }
+                .max() ?? .distantPast
+        }
+    }
 }
 
 enum LibrarySorter {
@@ -113,6 +132,8 @@ enum LibrarySorter {
             return entries.sorted { $0.releaseDate < $1.releaseDate }
         case .byReleaseDateDesc:
             return entries.sorted { $0.releaseDate > $1.releaseDate }
+        case .byLastWatched:
+            return entries.sorted { $0.lastWatched > $1.lastWatched }
         }
     }
 

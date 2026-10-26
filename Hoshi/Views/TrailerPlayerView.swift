@@ -49,34 +49,27 @@ private struct TrailerWebView: UIViewRepresentable {
         return webView
     }
 
-    /// Loading the embed URL directly as the page (`webView.load(URLRequest)`)
-    /// is what produced "Errore di configurazione del video player (153)" —
-    /// YouTube's embedded player checks the page's origin against the video's
-    /// embed permissions, and a bare WKWebView navigation has no real
-    /// origin to check against. Wrapping the iframe in a tiny HTML page and
-    /// loading it with `baseURL` set to an actual youtube.com origin gives
-    /// it one, which is the standard fix for this failure.
+    /// Two earlier approaches both failed on real devices:
+    /// - `webView.load(URLRequest)` straight to the embed URL gave "Errore
+    ///   di configurazione del video player (153)".
+    /// - Wrapping the iframe in an HTML string loaded via
+    ///   `loadHTMLString(_:baseURL:)` with a fake youtube.com `baseURL`
+    ///   fixed that, but broke playback a different way ("Errore 152-4") —
+    ///   WKWebView never actually requests that domain, so the embedded
+    ///   player's own origin/referrer check still has nothing real to
+    ///   verify against.
+    ///
+    /// YouTube's embed checks the *hosting page's* origin, which only a
+    /// genuine HTTPS navigation can supply — so this now loads a tiny
+    /// static proxy page (`docs/youtube.html` in this repo, served over
+    /// GitHub Pages) that builds the actual youtube-nocookie.com iframe
+    /// client-side from its own `?v=` query param. WKWebView's real
+    /// Referer/origin headers for that genuine request are what the
+    /// previous two approaches couldn't fake.
     func updateUIView(_ webView: WKWebView, context: Context) {
-        let html = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-            <style>
-                html, body { margin: 0; padding: 0; background-color: #000; overflow: hidden; }
-                iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
-            </style>
-        </head>
-        <body>
-            <iframe
-                src="https://www.youtube.com/embed/\(videoKey)?playsinline=1&autoplay=1&rel=0&modestbranding=1"
-                frameborder="0"
-                allow="autoplay; encrypted-media; picture-in-picture"
-                allowfullscreen>
-            </iframe>
-        </body>
-        </html>
-        """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://www.youtube.com"))
+        guard var components = URLComponents(string: "https://guerrernico.github.io/Hoshi/youtube.html") else { return }
+        components.queryItems = [URLQueryItem(name: "v", value: videoKey)]
+        guard let url = components.url else { return }
+        webView.load(URLRequest(url: url))
     }
 }
