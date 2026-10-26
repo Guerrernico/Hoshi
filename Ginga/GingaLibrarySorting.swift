@@ -56,6 +56,15 @@ enum GingaLibrarySorter {
             return entries.sorted { $0.dateAdded > $1.dateAdded }
         case .byRating, .byRatingDesc, .byReleaseDate, .byReleaseDateDesc:
             return entries
+        // GingaReadProgressManager only keeps *which* chapters were read
+        // (deliberately, per its own header comment), not *when* — there's
+        // no date to sort by here the way the video side's
+        // ProgressManager.lastWatchedDate has, so this falls back to a
+        // no-op same as byRating/byReleaseDate above rather than reusing
+        // the sort menu's "Ultimo guardato" label on manga/comics for
+        // something it can't actually do yet.
+        case .byLastWatched:
+            return entries
         }
     }
 
