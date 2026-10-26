@@ -210,6 +210,7 @@ private struct ChapterDownloadRow: View {
             Button(role: .destructive, action: onRemove) {
                 Label("Elimina", systemImage: "trash")
             }
+            .tint(.red)
             if item.status == .failed, let onRetry {
                 Button(action: onRetry) {
                     Label("Riprova", systemImage: "arrow.clockwise")
