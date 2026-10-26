@@ -56,6 +56,10 @@ struct MediaDetailView: View {
     @State private var movieProgress: Double = 0.0
     @State private var showingAddToLibrary = false
     @ObservedObject private var tierListManager = TierListManager.shared
+    @State private var recommendations: [MediaCardItem] = []
+    /// Collapsed by default — see recommendationsSection.
+    @State private var isRecommendationsExpanded = false
+    @State private var selectedRecommendation: MediaCardItem?
 
     private let headerHeight: CGFloat = 550
 
@@ -67,6 +71,16 @@ struct MediaDetailView: View {
     /// renamed it in the library, otherwise TMDB's.
     private var searchTitle: String {
         LibraryManager.shared.customTitle(forItemId: item.id, isMovie: item.mediaType == .movie) ?? item.title
+    }
+
+    /// `.navigationDestination(item:)` needs iOS 17; this bridges the same
+    /// push-on-select pattern DiscoverView uses down to Hoshi's iOS 16
+    /// minimum — see its own copy of this same comment.
+    private var isShowingRecommendationDetail: Binding<Bool> {
+        Binding(
+            get: { selectedRecommendation != nil },
+            set: { isPresented in if !isPresented { selectedRecommendation = nil } }
+        )
     }
 
     var body: some View {
@@ -94,6 +108,12 @@ struct MediaDetailView: View {
                 }
         )
         .task { await loadDetails() }
+        .task { await loadRecommendations() }
+        .navigationDestination(isPresented: isShowingRecommendationDetail) {
+            if let selectedRecommendation {
+                MediaDetailView(item: selectedRecommendation)
+            }
+        }
         .sheet(item: $moduleSearchContext) { context in
             ModulesSearchResultsSheet(
                 mediaTitle: searchTitle,
@@ -243,8 +263,10 @@ struct MediaDetailView: View {
             if item.mediaType == .movie {
                 movieProgressSection
                 movieDetailsSection
+                recommendationsSection
             } else {
                 tvDetailsSection
+                recommendationsSection
                 seasonsSection
             }
 
@@ -553,6 +575,58 @@ struct MediaDetailView: View {
         }
     }
 
+    /// A collapsible "Ti potrebbe piacere anche" card — closed by default
+    /// (just the header row), opens to a horizontal shelf of TMDB's own
+    /// recommendations for this exact title. Sits between the details card
+    /// and the season/episode list for a show, or after the details card
+    /// for a movie (which has no season list to sit above).
+    @ViewBuilder
+    private var recommendationsSection: some View {
+        if !recommendations.isEmpty {
+            VStack(spacing: 0) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        isRecommendationsExpanded.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Text("Ti potrebbe piacere anche")
+                            .font(.title3)
+                            .fontWeight(.bold)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.white.opacity(0.6))
+                            .rotationEffect(.degrees(isRecommendationsExpanded ? 180 : 0))
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if isRecommendationsExpanded {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 16) {
+                            ForEach(recommendations) { recommended in
+                                SearchResultCard(item: recommended)
+                                    .frame(width: 120)
+                                    .onTapGesture { selectedRecommendation = recommended }
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                    .padding(.bottom, 16)
+                }
+            }
+            .hoshiFrostedBackground()
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal)
+        }
+    }
+
     @ViewBuilder
     private var seasonsSection: some View {
         if let show = tvShowDetail {
@@ -696,6 +770,20 @@ struct MediaDetailView: View {
                 self.errorMessage = error.localizedDescription
                 self.isLoading = false
             }
+        }
+    }
+
+    /// Feeds recommendationsSection — kept as its own independent `.task`
+    /// rather than folded into loadDetails(), so a slow/failed
+    /// recommendations request never holds up or errors out the rest of
+    /// the screen; worst case the section just doesn't appear.
+    private func loadRecommendations() async {
+        do {
+            recommendations = item.mediaType == .movie
+                ? try await TMDBService.shared.movieRecommendations(id: item.id)
+                : try await TMDBService.shared.tvRecommendations(id: item.id)
+        } catch {
+            recommendations = []
         }
     }
 

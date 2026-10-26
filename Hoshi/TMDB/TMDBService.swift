@@ -154,6 +154,20 @@ final class TMDBService {
         return nil
     }
 
+    /// "Ti potrebbe piacere anche" row on a title's own detail screen —
+    /// TMDB's own recommendation engine for that specific title, not a
+    /// generic popularity list.
+    func movieRecommendations(id: Int) async throws -> [MediaCardItem] {
+        let response: TMDBMovieListResponse = try await fetchJSON(path: "/movie/\(id)/recommendations")
+        return response.results.map(\.asMediaCardItem)
+    }
+
+    /// Same as `movieRecommendations(id:)`, for a TV show.
+    func tvRecommendations(id: Int) async throws -> [MediaCardItem] {
+        let response: TMDBTVListResponse = try await fetchJSON(path: "/tv/\(id)/recommendations")
+        return response.results.map(\.asMediaCardItem)
+    }
+
     // MARK: - Detail screen queries
 
     func movieDetail(id: Int) async throws -> TMDBMovieDetail {
