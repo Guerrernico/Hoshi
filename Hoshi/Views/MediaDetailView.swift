@@ -575,8 +575,8 @@ struct MediaDetailView: View {
                 .padding(.top)
 
                 VStack(spacing: 12) {
-                    if let seasons = show.numberOfSeasons, seasons > 0 {
-                        DetailRow(title: "Stagioni", value: "\(seasons)")
+                    if !allDisplayTiles.isEmpty {
+                        DetailRow(title: "Stagioni", value: "\(allDisplayTiles.count)")
                     }
                     if let episodes = show.numberOfEpisodes, episodes > 0 {
                         DetailRow(title: "Episodi", value: "\(episodes)")
