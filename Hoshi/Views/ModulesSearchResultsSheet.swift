@@ -81,6 +81,13 @@ struct ModulesSearchResultsSheet: View {
     /// cover in the Scaricati list, so it's optional/unused in play mode.
     var downloadMode: Bool = false
     var posterPath: String? = nil
+    /// This show's real TMDB seasons expanded through CustomSeasonManager's
+    /// own splits, in order — empty for a movie, or a show with no manual
+    /// splits at all, in which case moduleEpisode(for:)/realEpisode(forModule:)
+    /// below are both no-ops and every call site below behaves exactly as
+    /// it did before this existed. See those two functions for why a
+    /// module needs this translation.
+    var seasonTiles: [DisplaySeason] = []
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = ModulesSearchResultsViewModel()
@@ -102,16 +109,55 @@ struct ModulesSearchResultsSheet: View {
     @State private var moduleSeasonNumber: Int = 1
     @State private var moduleEpisodeNumber: Int = 1
 
+    /// What to actually search modules with for `selectedEpisode` — its own
+    /// real numbers when this show has no manual season split covering it
+    /// (seasonTiles empty, or the episode just isn't in any of them), the
+    /// translated ones otherwise. See moduleEpisode(for:) below.
+    private var moduleSearchTarget: (season: Int, episode: Int)? {
+        guard let episode = selectedEpisode else { return nil }
+        return moduleEpisode(for: (season: episode.seasonNumber, episode: episode.episodeNumber))
+    }
+
     private var displayTitle: String {
-        if let episode = selectedEpisode {
-            return "\(mediaTitle) S\(episode.seasonNumber)E\(episode.episodeNumber)"
+        if let target = moduleSearchTarget {
+            return "\(mediaTitle) S\(target.season)E\(target.episode)"
         }
         return mediaTitle
     }
 
     private var episodeSeasonInfo: String {
-        guard let episode = selectedEpisode else { return "" }
-        return "S\(episode.seasonNumber)E\(episode.episodeNumber)"
+        guard let target = moduleSearchTarget else { return "" }
+        return "S\(target.season)E\(target.episode)"
+    }
+
+    /// Translates a real TMDB (season, episode) into the numbering a
+    /// module itself actually uses, per `seasonTiles` — a module almost
+    /// always numbers its own seasons the same way a manual split
+    /// recreates (one entry per real broadcast cour), so once episode 13
+    /// of a 24-episode TMDB season has been split into "Stagione 2"
+    /// starting there, it needs searching as that module's own S2E1, not
+    /// TMDB's S1E13. Returns `real` unchanged whenever `seasonTiles`
+    /// doesn't cover it (every call site that doesn't pass seasonTiles at
+    /// all, the overwhelming majority, included).
+    private func moduleEpisode(for real: (season: Int, episode: Int)) -> (season: Int, episode: Int) {
+        guard let index = seasonTiles.firstIndex(where: {
+            $0.realSeasonNumber == real.season && $0.episodeRange.contains(real.episode)
+        }) else {
+            return real
+        }
+        let tile = seasonTiles[index]
+        return (season: index + 1, episode: real.episode - tile.episodeRange.lowerBound + 1)
+    }
+
+    /// The inverse of moduleEpisode(for:) — translates back to TMDB's own
+    /// numbering before it reaches ProgressManager/DownloadManager (both
+    /// keyed by TMDB's numbering, same as the rest of the app), needed
+    /// because resolveStream(.next) advances purely in the module's own
+    /// numbering (moduleSeasonNumber/moduleEpisodeNumber below).
+    private func realEpisode(forModule module: (season: Int, episode: Int)) -> (season: Int, episode: Int) {
+        guard seasonTiles.indices.contains(module.season - 1) else { return module }
+        let tile = seasonTiles[module.season - 1]
+        return (season: tile.realSeasonNumber, episode: tile.episodeRange.lowerBound + module.episode - 1)
     }
 
     private var mediaTypeText: String { isMovie ? "Film" : "Serie TV" }
@@ -176,7 +222,7 @@ struct ModulesSearchResultsSheet: View {
         .confirmationDialog("Scegli la stagione", isPresented: $viewModel.showingSeasonPicker, titleVisibility: .visible) {
             seasonPickerDialogContent
         } message: {
-            Text("Stagione \(selectedEpisode?.seasonNumber ?? 1) non trovata. Scegli quella corretta:")
+            Text("Stagione \(moduleSearchTarget?.season ?? 1) non trovata. Scegli quella corretta:")
         }
         .confirmationDialog("Scegli l'episodio", isPresented: $viewModel.showingEpisodePicker, titleVisibility: .visible) {
             episodePickerDialogContent
@@ -771,11 +817,12 @@ struct ModulesSearchResultsSheet: View {
             return
         }
 
-        viewModel.streamFetchProgress = "Ricerca episodio S\(selectedEp.seasonNumber)E\(selectedEp.episodeNumber)..."
+        let target = moduleEpisode(for: (season: selectedEp.seasonNumber, episode: selectedEp.episodeNumber))
+        viewModel.streamFetchProgress = "Ricerca episodio S\(target.season)E\(target.episode)..."
         let seasons = ModuleStreamResolving.parseSeasons(from: episodes)
         moduleSeasons = seasons
-        let targetSeasonIndex = selectedEp.seasonNumber - 1
-        let targetEpisodeNumber = selectedEp.episodeNumber
+        let targetSeasonIndex = target.season - 1
+        let targetEpisodeNumber = target.episode
 
         if let targetHref = ModuleStreamResolving.findEpisodeHref(seasons: seasons, seasonIndex: targetSeasonIndex, episodeNumber: targetEpisodeNumber) {
             viewModel.streamFetchProgress = "Episodio trovato, recupero stream..."
@@ -922,8 +969,11 @@ struct ModulesSearchResultsSheet: View {
 
             self.moduleService = service
             self.moduleCurrentHref = href
-            self.moduleSeasonNumber = self.selectedEpisode?.seasonNumber ?? 1
-            self.moduleEpisodeNumber = self.selectedEpisode?.episodeNumber ?? 1
+            let target = self.selectedEpisode.map {
+                self.moduleEpisode(for: (season: $0.seasonNumber, episode: $0.episodeNumber))
+            }
+            self.moduleSeasonNumber = target?.season ?? 1
+            self.moduleEpisodeNumber = target?.episode ?? 1
 
             self.activePlayback = request
         }
@@ -976,13 +1026,19 @@ struct ModulesSearchResultsSheet: View {
             return nil
         }
 
+        // buildPlaybackRequest's own seasonNumber/episodeNumber feed
+        // ProgressManager/DownloadManager, both keyed by TMDB's real
+        // numbering — targetSeason/targetEpisode above are in the
+        // module's own numbering (needed for the findEpisodeHref calls
+        // above), so they get translated back before being used here.
+        let realTarget = realEpisode(forModule: (season: targetSeason, episode: targetEpisode))
         guard let request = buildPlaybackRequest(
             chosen: chosen,
             allOptions: options,
             subtitles: result.subtitles,
             service: service,
-            seasonNumber: targetSeason,
-            episodeNumber: targetEpisode
+            seasonNumber: realTarget.season,
+            episodeNumber: realTarget.episode
         ) else {
             return nil
         }

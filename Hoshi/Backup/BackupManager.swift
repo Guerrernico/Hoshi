@@ -39,6 +39,9 @@ struct HoshiBackup: Codable {
     /// Optional for the same reason as the Ginga fields — a backup from before
     /// tier lists existed has nothing to restore here.
     var tierLists: TierListStore?
+    /// Same reasoning again — a backup from before manual season splits
+    /// existed has nothing to restore here.
+    var customSeasonSplits: [String: [CustomSeasonSplit]]?
 }
 
 enum BackupError: LocalizedError {
@@ -72,7 +75,8 @@ enum BackupManager {
             gingaLibrary: GingaLibraryManager.shared.data,
             gingaReadProgress: GingaReadProgressManager.shared.readChapters,
             gingaServices: MangaServiceManager.shared.services,
-            tierLists: TierListManager.shared.store
+            tierLists: TierListManager.shared.store,
+            customSeasonSplits: CustomSeasonManager.shared.allSplits
         )
         guard let data = try? JSONEncoder().encode(backup) else { throw BackupError.encodingFailed }
 
@@ -135,6 +139,9 @@ enum BackupManager {
         }
         if let tierLists = backup.tierLists {
             TierListManager.shared.restore(tierLists)
+        }
+        if let customSeasonSplits = backup.customSeasonSplits {
+            CustomSeasonManager.shared.restore(customSeasonSplits)
         }
     }
 }

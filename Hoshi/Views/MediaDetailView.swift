@@ -147,7 +147,8 @@ struct MediaDetailView: View {
                 selectedEpisode: context.episode,
                 tmdbId: item.id,
                 downloadMode: context.isDownload,
-                posterPath: item.posterPath
+                posterPath: item.posterPath,
+                seasonTiles: allDisplayTiles
             )
         }
     }
@@ -1002,6 +1003,17 @@ struct MediaDetailView: View {
         guard let match = tiles.first(where: { $0.episodeRange.contains(episodeNumber) }) else { return }
         selectedDisplaySeasonId = match.id
         selectedEpisodeRange = match.episodeRange
+    }
+
+    /// Every real TMDB season expanded through CustomSeasonManager's own
+    /// splits, in order — handed to ModulesSearchResultsSheet so it can
+    /// translate real TMDB (season, episode) numbers into whatever a
+    /// module itself calls that same episode once a split is in play (see
+    /// that file's own moduleEpisode(for:)/realEpisode(forModule:)). Empty
+    /// for a movie, or a show with no seasons at all.
+    private var allDisplayTiles: [DisplaySeason] {
+        guard let show = tvShowDetail else { return [] }
+        return displayTiles(for: show.seasons.filter { $0.seasonNumber > 0 })
     }
 
     /// Long-press on "Riproduci" for a show — same as LunaNew's own
