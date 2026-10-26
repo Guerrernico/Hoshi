@@ -168,6 +168,56 @@ final class TMDBService {
         return response.results.map(\.asMediaCardItem)
     }
 
+    /// Trailers/teasers TMDB has on file for a movie — feeds the detail
+    /// screen's play button.
+    func movieVideos(id: Int) async throws -> [TMDBVideo] {
+        let response: TMDBVideosResponse = try await fetchJSON(path: "/movie/\(id)/videos")
+        return response.results
+    }
+
+    /// Same as `movieVideos(id:)`, for a TV show.
+    func tvVideos(id: Int) async throws -> [TMDBVideo] {
+        let response: TMDBVideosResponse = try await fetchJSON(path: "/tv/\(id)/videos")
+        return response.results
+    }
+
+    /// Discover's "Ultimi trailer" row. TMDB has no single "latest trailers
+    /// across everything" endpoint (its own themoviedb.org/trailers page
+    /// isn't backed by the public API either) — this samples now-playing
+    /// movies and on-the-air TV shows, the titles most likely to have a
+    /// freshly-published trailer, fetches each one's videos concurrently,
+    /// keeps the best YouTube trailer found per title, and sorts by publish
+    /// date. Best-effort: a title with no trailer on file is just dropped,
+    /// not an error.
+    func latestTrailers() async -> [TrailerCardItem] {
+        guard
+            let movies: TMDBMovieListResponse = try? await fetchJSON(path: "/movie/now_playing", query: ["include_adult": "false"]),
+            let shows: TMDBTVListResponse = try? await fetchJSON(path: "/tv/on_the_air", query: ["include_adult": "false"])
+        else {
+            return []
+        }
+
+        let candidates = Array((movies.results.map(\.asMediaCardItem) + shows.results.map(\.asMediaCardItem)).prefix(16))
+
+        return await withTaskGroup(of: TrailerCardItem?.self) { group in
+            for candidate in candidates {
+                group.addTask {
+                    let videos = try? await (candidate.mediaType == .movie
+                        ? self.movieVideos(id: candidate.id)
+                        : self.tvVideos(id: candidate.id))
+                    guard let trailer = videos?.bestTrailer, let publishedAt = trailer.publishedDate else { return nil }
+                    return TrailerCardItem(item: candidate, video: trailer, publishedAt: publishedAt)
+                }
+            }
+
+            var results: [TrailerCardItem] = []
+            for await result in group {
+                if let result { results.append(result) }
+            }
+            return Array(results.sorted { $0.publishedAt > $1.publishedAt }.prefix(12))
+        }
+    }
+
     // MARK: - Detail screen queries
 
     func movieDetail(id: Int) async throws -> TMDBMovieDetail {

@@ -42,6 +42,8 @@ struct DiscoverView: View {
     @State private var popularAnime: [MediaCardItem] = []
     @State private var popularMovies: [MediaCardItem] = []
     @State private var popularTVShows: [MediaCardItem] = []
+    @State private var latestTrailers: [TrailerCardItem] = []
+    @State private var trailerToPlay: TrailerCardItem?
     @State private var isLoadingBrowse = true
     @State private var browseErrorMessage: String?
     @State private var selectedItem: MediaCardItem?
@@ -104,6 +106,7 @@ struct DiscoverView: View {
             .hoshiSwitchToMangaButton()
             .hoshiModulesToolbarButton()
             .task { await loadBrowseContentIfNeeded() }
+            .task { await loadLatestTrailers() }
             .onAppear { refreshContinueWatching() }
             .onReceive(NotificationCenter.default.publisher(for: .progressDataDidUpdate)) { _ in
                 refreshContinueWatching()
@@ -135,6 +138,9 @@ struct DiscoverView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(randomErrorMessage ?? "Riprova.")
+            }
+            .fullScreenCover(item: $trailerToPlay) { trailer in
+                TrailerPlayerView(videoKey: trailer.video.key)
             }
         }
         .tint(.white)
@@ -389,6 +395,7 @@ struct DiscoverView: View {
                 }
                 MediaRow(title: "Ultime uscite al cinema", items: nowPlayingMovies) { selectedItem = $0 }
                 MediaRow(title: "Ultime uscite anime", items: recentAnimeUpdates) { selectedItem = $0 }
+                TrailerRow(title: "Ultimi trailer", items: latestTrailers) { trailerToPlay = $0 }
                 MediaRow(title: "Anime popolari", items: popularAnime) { selectedItem = $0 }
                 MediaRow(title: "Film popolari", items: popularMovies) { selectedItem = $0 }
                 MediaRow(title: "Serie TV popolari", items: popularTVShows) { selectedItem = $0 }
@@ -527,6 +534,15 @@ struct DiscoverView: View {
                 self.isLoadingBrowse = false
             }
         }
+    }
+
+    /// Independent of loadBrowseContentIfNeeded() — TMDB has no single
+    /// "latest trailers" endpoint, so this fans out across several titles
+    /// to find theirs (see TMDBService.latestTrailers()); a slow run just
+    /// means the row appears a moment later, never blocking the rest of
+    /// the screen.
+    private func loadLatestTrailers() async {
+        latestTrailers = await TMDBService.shared.latestTrailers()
     }
 
     private func openRandomTitle() {

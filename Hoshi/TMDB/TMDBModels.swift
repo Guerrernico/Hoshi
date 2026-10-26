@@ -223,3 +223,58 @@ struct TMDBImage: Codable {
         case iso6391 = "iso_639_1"
     }
 }
+
+// MARK: - Trailers / videos
+
+struct TMDBVideosResponse: Codable {
+    let results: [TMDBVideo]
+}
+
+struct TMDBVideo: Codable, Identifiable, Hashable {
+    let id: String
+    let key: String
+    let name: String
+    let site: String
+    let type: String
+    let official: Bool
+    let publishedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, key, name, site, type, official
+        case publishedAt = "published_at"
+    }
+
+    var publishedDate: Date? {
+        guard let publishedAt else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: publishedAt) ?? {
+            formatter.formatOptions = [.withInternetDateTime]
+            return formatter.date(from: publishedAt)
+        }()
+    }
+}
+
+extension Array where Element == TMDBVideo {
+    /// The one trailer worth showing: an official YouTube trailer if TMDB
+    /// has one on file, otherwise any YouTube trailer, otherwise a teaser —
+    /// used both by the detail screen's play button and by Discover's
+    /// "latest trailers" row.
+    var bestTrailer: TMDBVideo? {
+        let youtube = filter { $0.site == "YouTube" }
+        return youtube.first { $0.official && $0.type == "Trailer" }
+            ?? youtube.first { $0.type == "Trailer" }
+            ?? youtube.first { $0.type == "Teaser" }
+    }
+}
+
+/// A poster paired with the trailer TMDB has for it — what Discover's
+/// "Ultimi trailer" row shows, distinct from a plain MediaCardItem so the
+/// row can carry a play icon straight on the poster.
+struct TrailerCardItem: Identifiable, Hashable {
+    let item: MediaCardItem
+    let video: TMDBVideo
+    let publishedAt: Date
+
+    var id: String { video.id }
+}

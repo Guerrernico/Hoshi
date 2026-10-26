@@ -60,6 +60,12 @@ struct MediaDetailView: View {
     /// Collapsed by default — see recommendationsSection.
     @State private var isRecommendationsExpanded = false
     @State private var selectedRecommendation: MediaCardItem?
+    /// The best trailer TMDB has on file for this title, if any — populated
+    /// by loadTrailer(), played via isShowingTrailer rather than bound
+    /// directly to this (a fullScreenCover(item:) on this itself would pop
+    /// up the moment it loads, with no tap involved).
+    @State private var trailer: TMDBVideo?
+    @State private var isShowingTrailer = false
 
     private let headerHeight: CGFloat = 550
 
@@ -109,9 +115,15 @@ struct MediaDetailView: View {
         )
         .task { await loadDetails() }
         .task { await loadRecommendations() }
+        .task { await loadTrailer() }
         .navigationDestination(isPresented: isShowingRecommendationDetail) {
             if let selectedRecommendation {
                 MediaDetailView(item: selectedRecommendation)
+            }
+        }
+        .fullScreenCover(isPresented: $isShowingTrailer) {
+            if let trailer {
+                TrailerPlayerView(videoKey: trailer.key)
             }
         }
         .sheet(item: $moduleSearchContext) { context in
@@ -493,12 +505,16 @@ struct MediaDetailView: View {
     private var movieDetailsSection: some View {
         if let movie = movieDetail {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Dettagli")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal)
-                    .padding(.top)
+                HStack {
+                    Text("Dettagli")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                    Spacer()
+                    trailerButton
+                }
+                .padding(.horizontal)
+                .padding(.top)
 
                 VStack(spacing: 12) {
                     if let runtime = movie.runtime, runtime > 0 {
@@ -533,12 +549,16 @@ struct MediaDetailView: View {
     private var tvDetailsSection: some View {
         if let show = tvShowDetail {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Dettagli")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal)
-                    .padding(.top)
+                HStack {
+                    Text("Dettagli")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                    Spacer()
+                    trailerButton
+                }
+                .padding(.horizontal)
+                .padding(.top)
 
                 VStack(spacing: 12) {
                     if let seasons = show.numberOfSeasons, seasons > 0 {
@@ -575,11 +595,29 @@ struct MediaDetailView: View {
         }
     }
 
-    /// A collapsible "Ti potrebbe piacere anche" card — closed by default
-    /// (just the header row), opens to a horizontal shelf of TMDB's own
-    /// recommendations for this exact title. Sits between the details card
-    /// and the season/episode list for a show, or after the details card
-    /// for a movie (which has no season list to sit above).
+    /// The play button on "Dettagli"'s own row — only shows up once
+    /// loadTrailer() actually finds one.
+    @ViewBuilder
+    private var trailerButton: some View {
+        if trailer != nil {
+            Button {
+                isShowingTrailer = true
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(10)
+                    .background(.white.opacity(0.15), in: Circle())
+            }
+        }
+    }
+
+    /// A collapsible "Se ti è piaciuto, potrebbe interessarti:" card —
+    /// closed by default (just the header row), opens to a horizontal
+    /// shelf of TMDB's own recommendations for this exact title. Sits
+    /// between the details card and the season/episode list for a show, or
+    /// after the details card for a movie (which has no season list to sit
+    /// above).
     @ViewBuilder
     private var recommendationsSection: some View {
         if !recommendations.isEmpty {
@@ -590,9 +628,9 @@ struct MediaDetailView: View {
                     }
                 } label: {
                     HStack {
-                        Text("Ti potrebbe piacere anche")
-                            .font(.title3)
-                            .fontWeight(.bold)
+                        Text("Se ti è piaciuto, potrebbe interessarti:")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.leading)
                         Spacer()
@@ -784,6 +822,20 @@ struct MediaDetailView: View {
                 : try await TMDBService.shared.tvRecommendations(id: item.id)
         } catch {
             recommendations = []
+        }
+    }
+
+    /// Feeds the play button next to "Dettagli" — same independent,
+    /// failure-tolerant shape as loadRecommendations(): no trailer on file
+    /// just means the button doesn't show.
+    private func loadTrailer() async {
+        do {
+            let videos = item.mediaType == .movie
+                ? try await TMDBService.shared.movieVideos(id: item.id)
+                : try await TMDBService.shared.tvVideos(id: item.id)
+            trailer = videos.bestTrailer
+        } catch {
+            trailer = nil
         }
     }
 

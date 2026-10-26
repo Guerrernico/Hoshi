@@ -31,6 +31,8 @@
 		AA0000000000000000000040 /* SearchResultCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000043 /* SearchResultCard.swift */; };
 		AA0000000000000000000045 /* HeroCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000046 /* HeroCarousel.swift */; };
 		AA0000000000000000000047 /* MediaRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000048 /* MediaRow.swift */; };
+		AA0000000000000000000697 /* TrailerPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000698 /* TrailerPlayerView.swift */; };
+		AA0000000000000000000699 /* TrailerRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000700 /* TrailerRow.swift */; };
 		AA0000000000000000000049 /* TMDBDetailModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000050 /* TMDBDetailModels.swift */; };
 		AA0000000000000000000051 /* UIImageResize.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000052 /* UIImageResize.swift */; };
 		AA0000000000000000000053 /* ColorAmbient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000054 /* ColorAmbient.swift */; };
@@ -161,6 +163,8 @@
 		AA0000000000000000000043 /* SearchResultCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchResultCard.swift; sourceTree = "<group>"; };
 		AA0000000000000000000046 /* HeroCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroCarousel.swift; sourceTree = "<group>"; };
 		AA0000000000000000000048 /* MediaRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaRow.swift; sourceTree = "<group>"; };
+		AA0000000000000000000698 /* TrailerPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrailerPlayerView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000700 /* TrailerRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrailerRow.swift; sourceTree = "<group>"; };
 		AA0000000000000000000050 /* TMDBDetailModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBDetailModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000052 /* UIImageResize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIImageResize.swift; sourceTree = "<group>"; };
 		AA0000000000000000000054 /* ColorAmbient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorAmbient.swift; sourceTree = "<group>"; };
@@ -361,6 +365,8 @@
 				AA0000000000000000000111 /* DownloadedEpisodesView.swift */,
 				AA0000000000000000000116 /* ContinueWatchingRow.swift */,
 				AA0000000000000000000184 /* AppModeSwitchTransition.swift */,
+				AA0000000000000000000698 /* TrailerPlayerView.swift */,
+				AA0000000000000000000700 /* TrailerRow.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -661,6 +667,8 @@
 				AA0000000000000000000038 /* TMDBModels.swift in Sources */,
 				AA0000000000000000000039 /* TMDBService.swift in Sources */,
 				AA0000000000000000000040 /* SearchResultCard.swift in Sources */,
+				AA0000000000000000000697 /* TrailerPlayerView.swift in Sources */,
+				AA0000000000000000000699 /* TrailerRow.swift in Sources */,
 				AA0000000000000000000045 /* HeroCarousel.swift in Sources */,
 				AA0000000000000000000047 /* MediaRow.swift in Sources */,
 				AA0000000000000000000049 /* TMDBDetailModels.swift in Sources */,
