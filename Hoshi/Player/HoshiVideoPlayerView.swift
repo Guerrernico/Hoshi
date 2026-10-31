@@ -602,6 +602,15 @@ struct HoshiVideoPlayerView: View {
         rateObserver?.invalidate(); rateObserver = nil
         statusObserver?.invalidate(); statusObserver = nil
         if let token = itemEndObserverToken { NotificationCenter.default.removeObserver(token); itemEndObserverToken = nil }
+        // Reassigning `player` below only swaps which AVPlayer the SwiftUI
+        // state (and VideoLayerView's layer) points to — the previous
+        // instance keeps playing its own audio in the background regardless
+        // of whether anything is still displaying its video, until it's
+        // explicitly paused or deinit'd. This is every rebuild path through
+        // here (next episode, switching server, stall-recovery refetch),
+        // not just one of them.
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
         audioGroup = nil
         videoReady = false
 
