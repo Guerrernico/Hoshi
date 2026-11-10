@@ -48,6 +48,11 @@ struct GingaBookmark: Codable, Identifiable {
 private struct GingaReadProgressData: Codable {
     var readChapters: [Int: Set<Double>] = [:]
     var bookmarks: [String: GingaBookmark] = [:]
+    // Optional so a file saved before this existed decodes fine (Codable
+    // synthesis treats a missing key on an Optional property as nil,
+    // unlike the non-Optional dictionaries above) rather than needing yet
+    // another versioned migration struct.
+    var lastReadDates: [Int: Date]? = nil
 }
 
 /// The on-disk shape before GingaBookmark gained its title/cover/kind
@@ -70,6 +75,11 @@ final class GingaReadProgressManager: ObservableObject {
 
     @Published private(set) var readChapters: [Int: Set<Double>] = [:]
     @Published private(set) var bookmarks: [String: GingaBookmark] = [:]
+    /// Last time any chapter of this item was marked read — mirrors the
+    /// role ProgressManager.lastWatchedDate plays for "Ultimo guardato" on
+    /// the video side, just coarser (per title, not per chapter, since
+    /// readChapters itself carries no per-chapter date either).
+    @Published private(set) var lastReadDates: [Int: Date] = [:]
 
     private let fileURL: URL
     private static let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -81,6 +91,7 @@ final class GingaReadProgressManager: ObservableObject {
         if let decoded = try? JSONDecoder().decode(GingaReadProgressData.self, from: raw) {
             readChapters = decoded.readChapters
             bookmarks = decoded.bookmarks
+            lastReadDates = decoded.lastReadDates ?? [:]
         } else if let v1 = try? JSONDecoder().decode(GingaReadProgressDataV1.self, from: raw) {
             readChapters = v1.readChapters
         } else if let legacy = try? JSONDecoder().decode([Int: Set<Double>].self, from: raw) {
@@ -98,6 +109,7 @@ final class GingaReadProgressManager: ObservableObject {
     func markAsRead(itemId: Int, chapterNumber: Double) {
         guard !isRead(itemId: itemId, chapterNumber: chapterNumber) else { return }
         readChapters[itemId, default: []].insert(chapterNumber)
+        lastReadDates[itemId] = Date()
         save()
     }
 
@@ -114,6 +126,7 @@ final class GingaReadProgressManager: ObservableObject {
         var set = readChapters[itemId] ?? []
         for n in chapterNumbers where n < number { set.insert(n) }
         readChapters[itemId] = set
+        lastReadDates[itemId] = Date()
         save()
     }
 
@@ -122,7 +135,13 @@ final class GingaReadProgressManager: ObservableObject {
     func resetAll(itemId: Int) {
         guard readChapters[itemId] != nil else { return }
         readChapters[itemId] = nil
+        lastReadDates[itemId] = nil
         save()
+    }
+
+    /// Mirrors ProgressManager.lastWatchedDate for "Ultimo guardato" sorting.
+    func lastReadDate(itemId: Int) -> Date? {
+        lastReadDates[itemId]
     }
 
     /// Wholesale-replaces the current read state — same semantics as
@@ -177,7 +196,7 @@ final class GingaReadProgressManager: ObservableObject {
     }
 
     private func save() {
-        let snapshot = GingaReadProgressData(readChapters: readChapters, bookmarks: bookmarks)
+        let snapshot = GingaReadProgressData(readChapters: readChapters, bookmarks: bookmarks, lastReadDates: lastReadDates)
         let url = fileURL
         DispatchQueue.global(qos: .utility).async {
             guard let encoded = try? JSONEncoder().encode(snapshot) else { return }

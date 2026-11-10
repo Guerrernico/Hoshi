@@ -11,6 +11,11 @@ import SwiftUI
 
 struct MangaLibraryView: View {
     @ObservedObject private var libraryManager = GingaLibraryManager.shared
+    // So "Ultimo guardato" re-sorts live right after reading something,
+    // instead of only on the next time this view appears — same reasoning
+    // as AnimeLibraryView's sortRefreshTick, just via direct observation
+    // since GingaReadProgressManager is already an ObservableObject.
+    @ObservedObject private var readProgress = GingaReadProgressManager.shared
     @State private var selectedItem: GingaLibraryItem?
     @State private var showingCreateFolder = false
     @State private var newFolderName = ""

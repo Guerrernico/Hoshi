@@ -16,6 +16,9 @@ struct GingaLibraryFolderDetailView: View {
     let kind: GingaModuleKind
 
     @ObservedObject private var libraryManager = GingaLibraryManager.shared
+    // So "Ultimo guardato" re-sorts live right after reading something,
+    // instead of only on the next time this view appears.
+    @ObservedObject private var readProgress = GingaReadProgressManager.shared
 
     @State private var selectedItem: GingaLibraryItem?
     @State private var showingCreateSubfolder = false

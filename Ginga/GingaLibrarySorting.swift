@@ -15,6 +15,11 @@
 
 import Foundation
 
+// @MainActor because `lastRead` below reads GingaReadProgressManager.shared,
+// which is itself @MainActor — every call site is a SwiftUI View's computed
+// property anyway (MainActor-isolated already via View's own requirement),
+// so this doesn't constrain anything that wasn't already true in practice.
+@MainActor
 enum GingaLibraryDisplayEntry: Identifiable {
     case item(GingaLibraryItem)
     case subfolder(GingaLibraryFolder)
@@ -39,8 +44,23 @@ enum GingaLibraryDisplayEntry: Identifiable {
         case .subfolder(let folder): return folder.dateAdded
         }
     }
+
+    /// `.distantPast` for anything never read, same reasoning as the video
+    /// side's LibraryFolderDisplayEntry.lastWatched — a subfolder pools the
+    /// most recent read date among the items directly inside it.
+    var lastRead: Date {
+        switch self {
+        case .item(let item):
+            return GingaReadProgressManager.shared.lastReadDate(itemId: item.id) ?? .distantPast
+        case .subfolder(let folder):
+            return folder.allItems
+                .compactMap { GingaReadProgressManager.shared.lastReadDate(itemId: $0.id) }
+                .max() ?? .distantPast
+        }
+    }
 }
 
+@MainActor
 enum GingaLibrarySorter {
     static func sort(items: [GingaLibraryItem], subfolders: [GingaLibraryFolder], by option: LibrarySortOption) -> [GingaLibraryDisplayEntry] {
         let entries: [GingaLibraryDisplayEntry] = items.map { .item($0) } + subfolders.map { .subfolder($0) }
@@ -56,15 +76,8 @@ enum GingaLibrarySorter {
             return entries.sorted { $0.dateAdded > $1.dateAdded }
         case .byRating, .byRatingDesc, .byReleaseDate, .byReleaseDateDesc:
             return entries
-        // GingaReadProgressManager only keeps *which* chapters were read
-        // (deliberately, per its own header comment), not *when* — there's
-        // no date to sort by here the way the video side's
-        // ProgressManager.lastWatchedDate has, so this falls back to a
-        // no-op same as byRating/byReleaseDate above rather than reusing
-        // the sort menu's "Ultimo guardato" label on manga/comics for
-        // something it can't actually do yet.
         case .byLastWatched:
-            return entries
+            return entries.sorted { $0.lastRead > $1.lastRead }
         }
     }
 
