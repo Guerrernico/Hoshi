@@ -997,11 +997,22 @@ struct ModulesSearchResultsSheet: View {
             targetHref = moduleCurrentHref
         case .next:
             guard !isMovie else { return nil }
-            if let href = ModuleStreamResolving.findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber - 1, episodeNumber: moduleEpisodeNumber + 1) {
-                targetHref = href
+            // Exact-season lookups only: ModuleStreamResolving.findEpisodeHref
+            // falls back to scanning every season for a matching episode
+            // number when the requested season/episode isn't found, which is
+            // right for the initial search (modules whose own season split
+            // doesn't line up with TMDB's) but wrong here — on the last
+            // episode of the last season it would "find" episode 1 of
+            // season 1 again and loop playback back to the start instead of
+            // stopping.
+            let currentSeasonIndex = moduleSeasonNumber - 1
+            if currentSeasonIndex >= 0, currentSeasonIndex < moduleSeasons.count,
+               let episode = moduleSeasons[currentSeasonIndex].first(where: { $0.number == moduleEpisodeNumber + 1 }) {
+                targetHref = episode.href
                 targetEpisode = moduleEpisodeNumber + 1
-            } else if let href = ModuleStreamResolving.findEpisodeHref(seasons: moduleSeasons, seasonIndex: moduleSeasonNumber, episodeNumber: 1) {
-                targetHref = href
+            } else if moduleSeasonNumber < moduleSeasons.count,
+                      let episode = moduleSeasons[moduleSeasonNumber].first(where: { $0.number == 1 }) {
+                targetHref = episode.href
                 targetSeason = moduleSeasonNumber + 1
                 targetEpisode = 1
             } else {

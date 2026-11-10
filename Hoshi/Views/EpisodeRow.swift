@@ -19,13 +19,16 @@ struct EpisodeRow: View {
     /// don't have to wire it up.
     var onDownload: (() -> Void)? = nil
 
-    @StateObject private var downloadManager = DownloadManager.shared
+    // Not @StateObject/@ObservedObject: DownloadManager republishes `items`
+    // on every single byte-progress tick of ANY active download, and
+    // observing it live would re-render every EpisodeRow in the list that
+    // often — which was stealing taps from a contextMenu open on a
+    // different row mid-download. Refreshed manually below, only when the
+    // status actually changes.
+    private let downloadManager = DownloadManager.shared
     @State private var isWatched = false
     @State private var episodeProgress: Double = 0.0
-
-    private var downloadItem: DownloadItem? {
-        downloadManager.item(tmdbId: showId, isMovie: false, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber)
-    }
+    @State private var downloadItem: DownloadItem?
 
     /// Hides "Segna tutti i Precedenti come Visti" only for the very first
     /// episode of the whole series — every other episode has something
@@ -128,9 +131,15 @@ struct EpisodeRow: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.white.opacity(0.1), lineWidth: 1)
         )
-        .onAppear { refreshWatchedStatus() }
+        .onAppear {
+            refreshWatchedStatus()
+            refreshDownloadItem()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .progressDataDidUpdate)) { _ in
             refreshWatchedStatus()
+        }
+        .onReceive(downloadManager.$items) { _ in
+            refreshDownloadItem()
         }
         .contextMenu {
             if !isVerySeriesPremiere {
@@ -202,6 +211,13 @@ struct EpisodeRow: View {
             .padding(4)
             .background(.black.opacity(0.55), in: Circle())
             .padding(4)
+    }
+
+    private func refreshDownloadItem() {
+        let item = downloadManager.item(tmdbId: showId, isMovie: false, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber)
+        if item?.id != downloadItem?.id || item?.status != downloadItem?.status {
+            downloadItem = item
+        }
     }
 
     private func refreshWatchedStatus() {

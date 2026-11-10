@@ -181,7 +181,7 @@ struct HoshiVideoPlayerView: View {
                 lockOverlayView
             }
 
-            if let segment = activeSkipSegment, skipLongButtonFrame != .zero {
+            if showControls, let segment = activeSkipSegment, skipLongButtonFrame != .zero {
                 ZStack(alignment: .topLeading) {
                     Color.clear
                     PlayerSkipButton(segmentType: segment, onSkip: skipToSegmentEnd)
@@ -957,7 +957,13 @@ struct HoshiVideoPlayerView: View {
         isLoadingNextEpisode = true
         let next = await onStreamLoad(.next)
         isLoadingNextEpisode = false
-        guard let next else { return }
+        guard let next else {
+            // No next episode to advance to (end of the series, or no
+            // episodes at all) — close the player back to the detail
+            // screen instead of sitting frozen on the last frame.
+            handleDismiss()
+            return
+        }
         request = next
         currentTime = 0
         duration = 0
