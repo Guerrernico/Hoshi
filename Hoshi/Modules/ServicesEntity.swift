@@ -44,6 +44,16 @@ public struct Service: Identifiable, Hashable, Codable {
     /// (see Hoshi/Modules/UpdatesChecker.swift).
     var notificationsEnabled: Bool = false
 
+    /// Swift's synthesized Decodable requires a key to be present even when
+    /// the property has a Swift-level default — without this, decoding any
+    /// backup made before `notificationsEnabled` existed throws
+    /// keyNotFound and the whole import fails. Declaring this init in an
+    /// extension (not the struct body) keeps the compiler-generated
+    /// memberwise initializer working for every other call site.
+    private enum CodingKeys: String, CodingKey {
+        case id, metadata, jsScript, url, isActive, sortIndex, notificationsEnabled
+    }
+
     /// A leftover from the three modules Hoshi used to auto-install on first
     /// launch (removed on request): those didn't have their manifest hosted
     /// anywhere on their own — only their script was (at `metadata.scriptUrl`)
@@ -51,6 +61,19 @@ public struct Service: Identifiable, Hashable, Codable {
     /// manifest URL. Kept for any device that already has one installed;
     /// nothing creates a new one anymore.
     var isBundled: Bool { url.hasPrefix("bundled://") }
+}
+
+extension Service {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        metadata = try container.decode(ServiceMetadata.self, forKey: .metadata)
+        jsScript = try container.decode(String.self, forKey: .jsScript)
+        url = try container.decode(String.self, forKey: .url)
+        isActive = try container.decode(Bool.self, forKey: .isActive)
+        sortIndex = try container.decode(Int64.self, forKey: .sortIndex)
+        notificationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? false
+    }
 }
 
 @objc(ServiceEntity)

@@ -48,6 +48,32 @@ struct LibraryItem: Codable, Identifiable, Equatable {
     var notificationsEnabled: Bool = false
 
     var displayTitle: String { customTitle ?? title }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, posterPath, isMovie, dateAdded, voteAverage, releaseDate, moduleSource, customTitle, notificationsEnabled
+    }
+}
+
+extension LibraryItem {
+    /// Swift's synthesized Decodable requires every non-Optional key to be
+    /// present even when the property has a Swift-level default — without
+    /// this, decoding a backup made before `notificationsEnabled` existed
+    /// throws keyNotFound and the whole import fails (every other property
+    /// here is either required-and-always-present or already Optional,
+    /// which synthesis already defaults to nil on its own).
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        posterPath = try container.decodeIfPresent(String.self, forKey: .posterPath)
+        isMovie = try container.decode(Bool.self, forKey: .isMovie)
+        dateAdded = try container.decodeIfPresent(Date.self, forKey: .dateAdded) ?? Date()
+        voteAverage = try container.decodeIfPresent(Double.self, forKey: .voteAverage)
+        releaseDate = try container.decodeIfPresent(String.self, forKey: .releaseDate)
+        moduleSource = try container.decodeIfPresent(ModuleLibrarySource.self, forKey: .moduleSource)
+        customTitle = try container.decodeIfPresent(String.self, forKey: .customTitle)
+        notificationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? false
+    }
 }
 
 /// What's needed to reopen a module-saved LibraryItem with no TMDB

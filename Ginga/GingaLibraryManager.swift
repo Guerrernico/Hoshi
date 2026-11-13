@@ -37,6 +37,25 @@ struct GingaLibraryItem: Identifiable, Codable, Equatable, Hashable {
         self.dateAdded = dateAdded
         self.notificationsEnabled = notificationsEnabled
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, coverURL, totalChapters, dateAdded, notificationsEnabled
+    }
+}
+
+extension GingaLibraryItem {
+    /// See the same custom init(from:) on LibraryItem — without it,
+    /// decoding a backup made before `notificationsEnabled` existed throws
+    /// keyNotFound and the whole import fails.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        coverURL = try container.decodeIfPresent(String.self, forKey: .coverURL)
+        totalChapters = try container.decodeIfPresent(Int.self, forKey: .totalChapters)
+        dateAdded = try container.decode(Date.self, forKey: .dateAdded)
+        notificationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? false
+    }
 }
 
 struct GingaLibraryFolder: Identifiable, Codable, Equatable {

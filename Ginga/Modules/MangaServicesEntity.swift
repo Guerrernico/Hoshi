@@ -54,6 +54,26 @@ public struct MangaService: Identifiable, Hashable, Codable {
     /// Opt-in per module for the manual "controlla aggiornamenti" check
     /// (see Ginga/Modules/MangaUpdatesChecker.swift).
     var notificationsEnabled: Bool = false
+
+    private enum CodingKeys: String, CodingKey {
+        case id, metadata, jsScript, url, isActive, sortIndex, notificationsEnabled
+    }
+}
+
+extension MangaService {
+    /// See the same custom init(from:) on Service in ServicesEntity.swift —
+    /// without it, a backup made before `notificationsEnabled` existed
+    /// fails to decode at all instead of just defaulting it to false.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        metadata = try container.decode(MangaServiceMetadata.self, forKey: .metadata)
+        jsScript = try container.decode(String.self, forKey: .jsScript)
+        url = try container.decode(String.self, forKey: .url)
+        isActive = try container.decode(Bool.self, forKey: .isActive)
+        sortIndex = try container.decode(Int64.self, forKey: .sortIndex)
+        notificationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? false
+    }
 }
 
 @objc(MangaServiceEntity)
