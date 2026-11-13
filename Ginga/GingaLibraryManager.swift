@@ -170,12 +170,19 @@ final class GingaLibraryManager: ObservableObject {
 
     /// Opt-in/out of the manual "controlla aggiornamenti" check for every
     /// copy of this title (root or in any folder) — mirrors
-    /// LibraryManager.setNotificationsEnabled.
-    func setNotificationsEnabled(_ enabled: Bool, forItemId id: Int) {
-        Self.mutateMatching(&data.mangaItems, id: id) { $0.notificationsEnabled = enabled }
-        Self.mutateMatching(&data.comicItems, id: id) { $0.notificationsEnabled = enabled }
-        Self.mutateMatching(inFolders: &data.mangaFolders, id: id) { $0.notificationsEnabled = enabled }
-        Self.mutateMatching(inFolders: &data.comicFolders, id: id) { $0.notificationsEnabled = enabled }
+    /// LibraryManager.setNotificationsEnabled. Scoped by `kind`, same as
+    /// removeFromRoot(id:kind:), since a manga id and a comic id come from
+    /// different source APIs (AniList vs Comic Vine) and could in theory
+    /// collide.
+    func setNotificationsEnabled(_ enabled: Bool, forItemId id: Int, kind: GingaModuleKind) {
+        switch kind {
+        case .manga:
+            Self.mutateMatching(&data.mangaItems, id: id) { $0.notificationsEnabled = enabled }
+            Self.mutateMatching(inFolders: &data.mangaFolders, id: id) { $0.notificationsEnabled = enabled }
+        case .comic:
+            Self.mutateMatching(&data.comicItems, id: id) { $0.notificationsEnabled = enabled }
+            Self.mutateMatching(inFolders: &data.comicFolders, id: id) { $0.notificationsEnabled = enabled }
+        }
         save()
     }
 

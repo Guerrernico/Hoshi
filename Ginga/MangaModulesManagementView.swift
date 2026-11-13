@@ -237,6 +237,10 @@ private struct MangaModuleRow: View {
         service.metadata.settings == true
     }
 
+    private var isNotificationsEnabled: Bool {
+        serviceManager.services.first(where: { $0.id == service.id })?.notificationsEnabled ?? service.notificationsEnabled
+    }
+
     var body: some View {
         HStack {
             AsyncImage(url: URL(string: service.metadata.iconUrl)) { phase in
@@ -267,6 +271,17 @@ private struct MangaModuleRow: View {
             }
 
             Spacer()
+
+            // Opts this module into the manual "controlla aggiornamenti"
+            // check — separate from the row's own active/inactive tap, see
+            // the same note in ModulesManagementView's ModuleRow.
+            Button {
+                serviceManager.setNotificationsEnabled(service, enabled: !isNotificationsEnabled)
+            } label: {
+                Image(systemName: isNotificationsEnabled ? "bell.fill" : "bell")
+                    .foregroundStyle(isNotificationsEnabled ? HoshiPalette.uiAccent : .gray)
+            }
+            .buttonStyle(.plain)
 
             // For a module whose manifest declares `"settings": true` —
             // opens MangaServiceSettingsView, reading/writing the module's

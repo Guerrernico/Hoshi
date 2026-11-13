@@ -144,6 +144,10 @@ private struct ModuleRow: View {
         service.metadata.settings == true
     }
 
+    private var isNotificationsEnabled: Bool {
+        serviceManager.services.first(where: { $0.id == service.id })?.notificationsEnabled ?? service.notificationsEnabled
+    }
+
     var body: some View {
         HStack {
             AsyncImage(url: URL(string: service.metadata.iconUrl)) { phase in
@@ -185,6 +189,19 @@ private struct ModuleRow: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                // Opts this module into the manual "controlla
+                // aggiornamenti" check (see UpdatesCheckView) — separate
+                // from the row's own active/inactive tap, since a module
+                // can be active for playback but not used for notification
+                // checks, or vice versa.
+                Button {
+                    serviceManager.setNotificationsEnabled(service, enabled: !isNotificationsEnabled)
+                } label: {
+                    Image(systemName: isNotificationsEnabled ? "bell.fill" : "bell")
+                        .foregroundStyle(isNotificationsEnabled ? HoshiPalette.uiAccent : .gray)
+                }
+                .buttonStyle(.plain)
 
                 if isServiceActive {
                     Image(systemName: "checkmark.circle.fill")

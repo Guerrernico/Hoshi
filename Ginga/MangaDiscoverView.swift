@@ -130,6 +130,7 @@ struct MangaDiscoverView: View {
             .task { await loadRecentSectionsIfNeeded() }
             .hoshiSwitchToAnimeButton()
             .hoshiMangaModulesToolbarButton()
+            .hoshiMangaUpdatesToolbarButton()
             .navigationDestination(isPresented: isShowingDetail) {
                 if let selectedResult {
                     GingaDetailView(

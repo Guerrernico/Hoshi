@@ -105,6 +105,7 @@ struct DiscoverView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .hoshiSwitchToMangaButton()
             .hoshiModulesToolbarButton()
+            .hoshiUpdatesToolbarButton()
             .task { await loadBrowseContentIfNeeded() }
             .task { await loadLatestTrailers() }
             .onAppear { refreshContinueWatching() }

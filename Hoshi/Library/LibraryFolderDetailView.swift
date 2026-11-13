@@ -176,6 +176,14 @@ struct LibraryFolderDetailView: View {
                 } label: {
                     Label("Rinomina titolo", systemImage: "pencil")
                 }
+                Button {
+                    libraryManager.setNotificationsEnabled(!item.notificationsEnabled, forItemId: item.id, isMovie: item.isMovie)
+                } label: {
+                    Label(
+                        item.notificationsEnabled ? "Disattiva notifiche" : "Attiva notifiche",
+                        systemImage: item.notificationsEnabled ? "bell.slash" : "bell"
+                    )
+                }
                 Button(role: .destructive) {
                     libraryManager.removeItem(item.id, fromFolder: folderId)
                 } label: {

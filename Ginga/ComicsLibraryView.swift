@@ -145,6 +145,14 @@ struct ComicsLibraryView: View {
             .buttonStyle(.plain)
             .listRowBackground(Color.clear)
             .contextMenu {
+                Button {
+                    libraryManager.setNotificationsEnabled(!item.notificationsEnabled, forItemId: item.id, kind: .comic)
+                } label: {
+                    Label(
+                        item.notificationsEnabled ? "Disattiva notifiche" : "Attiva notifiche",
+                        systemImage: item.notificationsEnabled ? "bell.slash" : "bell"
+                    )
+                }
                 Button(role: .destructive) {
                     libraryManager.removeFromRoot(id: item.id, kind: .comic)
                 } label: {
