@@ -64,7 +64,7 @@ public struct Service: Identifiable, Hashable, Codable {
 }
 
 extension Service {
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         metadata = try container.decode(ServiceMetadata.self, forKey: .metadata)

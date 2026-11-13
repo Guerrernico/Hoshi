@@ -64,7 +64,7 @@ extension MangaService {
     /// See the same custom init(from:) on Service in ServicesEntity.swift —
     /// without it, a backup made before `notificationsEnabled` existed
     /// fails to decode at all instead of just defaulting it to false.
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         metadata = try container.decode(MangaServiceMetadata.self, forKey: .metadata)
