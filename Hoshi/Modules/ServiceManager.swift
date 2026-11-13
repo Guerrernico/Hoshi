@@ -129,6 +129,13 @@ final class ServiceManager: ObservableObject {
         loadServicesFromCloud()
     }
 
+    func setNotificationsEnabled(_ service: Service, enabled: Bool) {
+        guard let entity = ServiceStore.shared.getEntities().first(where: { $0.id == service.id }) else { return }
+        entity.notificationsEnabled = enabled
+        ServiceStore.shared.save()
+        loadServicesFromCloud()
+    }
+
     func moveServices(fromOffsets offsets: IndexSet, toOffset: Int) {
         var mutable = services
         mutable.move(fromOffsets: offsets, toOffset: toOffset)
@@ -149,6 +156,13 @@ final class ServiceManager: ObservableObject {
 
     var activeServices: [Service] {
         services.filter(\.isActive)
+    }
+
+    /// Active modules opted into the manual "controlla aggiornamenti" check
+    /// — an inactive module is skipped even if it was once opted in, same
+    /// as it already is for every other search.
+    var notificationEnabledServices: [Service] {
+        services.filter { $0.isActive && $0.notificationsEnabled }
     }
 
     func searchInActiveServices(query: String) async -> [(service: Service, results: [SearchItem])] {
@@ -287,7 +301,8 @@ final class ServiceManager: ObservableObject {
                 url: service.url,
                 jsonMetadata: String(data: try jsonEncoder.encode(metadata), encoding: .utf8) ?? "",
                 jsScript: jsContent,
-                isActive: service.isActive
+                isActive: service.isActive,
+                notificationsEnabled: service.notificationsEnabled
             )
 
             await updateProgress(baseProgress + 1.0 / total, "Updated \(service.metadata.sourceName)")

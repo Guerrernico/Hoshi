@@ -42,6 +42,14 @@ struct HoshiBackup: Codable {
     /// Same reasoning again — a backup from before manual season splits
     /// existed has nothing to restore here.
     var customSeasonSplits: [String: [CustomSeasonSplit]]?
+    /// Same reasoning again — a backup from before the manual "controlla
+    /// aggiornamenti" check existed has nothing to restore here. The two
+    /// `notificationsEnabled` opt-in flags themselves travel for free as
+    /// part of `library`/`gingaLibrary` and `services`/`gingaServices`
+    /// above; these two only cover UpdatesWatchManager/
+    /// GingaUpdatesWatchManager's own "last known number" state.
+    var updatesWatch: [String: Double]?
+    var gingaUpdatesWatch: [String: Double]?
 }
 
 enum BackupError: LocalizedError {
@@ -76,7 +84,9 @@ enum BackupManager {
             gingaReadProgress: GingaReadProgressManager.shared.readChapters,
             gingaServices: MangaServiceManager.shared.services,
             tierLists: TierListManager.shared.store,
-            customSeasonSplits: CustomSeasonManager.shared.allSplits
+            customSeasonSplits: CustomSeasonManager.shared.allSplits,
+            updatesWatch: UpdatesWatchManager.shared.lastKnownNumbers,
+            gingaUpdatesWatch: GingaUpdatesWatchManager.shared.lastKnownNumbers
         )
         guard let data = try? JSONEncoder().encode(backup) else { throw BackupError.encodingFailed }
 
@@ -109,7 +119,8 @@ enum BackupManager {
                 url: service.url,
                 jsonMetadata: metadataString,
                 jsScript: service.jsScript,
-                isActive: service.isActive
+                isActive: service.isActive,
+                notificationsEnabled: service.notificationsEnabled
             )
         }
         ServiceManager.shared.services = ServiceStore.shared.getServices()
@@ -132,7 +143,8 @@ enum BackupManager {
                     url: service.url,
                     jsonMetadata: metadataString,
                     jsScript: service.jsScript,
-                    isActive: service.isActive
+                    isActive: service.isActive,
+                    notificationsEnabled: service.notificationsEnabled
                 )
             }
             MangaServiceManager.shared.services = MangaServiceStore.shared.getServices()
@@ -142,6 +154,12 @@ enum BackupManager {
         }
         if let customSeasonSplits = backup.customSeasonSplits {
             CustomSeasonManager.shared.restore(customSeasonSplits)
+        }
+        if let updatesWatch = backup.updatesWatch {
+            UpdatesWatchManager.shared.restore(updatesWatch)
+        }
+        if let gingaUpdatesWatch = backup.gingaUpdatesWatch {
+            GingaUpdatesWatchManager.shared.restore(gingaUpdatesWatch)
         }
     }
 }

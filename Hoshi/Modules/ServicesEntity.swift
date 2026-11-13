@@ -40,6 +40,9 @@ public struct Service: Identifiable, Hashable, Codable {
     let url: String
     let isActive: Bool
     let sortIndex: Int64
+    /// Opt-in per module for the manual "controlla aggiornamenti" check
+    /// (see Hoshi/Modules/UpdatesChecker.swift).
+    var notificationsEnabled: Bool = false
 
     /// A leftover from the three modules Hoshi used to auto-install on first
     /// launch (removed on request): those didn't have their manifest hosted
@@ -64,6 +67,7 @@ extension ServiceEntity {
     @NSManaged public var url: String?
     @NSManaged public var isActive: Bool
     @NSManaged public var sortIndex: Int64
+    @NSManaged public var notificationsEnabled: Bool
 
     override public func awakeFromInsert() {
         super.awakeFromInsert()
@@ -112,7 +116,8 @@ extension ServiceEntity {
             jsScript: jsScript,
             url: url,
             isActive: isActive,
-            sortIndex: sortIndex
+            sortIndex: sortIndex,
+            notificationsEnabled: notificationsEnabled
         )
     }
 }

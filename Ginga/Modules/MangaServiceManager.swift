@@ -49,6 +49,11 @@ final class MangaServiceManager: ObservableObject {
 
     var activeServices: [MangaService] { services.filter(\.isActive) }
 
+    /// Active modules opted into the manual "controlla aggiornamenti" check.
+    var notificationEnabledServices: [MangaService] {
+        services.filter { $0.isActive && $0.notificationsEnabled }
+    }
+
     /// Active modules tagged for `kind` — Manga's own detail screen only
     /// ever wants to search manga modules against a comic module (and vice
     /// versa), even once both kinds of module are commonly installed
@@ -106,6 +111,13 @@ final class MangaServiceManager: ObservableObject {
     func setServiceState(_ service: MangaService, isActive: Bool) {
         guard let entity = MangaServiceStore.shared.getEntities().first(where: { $0.id == service.id }) else { return }
         entity.isActive = isActive
+        MangaServiceStore.shared.save()
+        loadServices()
+    }
+
+    func setNotificationsEnabled(_ service: MangaService, enabled: Bool) {
+        guard let entity = MangaServiceStore.shared.getEntities().first(where: { $0.id == service.id }) else { return }
+        entity.notificationsEnabled = enabled
         MangaServiceStore.shared.save()
         loadServices()
     }

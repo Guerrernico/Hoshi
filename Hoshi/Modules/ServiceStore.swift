@@ -52,7 +52,7 @@ public final class ServiceStore {
         }
     }
 
-    public func storeService(id: UUID, url: String, jsonMetadata: String, jsScript: String, isActive: Bool) {
+    public func storeService(id: UUID, url: String, jsonMetadata: String, jsScript: String, isActive: Bool, notificationsEnabled: Bool = false) {
         guard let container = container else {
             Logger.shared.log("Local store not initialized: storeService", type: "ServiceStore")
             return
@@ -86,6 +86,7 @@ public final class ServiceStore {
                 service.jsonMetadata = jsonMetadata
                 service.jsScript = jsScript
                 service.isActive = isActive
+                service.notificationsEnabled = notificationsEnabled
 
                 do {
                     if context.hasChanges {

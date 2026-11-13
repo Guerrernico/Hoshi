@@ -41,6 +41,11 @@ struct LibraryItem: Codable, Identifiable, Equatable {
     /// Stored on the item itself, so it goes away with the title when it's
     /// removed from the library, and survives relaunches with the rest of it.
     var customTitle: String? = nil
+    /// Opt-in per title for the manual "controlla aggiornamenti" check (see
+    /// Hoshi/Modules/UpdatesChecker.swift) — off by default so the check
+    /// doesn't have to re-search every title ever saved, including ones
+    /// already finished and just left in the library.
+    var notificationsEnabled: Bool = false
 
     var displayTitle: String { customTitle ?? title }
 }

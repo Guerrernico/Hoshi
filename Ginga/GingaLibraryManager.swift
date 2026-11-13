@@ -24,13 +24,18 @@ struct GingaLibraryItem: Identifiable, Codable, Equatable, Hashable {
     let coverURL: String?
     let totalChapters: Int?
     let dateAdded: Date
+    /// Opt-in per title for the manual "controlla aggiornamenti" check (see
+    /// Ginga/Modules/MangaUpdatesChecker.swift) — mirrors
+    /// LibraryItem.notificationsEnabled on the video side.
+    var notificationsEnabled: Bool = false
 
-    init(id: Int, title: String, coverURL: String?, totalChapters: Int?, dateAdded: Date = Date()) {
+    init(id: Int, title: String, coverURL: String?, totalChapters: Int?, dateAdded: Date = Date(), notificationsEnabled: Bool = false) {
         self.id = id
         self.title = title
         self.coverURL = coverURL
         self.totalChapters = totalChapters
         self.dateAdded = dateAdded
+        self.notificationsEnabled = notificationsEnabled
     }
 }
 
@@ -161,6 +166,44 @@ final class GingaLibraryManager: ObservableObject {
         case .comic: data.comicItems.removeAll { $0.id == id }
         }
         save()
+    }
+
+    /// Opt-in/out of the manual "controlla aggiornamenti" check for every
+    /// copy of this title (root or in any folder) — mirrors
+    /// LibraryManager.setNotificationsEnabled.
+    func setNotificationsEnabled(_ enabled: Bool, forItemId id: Int) {
+        Self.mutateMatching(&data.mangaItems, id: id) { $0.notificationsEnabled = enabled }
+        Self.mutateMatching(&data.comicItems, id: id) { $0.notificationsEnabled = enabled }
+        Self.mutateMatching(inFolders: &data.mangaFolders, id: id) { $0.notificationsEnabled = enabled }
+        Self.mutateMatching(inFolders: &data.comicFolders, id: id) { $0.notificationsEnabled = enabled }
+        save()
+    }
+
+    private static func mutateMatching(_ items: inout [GingaLibraryItem], id: Int, _ mutation: (inout GingaLibraryItem) -> Void) {
+        for index in items.indices where items[index].id == id {
+            mutation(&items[index])
+        }
+    }
+
+    private static func mutateMatching(inFolders folders: inout [GingaLibraryFolder], id: Int, _ mutation: (inout GingaLibraryItem) -> Void) {
+        for index in folders.indices {
+            mutateMatching(&folders[index].items, id: id, mutation)
+            mutateMatching(inFolders: &folders[index].subfolders, id: id, mutation)
+        }
+    }
+
+    /// Every title of `kind` (root or in any folder) opted into the manual
+    /// "controlla aggiornamenti" check — kept separate by kind since a
+    /// manga title should only ever be re-searched against manga modules,
+    /// never comic ones (and vice versa), same as
+    /// MangaServiceManager.activeServices(kind:) already keeps them apart.
+    func notificationEnabledItems(kind: GingaModuleKind) -> [GingaLibraryItem] {
+        switch kind {
+        case .manga:
+            return (data.mangaItems + data.mangaFolders.flatMap(\.allItems)).filter(\.notificationsEnabled)
+        case .comic:
+            return (data.comicItems + data.comicFolders.flatMap(\.allItems)).filter(\.notificationsEnabled)
+        }
     }
 
     // MARK: - Folders

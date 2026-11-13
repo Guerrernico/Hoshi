@@ -26,7 +26,7 @@ public final class MangaServiceStore {
         self.container = container
     }
 
-    public func storeService(id: UUID, url: String, jsonMetadata: String, jsScript: String, isActive: Bool) {
+    public func storeService(id: UUID, url: String, jsonMetadata: String, jsScript: String, isActive: Bool, notificationsEnabled: Bool = false) {
         guard let container else { return }
 
         container.viewContext.performAndWait {
@@ -50,6 +50,7 @@ public final class MangaServiceStore {
                 service.jsonMetadata = jsonMetadata
                 service.jsScript = jsScript
                 service.isActive = isActive
+                service.notificationsEnabled = notificationsEnabled
 
                 if context.hasChanges { try context.save() }
             } catch {

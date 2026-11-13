@@ -115,6 +115,24 @@ final class LibraryManager: ObservableObject {
         save()
     }
 
+    /// Opt-in/out of the manual "controlla aggiornamenti" check for this
+    /// title, on every copy of it (same "every copy" reasoning as
+    /// setCustomTitle above).
+    func setNotificationsEnabled(_ enabled: Bool, forItemId id: Int, isMovie: Bool) {
+        mutateMatchingItems(id: id, isMovie: isMovie) { $0.notificationsEnabled = enabled }
+        save()
+    }
+
+    /// Every title (root or in any folder) opted into the manual
+    /// "controlla aggiornamenti" check — what UpdatesChecker iterates over.
+    func notificationEnabledItems() -> [LibraryItem] {
+        var result: [LibraryItem] = []
+        Self.forEachItem(in: data) { item in
+            if item.notificationsEnabled { result.append(item) }
+        }
+        return result
+    }
+
     private static func forEachItem(in data: LibraryData, _ visit: (LibraryItem) -> Void) {
         data.animeItems.forEach(visit)
         data.movieItems.forEach(visit)

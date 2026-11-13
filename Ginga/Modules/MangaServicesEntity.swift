@@ -51,6 +51,9 @@ public struct MangaService: Identifiable, Hashable, Codable {
     let url: String
     let isActive: Bool
     let sortIndex: Int64
+    /// Opt-in per module for the manual "controlla aggiornamenti" check
+    /// (see Ginga/Modules/MangaUpdatesChecker.swift).
+    var notificationsEnabled: Bool = false
 }
 
 @objc(MangaServiceEntity)
@@ -67,6 +70,7 @@ extension MangaServiceEntity {
     @NSManaged public var url: String?
     @NSManaged public var isActive: Bool
     @NSManaged public var sortIndex: Int64
+    @NSManaged public var notificationsEnabled: Bool
 
     override public func awakeFromInsert() {
         super.awakeFromInsert()
@@ -86,6 +90,6 @@ extension MangaServiceEntity {
             return nil
         }
 
-        return MangaService(id: id, metadata: metadata, jsScript: jsScript, url: url, isActive: isActive, sortIndex: sortIndex)
+        return MangaService(id: id, metadata: metadata, jsScript: jsScript, url: url, isActive: isActive, sortIndex: sortIndex, notificationsEnabled: notificationsEnabled)
     }
 }
