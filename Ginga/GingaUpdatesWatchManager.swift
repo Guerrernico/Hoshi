@@ -24,14 +24,18 @@ final class GingaUpdatesWatchManager: ObservableObject {
         }
     }
 
-    private static func key(itemId: Int, serviceId: UUID) -> String { "\(itemId)_\(serviceId.uuidString)" }
+    /// Keyed by the search result's own href too, not just title+module —
+    /// see the same note on Hoshi/Library/UpdatesWatchManager.swift: a
+    /// module can list a show's later season as a separate catalog entry
+    /// entirely.
+    private static func key(itemId: Int, serviceId: UUID, href: String) -> String { "\(itemId)_\(serviceId.uuidString)_\(href)" }
 
-    func lastKnown(itemId: Int, serviceId: UUID) -> Double? {
-        lastKnownNumbers[Self.key(itemId: itemId, serviceId: serviceId)]
+    func lastKnown(itemId: Int, serviceId: UUID, href: String) -> Double? {
+        lastKnownNumbers[Self.key(itemId: itemId, serviceId: serviceId, href: href)]
     }
 
-    func setLastKnown(_ number: Double, itemId: Int, serviceId: UUID) {
-        lastKnownNumbers[Self.key(itemId: itemId, serviceId: serviceId)] = number
+    func setLastKnown(_ number: Double, itemId: Int, serviceId: UUID, href: String) {
+        lastKnownNumbers[Self.key(itemId: itemId, serviceId: serviceId, href: href)] = number
         save()
     }
 

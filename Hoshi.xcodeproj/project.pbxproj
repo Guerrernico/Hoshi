@@ -93,6 +93,8 @@
 		AA0000000000000000000711 /* MangaUpdatesChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000712 /* MangaUpdatesChecker.swift */; };
 		AA0000000000000000000713 /* UpdatesCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000714 /* UpdatesCheckView.swift */; };
 		AA0000000000000000000715 /* MangaUpdatesCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000716 /* MangaUpdatesCheckView.swift */; };
+		AA0000000000000000000717 /* UpdatesHistoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000718 /* UpdatesHistoryManager.swift */; };
+		AA0000000000000000000719 /* GingaUpdatesHistoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000720 /* GingaUpdatesHistoryManager.swift */; };
 		AA0000000000000000000187 /* LibraryEntryRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000188 /* LibraryEntryRow.swift */; };
 		AA0000000000000000000189 /* DownloadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000190 /* DownloadModels.swift */; };
 		AA0000000000000000000191 /* HLSDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000192 /* HLSDownloader.swift */; };
@@ -233,6 +235,8 @@
 		AA0000000000000000000712 /* MangaUpdatesChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaUpdatesChecker.swift; sourceTree = "<group>"; };
 		AA0000000000000000000714 /* UpdatesCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesCheckView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000716 /* MangaUpdatesCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaUpdatesCheckView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000718 /* UpdatesHistoryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesHistoryManager.swift; sourceTree = "<group>"; };
+		AA0000000000000000000720 /* GingaUpdatesHistoryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GingaUpdatesHistoryManager.swift; sourceTree = "<group>"; };
 		AA0000000000000000000188 /* LibraryEntryRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryEntryRow.swift; sourceTree = "<group>"; };
 		AA0000000000000000000190 /* DownloadModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadModels.swift; sourceTree = "<group>"; };
 		AA0000000000000000000192 /* HLSDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HLSDownloader.swift; sourceTree = "<group>"; };
@@ -525,6 +529,7 @@
 				AA0000000000000000000515 /* GingaDownloadPickerSheet.swift */,
 				AA0000000000000000000517 /* DownloadedChaptersView.swift */,
 				AA0000000000000000000710 /* GingaUpdatesWatchManager.swift */,
+				AA0000000000000000000720 /* GingaUpdatesHistoryManager.swift */,
 				AA0000000000000000000716 /* MangaUpdatesCheckView.swift */,
 				AA0000000000000000000322 /* Modules */,
 			);
@@ -542,6 +547,7 @@
 				AA0000000000000000000188 /* LibraryEntryRow.swift */,
 				AA0000000000000000000702 /* CustomSeasonManager.swift */,
 				AA0000000000000000000706 /* UpdatesWatchManager.swift */,
+				AA0000000000000000000718 /* UpdatesHistoryManager.swift */,
 			);
 			path = Library;
 			sourceTree = "<group>";
@@ -807,6 +813,8 @@
 				AA0000000000000000000711 /* MangaUpdatesChecker.swift in Sources */,
 				AA0000000000000000000713 /* UpdatesCheckView.swift in Sources */,
 				AA0000000000000000000715 /* MangaUpdatesCheckView.swift in Sources */,
+				AA0000000000000000000717 /* UpdatesHistoryManager.swift in Sources */,
+				AA0000000000000000000719 /* GingaUpdatesHistoryManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

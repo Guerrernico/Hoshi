@@ -8,27 +8,39 @@
 //  (LibraryItem.notificationsEnabled) × every module opted in
 //  (Service.notificationsEnabled, and still active), re-searches that
 //  title on that module exactly the way ModulesSearchResultsSheet already
-//  does (JSController.fetchJsSearchResults, then fetchEpisodesJS on the
-//  best match), and compares the highest episode number found against the
-//  last one UpdatesWatchManager remembers for that exact (title, module)
-//  pair. A movie has no episode number, so its "update" is just presence:
-//  found on a module where the previous check found nothing.
+//  does (JSController.fetchJsSearchResults, then fetchEpisodesJS), and
+//  compares the highest episode number found against the last one
+//  UpdatesWatchManager remembers for that exact (title, module, catalog
+//  entry) triple. A movie has no episode number, so its "update" is just
+//  presence: found on a module where the previous check found nothing.
 //
-//  Deliberately conservative about matching: only a case-insensitive exact
-//  or substring title match counts, otherwise that module is silently
-//  skipped for that title — a wrong match would risk tracking (and
-//  reporting updates for) a completely different title by mistake, which is
-//  worse than just not covering it.
+//  Checks every matching catalog entry on a module, not just the single
+//  best-looking one — some modules list a show's later season as a
+//  completely separate entry (see UpdatesWatchManager's header comment),
+//  and picking only one match would silently miss it forever. Still
+//  deliberately conservative about what counts as a match at all (exact
+//  or substring title match only) — a wrong match would risk tracking a
+//  completely unrelated title, which is worse than not covering it.
 //
 
 import Foundation
 
-struct UpdateResult: Identifiable {
-    let id = UUID()
+struct UpdateResult: Identifiable, Codable {
+    let id: UUID
     let item: LibraryItem
     let serviceName: String
     let newNumber: Double
     let isMovie: Bool
+    let foundAt: Date
+
+    init(item: LibraryItem, serviceName: String, newNumber: Double, isMovie: Bool) {
+        self.id = UUID()
+        self.item = item
+        self.serviceName = serviceName
+        self.newNumber = newNumber
+        self.isMovie = isMovie
+        self.foundAt = Date()
+    }
 }
 
 @MainActor
@@ -60,14 +72,14 @@ final class UpdatesChecker: ObservableObject {
 
         for batchStart in stride(from: 0, to: pairs.count, by: batchSize) {
             let batch = Array(pairs[batchStart..<min(batchStart + batchSize, pairs.count)])
-            await withTaskGroup(of: UpdateResult?.self) { group in
+            await withTaskGroup(of: [UpdateResult].self) { group in
                 for (item, service) in batch {
                     group.addTask { await Self.check(item: item, service: service) }
                 }
-                for await result in group {
+                for await found in group {
                     completed += 1
                     progressText = "Controllo \(completed) di \(pairs.count)…"
-                    if let result { results.append(result) }
+                    results.append(contentsOf: found)
                 }
             }
         }
@@ -78,7 +90,7 @@ final class UpdatesChecker: ObservableObject {
     /// Off the main actor on purpose — the batch above runs several of
     /// these concurrently, same pattern ServiceManager.searchInActiveServices
     /// already uses for its own TaskGroup fan-out.
-    nonisolated private static func check(item: LibraryItem, service: Service) async -> UpdateResult? {
+    nonisolated private static func check(item: LibraryItem, service: Service) async -> [UpdateResult] {
         let jsController = JSController()
         jsController.loadScript(service.jsScript)
 
@@ -87,40 +99,51 @@ final class UpdatesChecker: ObservableObject {
                 continuation.resume(returning: results)
             }
         }
-        let match = bestMatch(title: item.displayTitle, in: searchResults)
+        let matches = matchingResults(title: item.displayTitle, in: searchResults)
+        guard !matches.isEmpty else { return [] }
 
         if item.isMovie {
-            let previous = await UpdatesWatchManager.shared.lastKnown(itemId: item.id, serviceId: service.id)
-            let foundNow: Double = match != nil ? 1 : 0
-            await UpdatesWatchManager.shared.setLastKnown(foundNow, itemId: item.id, serviceId: service.id)
-            guard let previous, previous == 0, foundNow == 1 else { return nil }
-            return UpdateResult(item: item, serviceName: service.metadata.sourceName, newNumber: 1, isMovie: true)
+            // Any matching entry counts as "found" for a movie — no
+            // per-entry episode tracking needed, just presence.
+            let href = matches[0].href
+            let previous = await UpdatesWatchManager.shared.lastKnown(itemId: item.id, serviceId: service.id, href: href)
+            await UpdatesWatchManager.shared.setLastKnown(1, itemId: item.id, serviceId: service.id, href: href)
+            guard let previous, previous == 0 else { return [] }
+            return [UpdateResult(item: item, serviceName: service.metadata.sourceName, newNumber: 1, isMovie: true)]
         }
 
-        guard let match else { return nil }
-
-        let episodes: [EpisodeLink] = await withCheckedContinuation { continuation in
-            jsController.fetchEpisodesJS(url: match.href) { episodes in
-                continuation.resume(returning: episodes)
+        var found: [UpdateResult] = []
+        for match in matches {
+            let episodes: [EpisodeLink] = await withCheckedContinuation { continuation in
+                jsController.fetchEpisodesJS(url: match.href) { episodes in
+                    continuation.resume(returning: episodes)
+                }
             }
+            guard let maxEpisode = episodes.map(\.number).max() else { continue }
+            let maxEpisodeValue = Double(maxEpisode)
+
+            let previous = await UpdatesWatchManager.shared.lastKnown(itemId: item.id, serviceId: service.id, href: match.href)
+            await UpdatesWatchManager.shared.setLastKnown(maxEpisodeValue, itemId: item.id, serviceId: service.id, href: match.href)
+
+            guard let previous, maxEpisodeValue > previous else { continue }
+            found.append(UpdateResult(item: item, serviceName: service.metadata.sourceName, newNumber: maxEpisodeValue, isMovie: false))
         }
-        guard let maxEpisode = episodes.map(\.number).max() else { return nil }
-        let maxEpisodeValue = Double(maxEpisode)
-
-        let previous = await UpdatesWatchManager.shared.lastKnown(itemId: item.id, serviceId: service.id)
-        await UpdatesWatchManager.shared.setLastKnown(maxEpisodeValue, itemId: item.id, serviceId: service.id)
-
-        guard let previous, maxEpisodeValue > previous else { return nil }
-        return UpdateResult(item: item, serviceName: service.metadata.sourceName, newNumber: maxEpisodeValue, isMovie: false)
+        return found
     }
 
-    nonisolated private static func bestMatch(title: String, in results: [SearchItem]) -> SearchItem? {
+    /// Every search result whose title either matches `title` exactly or
+    /// contains it (in either direction), case-insensitively — not just
+    /// the single closest one, so a module that lists a later season as its
+    /// own separate entry (rather than appending to the first one's
+    /// episode list) still gets picked up.
+    nonisolated private static func matchingResults(title: String, in results: [SearchItem]) -> [SearchItem] {
         let normalized = normalize(title)
-        guard !normalized.isEmpty else { return nil }
-        if let exact = results.first(where: { normalize($0.title) == normalized }) { return exact }
-        return results.first { candidate in
+        guard !normalized.isEmpty else { return [] }
+        return results.filter { candidate in
             let candidateNormalized = normalize(candidate.title)
-            return candidateNormalized.contains(normalized) || normalized.contains(candidateNormalized)
+            return candidateNormalized == normalized
+                || candidateNormalized.contains(normalized)
+                || normalized.contains(candidateNormalized)
         }
     }
 

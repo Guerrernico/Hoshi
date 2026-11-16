@@ -12,7 +12,7 @@ import SwiftUI
 struct MangaUpdatesCheckView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var checker = MangaUpdatesChecker.shared
-    @State private var results: [MangaUpdateResult] = []
+    @ObservedObject private var history = GingaUpdatesHistoryManager.shared
     @State private var hasRun = false
     @State private var selectedItem: MangaUpdateResult?
 
@@ -40,15 +40,15 @@ struct MangaUpdatesCheckView: View {
                             .font(.subheadline)
                             .foregroundStyle(.white.opacity(0.7))
                     }
-                } else if hasRun && results.isEmpty {
+                } else if hasRun && history.recent.isEmpty {
                     ContentUnavailableCompat(
                         systemImage: "checkmark.circle",
                         title: "Nessuna novità",
-                        message: "Nessun nuovo capitolo trovato sui moduli selezionati."
+                        message: "Nessun nuovo capitolo trovato sui moduli selezionati negli ultimi giorni."
                     )
                 } else {
                     List {
-                        ForEach(results) { result in
+                        ForEach(history.recent) { result in
                             Button {
                                 selectedItem = result
                             } label: {
@@ -85,7 +85,8 @@ struct MangaUpdatesCheckView: View {
             .task {
                 guard !hasRun, !hasNothingToCheck else { return }
                 hasRun = true
-                results = await checker.run()
+                let fresh = await checker.run()
+                history.add(fresh)
             }
         }
         .tint(.white)
@@ -124,6 +125,9 @@ private struct MangaUpdateResultRow: View {
                 Text("Capitolo \(formattedNumber) su \(result.serviceName)")
                     .font(.caption)
                     .foregroundStyle(.gray)
+                Text(result.foundAt, format: .relative(presentation: .named))
+                    .font(.caption2)
+                    .foregroundStyle(.gray.opacity(0.7))
             }
 
             Spacer()

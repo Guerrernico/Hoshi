@@ -7,17 +7,28 @@
 //  chapters instead of episodes. Manga and comics are checked separately
 //  (never a manga title against a comic module or vice versa), same split
 //  MangaServiceManager.activeServices(kind:) already enforces everywhere
-//  else.
+//  else. Checks every matching catalog entry on a module, not just one —
+//  see the header comment on UpdatesChecker.swift for why.
 //
 
 import Foundation
 
-struct MangaUpdateResult: Identifiable {
-    let id = UUID()
+struct MangaUpdateResult: Identifiable, Codable {
+    let id: UUID
     let item: GingaLibraryItem
     let kind: GingaModuleKind
     let serviceName: String
     let newChapter: Double
+    let foundAt: Date
+
+    init(item: GingaLibraryItem, kind: GingaModuleKind, serviceName: String, newChapter: Double) {
+        self.id = UUID()
+        self.item = item
+        self.kind = kind
+        self.serviceName = serviceName
+        self.newChapter = newChapter
+        self.foundAt = Date()
+    }
 }
 
 @MainActor
@@ -43,14 +54,14 @@ final class MangaUpdatesChecker: ObservableObject {
 
         for batchStart in stride(from: 0, to: pairs.count, by: batchSize) {
             let batch = Array(pairs[batchStart..<min(batchStart + batchSize, pairs.count)])
-            await withTaskGroup(of: MangaUpdateResult?.self) { group in
+            await withTaskGroup(of: [MangaUpdateResult].self) { group in
                 for (item, kind, service) in batch {
                     group.addTask { await Self.check(item: item, kind: kind, service: service) }
                 }
-                for await result in group {
+                for await found in group {
                     completed += 1
                     progressText = "Controllo \(completed) di \(pairs.count)…"
-                    if let result { results.append(result) }
+                    results.append(contentsOf: found)
                 }
             }
         }
@@ -65,7 +76,7 @@ final class MangaUpdatesChecker: ObservableObject {
         return items.flatMap { item in services.map { (item, kind, $0) } }
     }
 
-    nonisolated private static func check(item: GingaLibraryItem, kind: GingaModuleKind, service: MangaService) async -> MangaUpdateResult? {
+    nonisolated private static func check(item: GingaLibraryItem, kind: GingaModuleKind, service: MangaService) async -> [MangaUpdateResult] {
         let controller = MangaJSController()
         controller.loadScript(service.jsScript)
 
@@ -74,29 +85,35 @@ final class MangaUpdatesChecker: ObservableObject {
                 continuation.resume(returning: results)
             }
         }
-        guard let match = bestMatch(title: item.title, in: searchResults) else { return nil }
+        let matches = matchingResults(title: item.title, in: searchResults)
+        guard !matches.isEmpty else { return [] }
 
-        let chapters: [MangaChapterLink] = await withCheckedContinuation { continuation in
-            controller.fetchChapters(url: match.href) { chapters in
-                continuation.resume(returning: chapters)
+        var found: [MangaUpdateResult] = []
+        for match in matches {
+            let chapters: [MangaChapterLink] = await withCheckedContinuation { continuation in
+                controller.fetchChapters(url: match.href) { chapters in
+                    continuation.resume(returning: chapters)
+                }
             }
+            guard let maxChapter = chapters.map(\.number).max() else { continue }
+
+            let previous = await GingaUpdatesWatchManager.shared.lastKnown(itemId: item.id, serviceId: service.id, href: match.href)
+            await GingaUpdatesWatchManager.shared.setLastKnown(maxChapter, itemId: item.id, serviceId: service.id, href: match.href)
+
+            guard let previous, maxChapter > previous else { continue }
+            found.append(MangaUpdateResult(item: item, kind: kind, serviceName: service.metadata.sourceName, newChapter: maxChapter))
         }
-        guard let maxChapter = chapters.map(\.number).max() else { return nil }
-
-        let previous = await GingaUpdatesWatchManager.shared.lastKnown(itemId: item.id, serviceId: service.id)
-        await GingaUpdatesWatchManager.shared.setLastKnown(maxChapter, itemId: item.id, serviceId: service.id)
-
-        guard let previous, maxChapter > previous else { return nil }
-        return MangaUpdateResult(item: item, kind: kind, serviceName: service.metadata.sourceName, newChapter: maxChapter)
+        return found
     }
 
-    nonisolated private static func bestMatch(title: String, in results: [MangaSearchItem]) -> MangaSearchItem? {
+    nonisolated private static func matchingResults(title: String, in results: [MangaSearchItem]) -> [MangaSearchItem] {
         let normalized = normalize(title)
-        guard !normalized.isEmpty else { return nil }
-        if let exact = results.first(where: { normalize($0.title) == normalized }) { return exact }
-        return results.first { candidate in
+        guard !normalized.isEmpty else { return [] }
+        return results.filter { candidate in
             let candidateNormalized = normalize(candidate.title)
-            return candidateNormalized.contains(normalized) || normalized.contains(candidateNormalized)
+            return candidateNormalized == normalized
+                || candidateNormalized.contains(normalized)
+                || normalized.contains(candidateNormalized)
         }
     }
 

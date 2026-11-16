@@ -287,19 +287,25 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func updateProgress(id: String, progress: Double, downloadedBytes: Int64 = 0, totalBytes: Int64 = 0) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        // Throttled to once a second, gating the `@Published items` mutation
+        // itself now, not just the disk save below — `items[index].progress
+        // = progress` publishes to every subscriber on every single
+        // didWriteData/segment tick otherwise (dozens of times a second for
+        // a fast download), which was stealing taps from a contextMenu open
+        // on another row in the same list while a download was active. A
+        // progress bar only needs to visibly move about once a second
+        // anyway, so skipping the in-between ticks entirely (not just their
+        // disk write) loses nothing worth keeping.
+        let now = Date()
+        guard lastProgressSaveDate[id].map({ now.timeIntervalSince($0) > 1.0 }) ?? true else { return }
+        lastProgressSaveDate[id] = now
+
         items[index].progress = progress
         if totalBytes > 0 {
             items[index].downloadedBytes = downloadedBytes
             items[index].totalBytes = totalBytes
         }
-        // Throttled to once a second — same reasoning as ProgressManager's
-        // debounce, so a fast download doesn't hammer the JSON file on every
-        // single didWriteData/segment tick.
-        let now = Date()
-        if lastProgressSaveDate[id].map({ now.timeIntervalSince($0) > 1.0 }) ?? true {
-            lastProgressSaveDate[id] = now
-            save()
-        }
+        save()
     }
 
     // MARK: - Relaunch reconciliation

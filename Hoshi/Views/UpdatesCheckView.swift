@@ -13,7 +13,7 @@ import SwiftUI
 struct UpdatesCheckView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var checker = UpdatesChecker.shared
-    @State private var results: [UpdateResult] = []
+    @ObservedObject private var history = UpdatesHistoryManager.shared
     @State private var hasRun = false
     @State private var selectedItem: MediaCardItem?
 
@@ -39,15 +39,15 @@ struct UpdatesCheckView: View {
                             .font(.subheadline)
                             .foregroundStyle(.white.opacity(0.7))
                     }
-                } else if hasRun && results.isEmpty {
+                } else if hasRun && history.recent.isEmpty {
                     ContentUnavailableCompat(
                         systemImage: "checkmark.circle",
                         title: "Nessuna novità",
-                        message: "Nessun nuovo episodio trovato sui moduli selezionati."
+                        message: "Nessun nuovo episodio trovato sui moduli selezionati negli ultimi giorni."
                     )
                 } else {
                     List {
-                        ForEach(results) { result in
+                        ForEach(history.recent) { result in
                             Button {
                                 selectedItem = mediaCardItem(for: result.item)
                             } label: {
@@ -78,7 +78,8 @@ struct UpdatesCheckView: View {
             .task {
                 guard !hasRun, !hasNothingToCheck else { return }
                 hasRun = true
-                results = await checker.run()
+                let fresh = await checker.run()
+                history.add(fresh)
             }
         }
         .tint(.white)
@@ -129,6 +130,9 @@ private struct UpdateResultRow: View {
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.gray)
+                Text(result.foundAt, format: .relative(presentation: .named))
+                    .font(.caption2)
+                    .foregroundStyle(.gray.opacity(0.7))
             }
 
             Spacer()
