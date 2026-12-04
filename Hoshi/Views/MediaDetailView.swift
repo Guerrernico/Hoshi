@@ -42,6 +42,13 @@ struct MediaDetailView: View {
     @State private var selectedEpisodeRange: ClosedRange<Int>?
     /// Non-nil while CustomSeasonSplitEditorView is up for this real season.
     @State private var editingSeasonSplit: TMDBSeason?
+    /// Bumped by selectTile(_:showId:) and by findFirstUnwatchedEpisode()
+    /// right before it applies its result — findFirstUnwatchedEpisode()
+    /// can take a while on a show with many seasons (it fetches every one
+    /// up to the first unwatched episode), and without this check its
+    /// result would unconditionally overwrite whatever season the user
+    /// had already tapped manually in the meantime.
+    @State private var seasonSelectionToken = 0
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var ambientColor: Color = .black
@@ -148,7 +155,10 @@ struct MediaDetailView: View {
                 tmdbId: item.id,
                 downloadMode: context.isDownload,
                 posterPath: item.posterPath,
-                seasonTiles: allDisplayTiles
+                seasonTiles: allDisplayTiles,
+                onNeedsNextSeasonSearch: { target in
+                    continueToNextSeason(season: target.season, episode: target.episode)
+                }
             )
         }
     }
@@ -808,6 +818,7 @@ struct MediaDetailView: View {
     /// slices of the same long season (the whole point of this feature)
     /// reuses the episode list already in memory instead of refetching it.
     private func selectTile(_ tile: DisplaySeason, showId: Int) {
+        seasonSelectionToken += 1
         selectedDisplaySeasonId = tile.id
         selectedEpisodeRange = tile.episodeRange
         guard selectedSeason?.seasonNumber != tile.realSeasonNumber,
@@ -815,6 +826,31 @@ struct MediaDetailView: View {
         else { return }
         selectedSeason = realSeason
         Task { await loadSeason(showId: showId, season: realSeason) }
+    }
+
+    /// Called by ModulesSearchResultsSheet when auto-advance exhausts the
+    /// current module page but a next real TMDB season exists (see its
+    /// own onNeedsNextSeasonSearch doc) — closes the current module
+    /// sheet and reopens a fresh one for that season's episode, the same
+    /// path "Riproduci" itself goes through, since there's no way to
+    /// guess a module href for a season that's a separate catalog entry
+    /// on the site.
+    private func continueToNextSeason(season: Int, episode: Int) {
+        moduleSearchContext = nil
+        Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: item.id, seasonNumber: season),
+                  let nextEpisode = detail.episodes.first(where: { $0.episodeNumber == episode }),
+                  let realSeason = tvShowDetail?.seasons.first(where: { $0.seasonNumber == season })
+            else { return }
+            await MainActor.run {
+                seasonSelectionToken += 1
+                selectedSeason = realSeason
+                seasonDetail = detail
+                applyDisplaySelection(for: realSeason, episodeNumber: episode)
+                moduleSearchContext = ModuleSearchContext(episode: nextEpisode)
+            }
+        }
     }
 
     @ViewBuilder
@@ -946,24 +982,42 @@ struct MediaDetailView: View {
     /// is already watched, starts over from the very first one.
     private func findFirstUnwatchedEpisode() async -> TMDBEpisode? {
         guard let show = tvShowDetail else { return nil }
+        let token = seasonSelectionToken
 
         let orderedSeasons = show.seasons
             .filter { $0.seasonNumber > 0 }
             .sorted { $0.seasonNumber < $1.seasonNumber }
+
+        // Fetched in parallel — awaiting one season at a time here used
+        // to take several seconds on a show with many seasons (One
+        // Piece: 23 real seasons), during which selectTile(_:showId:)
+        // could still run and get silently overwritten once this
+        // finally landed; seasonSelectionToken below guards against
+        // that now too.
+        var detailsBySeason: [Int: TMDBSeasonDetail] = [:]
+        await withTaskGroup(of: (Int, TMDBSeasonDetail?).self) { group in
+            for season in orderedSeasons {
+                if let seasonDetail, seasonDetail.seasonNumber == season.seasonNumber {
+                    detailsBySeason[season.seasonNumber] = seasonDetail
+                    continue
+                }
+                group.addTask {
+                    let detail = try? await TMDBService.shared.seasonDetail(tvShowId: show.id, seasonNumber: season.seasonNumber)
+                    return (season.seasonNumber, detail)
+                }
+            }
+            for await (seasonNumber, detail) in group {
+                if let detail { detailsBySeason[seasonNumber] = detail }
+            }
+        }
 
         var firstEpisodeOverall: TMDBEpisode?
         var firstSeasonWithEpisodes: TMDBSeason?
         var firstSeasonDetailWithEpisodes: TMDBSeasonDetail?
 
         for season in orderedSeasons {
-            let detail: TMDBSeasonDetail?
-            if let seasonDetail, seasonDetail.seasonNumber == season.seasonNumber {
-                detail = seasonDetail
-            } else {
-                detail = try? await TMDBService.shared.seasonDetail(tvShowId: show.id, seasonNumber: season.seasonNumber)
-            }
-
-            guard let episodes = detail?.episodes, !episodes.isEmpty else { continue }
+            guard let detail = detailsBySeason[season.seasonNumber], !detail.episodes.isEmpty else { continue }
+            let episodes = detail.episodes
 
             if firstEpisodeOverall == nil {
                 firstEpisodeOverall = episodes.first
@@ -975,6 +1029,8 @@ struct MediaDetailView: View {
                 !ProgressManager.shared.isEpisodeWatched(showId: show.id, seasonNumber: season.seasonNumber, episodeNumber: $0.episodeNumber)
             }) {
                 await MainActor.run {
+                    guard self.seasonSelectionToken == token else { return }
+                    self.seasonSelectionToken += 1
                     self.selectedSeason = season
                     self.seasonDetail = detail
                     self.applyDisplaySelection(for: season, episodeNumber: unwatched.episodeNumber)
@@ -985,6 +1041,8 @@ struct MediaDetailView: View {
 
         if let firstSeasonWithEpisodes, let firstSeasonDetailWithEpisodes, let firstEpisodeOverall {
             await MainActor.run {
+                guard self.seasonSelectionToken == token else { return }
+                self.seasonSelectionToken += 1
                 self.selectedSeason = firstSeasonWithEpisodes
                 self.seasonDetail = firstSeasonDetailWithEpisodes
                 self.applyDisplaySelection(for: firstSeasonWithEpisodes, episodeNumber: firstEpisodeOverall.episodeNumber)
@@ -1009,7 +1067,7 @@ struct MediaDetailView: View {
     /// splits, in order — handed to ModulesSearchResultsSheet so it can
     /// translate real TMDB (season, episode) numbers into whatever a
     /// module itself calls that same episode once a split is in play (see
-    /// that file's own moduleEpisode(for:)/realEpisode(forModule:)). Empty
+    /// that file's own moduleEpisode(for:)/nextRealEpisode(after:)). Empty
     /// for a movie, or a show with no seasons at all.
     private var allDisplayTiles: [DisplaySeason] {
         guard let show = tvShowDetail else { return [] }

@@ -82,12 +82,21 @@ struct ModulesSearchResultsSheet: View {
     var downloadMode: Bool = false
     var posterPath: String? = nil
     /// This show's real TMDB seasons expanded through CustomSeasonManager's
-    /// own splits, in order — empty for a movie, or a show with no manual
-    /// splits at all, in which case moduleEpisode(for:)/realEpisode(forModule:)
-    /// below are both no-ops and every call site below behaves exactly as
-    /// it did before this existed. See those two functions for why a
-    /// module needs this translation.
+    /// own splits, in order — empty only for a movie or a show with no
+    /// seasons at all, in which case moduleEpisode(for:)/nextRealEpisode(after:)
+    /// below are both no-ops. See those two functions for why a module
+    /// needs this translation.
     var seasonTiles: [DisplaySeason] = []
+    /// Called (instead of just silently closing the player) when
+    /// `.next` finds the current module page exhausted but `seasonTiles`
+    /// says a next real TMDB season exists — there's no way to guess a
+    /// module href for a season that's a completely separate catalog
+    /// entry on the site, so this asks the presenter to open a fresh
+    /// module search for it, the same as if the user had tapped play on
+    /// its first episode. `nil` (the default) preserves the old
+    /// behavior — just closing — for every call site that doesn't pass
+    /// this (download mode, movies, anything presented without it).
+    var onNeedsNextSeasonSearch: (((season: Int, episode: Int)) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = ModulesSearchResultsViewModel()
@@ -106,8 +115,14 @@ struct ModulesSearchResultsSheet: View {
     @State private var moduleService: Service?
     @State private var moduleSeasons: [[EpisodeLink]] = []
     @State private var moduleCurrentHref: String = ""
-    @State private var moduleSeasonNumber: Int = 1
-    @State private var moduleEpisodeNumber: Int = 1
+    /// The real TMDB (season, episode) of whatever's currently playing —
+    /// unlike the module's own numbering, this is what ProgressManager/
+    /// DownloadManager/the episode list's watched state are keyed by, and
+    /// what resolveStream(.next) advances in directly (see its own
+    /// comment for why mapping through the module's numbering broke for
+    /// anything past the first season).
+    @State private var currentRealSeason: Int = 1
+    @State private var currentRealEpisode: Int = 1
 
     /// What to actually search modules with for `selectedEpisode` — its own
     /// real numbers when this show has no manual season split covering it
@@ -149,15 +164,27 @@ struct ModulesSearchResultsSheet: View {
         return (season: index + 1, episode: real.episode - tile.episodeRange.lowerBound + 1)
     }
 
-    /// The inverse of moduleEpisode(for:) — translates back to TMDB's own
-    /// numbering before it reaches ProgressManager/DownloadManager (both
-    /// keyed by TMDB's numbering, same as the rest of the app), needed
-    /// because resolveStream(.next) advances purely in the module's own
-    /// numbering (moduleSeasonNumber/moduleEpisodeNumber below).
-    private func realEpisode(forModule module: (season: Int, episode: Int)) -> (season: Int, episode: Int) {
-        guard seasonTiles.indices.contains(module.season - 1) else { return module }
-        let tile = seasonTiles[module.season - 1]
-        return (season: tile.realSeasonNumber, episode: tile.episodeRange.lowerBound + module.episode - 1)
+    /// The real episode that logically comes after `real`, purely in
+    /// TMDB's own numbering, using `seasonTiles` to know when one
+    /// (display) season's range ends and the next begins — same episode
+    /// if there's room left in the current tile, otherwise the first
+    /// episode of the next tile, or `nil` if `real` is the very last
+    /// episode this show's tiles know about. Used by resolveStream(.next)
+    /// to decide what "next" even means before trying to find it on the
+    /// module, and to keep currentRealSeason/currentRealEpisode (and so
+    /// ProgressManager/DownloadManager) correct regardless of how the
+    /// module itself numbers things.
+    private func nextRealEpisode(after real: (season: Int, episode: Int)) -> (season: Int, episode: Int)? {
+        guard let index = seasonTiles.firstIndex(where: {
+            $0.realSeasonNumber == real.season && $0.episodeRange.contains(real.episode)
+        }) else { return nil }
+        let tile = seasonTiles[index]
+        if real.episode + 1 <= tile.episodeRange.upperBound {
+            return (season: real.season, episode: real.episode + 1)
+        }
+        guard seasonTiles.indices.contains(index + 1) else { return nil }
+        let nextTile = seasonTiles[index + 1]
+        return (season: nextTile.realSeasonNumber, episode: nextTile.episodeRange.lowerBound)
     }
 
     private var mediaTypeText: String { isMovie ? "Film" : "Serie TV" }
@@ -969,11 +996,11 @@ struct ModulesSearchResultsSheet: View {
 
             self.moduleService = service
             self.moduleCurrentHref = href
-            let target = self.selectedEpisode.map {
-                self.moduleEpisode(for: (season: $0.seasonNumber, episode: $0.episodeNumber))
-            }
-            self.moduleSeasonNumber = target?.season ?? 1
-            self.moduleEpisodeNumber = target?.episode ?? 1
+            // Real numbers, straight from selectedEpisode — no module-side
+            // translation needed here, this is the one piece of state
+            // that's always already in TMDB's own numbering.
+            self.currentRealSeason = self.selectedEpisode?.seasonNumber ?? 1
+            self.currentRealEpisode = self.selectedEpisode?.episodeNumber ?? 1
 
             self.activePlayback = request
         }
@@ -988,8 +1015,8 @@ struct ModulesSearchResultsSheet: View {
         guard let jsController = moduleJSController, let service = moduleService else { return nil }
 
         let targetHref: String
-        var targetSeason = moduleSeasonNumber
-        var targetEpisode = moduleEpisodeNumber
+        var targetSeason = currentRealSeason
+        var targetEpisode = currentRealEpisode
 
         switch direction {
         case .refetchCurrent:
@@ -997,24 +1024,36 @@ struct ModulesSearchResultsSheet: View {
             targetHref = moduleCurrentHref
         case .next:
             guard !isMovie else { return nil }
-            // Exact-season lookups only: ModuleStreamResolving.findEpisodeHref
-            // falls back to scanning every season for a matching episode
-            // number when the requested season/episode isn't found, which is
-            // right for the initial search (modules whose own season split
-            // doesn't line up with TMDB's) but wrong here — on the last
-            // episode of the last season it would "find" episode 1 of
-            // season 1 again and loop playback back to the start instead of
-            // stopping.
-            let currentSeasonIndex = moduleSeasonNumber - 1
-            if currentSeasonIndex >= 0, currentSeasonIndex < moduleSeasons.count,
-               let episode = moduleSeasons[currentSeasonIndex].first(where: { $0.number == moduleEpisodeNumber + 1 }) {
-                targetHref = episode.href
-                targetEpisode = moduleEpisodeNumber + 1
-            } else if moduleSeasonNumber < moduleSeasons.count,
-                      let episode = moduleSeasons[moduleSeasonNumber].first(where: { $0.number == 1 }) {
-                targetHref = episode.href
-                targetSeason = moduleSeasonNumber + 1
-                targetEpisode = 1
+            // Walk the already-fetched page's own episode list by
+            // position, not by translating numbers — this is what makes
+            // "next" actually work past the first season: a module can
+            // keep a whole multi-season show as one continuous page (One
+            // Piece on AnimeWorld, numbered with its own absolute count
+            // that has no arithmetic relationship to TMDB's per-season
+            // numbers), or split per cour with its own numbering
+            // restarting each time (parsed into moduleSeasons' separate
+            // groups by ModuleStreamResolving.parseSeasons) — either way,
+            // whatever comes right after the current href in fetch order
+            // is correctly "the next episode", regardless of what number
+            // it's labeled with on the module's own page.
+            let flatEpisodes = moduleSeasons.flatMap { $0 }
+            if let currentIndex = flatEpisodes.firstIndex(where: { $0.href == moduleCurrentHref }),
+               flatEpisodes.indices.contains(currentIndex + 1) {
+                targetHref = flatEpisodes[currentIndex + 1].href
+                if let next = nextRealEpisode(after: (currentRealSeason, currentRealEpisode)) {
+                    targetSeason = next.season
+                    targetEpisode = next.episode
+                } else {
+                    targetEpisode = currentRealEpisode + 1
+                }
+            } else if let next = nextRealEpisode(after: (currentRealSeason, currentRealEpisode)) {
+                // This module page has nothing more, but the show itself
+                // has a next real season — there's no way to guess a
+                // module href for a season that's a separate catalog
+                // entry on the site, so hand off to a fresh module
+                // search instead of just giving up.
+                onNeedsNextSeasonSearch?(next)
+                return nil
             } else {
                 return nil
             }
@@ -1037,26 +1076,24 @@ struct ModulesSearchResultsSheet: View {
             return nil
         }
 
-        // buildPlaybackRequest's own seasonNumber/episodeNumber feed
-        // ProgressManager/DownloadManager, both keyed by TMDB's real
-        // numbering — targetSeason/targetEpisode above are in the
-        // module's own numbering (needed for the findEpisodeHref calls
-        // above), so they get translated back before being used here.
-        let realTarget = realEpisode(forModule: (season: targetSeason, episode: targetEpisode))
+        // targetSeason/targetEpisode are already real TMDB numbers at
+        // this point — see the .next case above — so they go straight
+        // into buildPlaybackRequest, which feeds ProgressManager/
+        // DownloadManager (both keyed by TMDB's real numbering).
         guard let request = buildPlaybackRequest(
             chosen: chosen,
             allOptions: options,
             subtitles: result.subtitles,
             service: service,
-            seasonNumber: realTarget.season,
-            episodeNumber: realTarget.episode
+            seasonNumber: targetSeason,
+            episodeNumber: targetEpisode
         ) else {
             return nil
         }
 
         moduleCurrentHref = targetHref
-        moduleSeasonNumber = targetSeason
-        moduleEpisodeNumber = targetEpisode
+        currentRealSeason = targetSeason
+        currentRealEpisode = targetEpisode
 
         return request
     }
