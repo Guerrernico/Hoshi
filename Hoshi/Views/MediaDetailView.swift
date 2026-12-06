@@ -859,17 +859,29 @@ struct MediaDetailView: View {
             let episodes = selectedEpisodeRange.map { range in
                 seasonDetail.episodes.filter { range.contains($0.episodeNumber) }
             } ?? seasonDetail.episodes
-            LazyVStack(spacing: 12) {
-                ForEach(episodes) { episode in
-                    EpisodeRow(episode: episode, showId: item.id, showTitle: item.title) {
-                        moduleSearchContext = ModuleSearchContext(episode: episode, isDownload: true)
-                    }
-                    .onTapGesture {
-                        moduleSearchContext = ModuleSearchContext(episode: episode)
+            if episodes.isEmpty {
+                // TEMPORARY diagnostic (see the "episodi spariti su One
+                // Piece/Naruto" investigation) — seasonDetail loaded fine
+                // but filtering it against selectedEpisodeRange zeroed it
+                // out. Pinpoints whether seasonDetail is for the wrong
+                // season, has no episodes at all, or the range itself is
+                // off, instead of silently showing nothing.
+                diagnosticView(
+                    "DEBUG: seasonDetail S\(seasonDetail.seasonNumber) ha \(seasonDetail.episodes.count) episodi (numeri \(seasonDetail.episodes.map(\.episodeNumber).min().map(String.init) ?? "-")...\(seasonDetail.episodes.map(\.episodeNumber).max().map(String.init) ?? "-")) · range selezionato: \(rangeDescription) · selectedSeason: S\(selectedSeason?.seasonNumber.map(String.init) ?? "nil")"
+                )
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(episodes) { episode in
+                        EpisodeRow(episode: episode, showId: item.id, showTitle: item.title) {
+                            moduleSearchContext = ModuleSearchContext(episode: episode, isDownload: true)
+                        }
+                        .onTapGesture {
+                            moduleSearchContext = ModuleSearchContext(episode: episode)
+                        }
                     }
                 }
+                .padding(.horizontal)
             }
-            .padding(.horizontal)
         } else if isLoadingSeason {
             VStack(spacing: 12) {
                 ProgressView().tint(.white)
@@ -879,7 +891,32 @@ struct MediaDetailView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
+        } else {
+            // TEMPORARY diagnostic — got here because loadSeason's fetch
+            // threw and left seasonDetail nil with isLoadingSeason
+            // already false, which previously rendered nothing at all
+            // with no indication anything had gone wrong.
+            diagnosticView("DEBUG: seasonDetail è nil, nessun caricamento in corso (il fetch ha probabilmente lanciato un errore) · selectedSeason: S\(selectedSeason?.seasonNumber.map(String.init) ?? "nil")")
         }
+    }
+
+    private var rangeDescription: String {
+        selectedEpisodeRange.map { "\($0.lowerBound)...\($0.upperBound)" } ?? "nil"
+    }
+
+    /// TEMPORARY — remove once the empty-episode-list cause is confirmed.
+    private func diagnosticView(_ message: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.yellow)
+            Text(message)
+                .font(.caption2)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
     }
 
     private func loadDetails() async {
@@ -1131,6 +1168,11 @@ struct MediaDetailView: View {
                 self.isLoadingSeason = false
             }
         } catch {
+            // Was swallowed with zero trace before — the episode list
+            // just rendered nothing with no way to tell a fetch failure
+            // apart from any other empty state. See episodeList's own
+            // TEMPORARY diagnostic view for the on-screen side of this.
+            Logger.shared.log("Failed to load season \(season.seasonNumber) for show \(showId): \(error.localizedDescription)", type: "MediaDetailView")
             await MainActor.run { self.isLoadingSeason = false }
         }
     }
