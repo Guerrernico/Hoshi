@@ -867,7 +867,7 @@ struct MediaDetailView: View {
                 // season, has no episodes at all, or the range itself is
                 // off, instead of silently showing nothing.
                 diagnosticView(
-                    "DEBUG: seasonDetail S\(seasonDetail.seasonNumber) ha \(seasonDetail.episodes.count) episodi (numeri \(seasonDetail.episodes.map(\.episodeNumber).min().map(String.init) ?? "-")...\(seasonDetail.episodes.map(\.episodeNumber).max().map(String.init) ?? "-")) · range selezionato: \(rangeDescription) · selectedSeason: S\(selectedSeason?.seasonNumber.map(String.init) ?? "nil")"
+                    "DEBUG: seasonDetail S\(seasonDetail.seasonNumber) ha \(seasonDetail.episodes.count) episodi (numeri \(seasonDetail.episodes.map(\.episodeNumber).min().map(String.init) ?? "-")...\(seasonDetail.episodes.map(\.episodeNumber).max().map(String.init) ?? "-")) · range selezionato: \(rangeDescription) · selectedSeason: S\(selectedSeason.map { String($0.seasonNumber) } ?? "nil")"
                 )
             } else {
                 LazyVStack(spacing: 12) {
@@ -896,7 +896,7 @@ struct MediaDetailView: View {
             // threw and left seasonDetail nil with isLoadingSeason
             // already false, which previously rendered nothing at all
             // with no indication anything had gone wrong.
-            diagnosticView("DEBUG: seasonDetail è nil, nessun caricamento in corso (il fetch ha probabilmente lanciato un errore) · selectedSeason: S\(selectedSeason?.seasonNumber.map(String.init) ?? "nil")")
+            diagnosticView("DEBUG: seasonDetail è nil, nessun caricamento in corso (il fetch ha probabilmente lanciato un errore) · selectedSeason: S\(selectedSeason.map { String($0.seasonNumber) } ?? "nil")")
         }
     }
 
