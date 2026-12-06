@@ -840,48 +840,52 @@ struct MediaDetailView: View {
         Task {
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: item.id, seasonNumber: season),
-                  let nextEpisode = detail.episodes.first(where: { $0.episodeNumber == episode }),
                   let realSeason = tvShowDetail?.seasons.first(where: { $0.seasonNumber == season })
             else { return }
+            let sorted = detail.episodes.sorted { $0.episodeNumber < $1.episodeNumber }
+            guard let index = sorted.firstIndex(where: { $0.episodeNumber == episode }) else { return }
+            let nextEpisode = sorted[index]
             await MainActor.run {
                 seasonSelectionToken += 1
                 selectedSeason = realSeason
                 seasonDetail = detail
-                applyDisplaySelection(for: realSeason, episodeNumber: episode)
+                applyDisplaySelection(for: realSeason, episodeNumber: episode, position: index + 1)
                 moduleSearchContext = ModuleSearchContext(episode: nextEpisode)
             }
         }
     }
 
+    /// `selectedEpisodeRange` is positional (1-based: "the Nth episode of
+    /// this real season"), not a raw TMDB episode_number range — that's
+    /// also what CustomSeasonSplitEditorView's own UI promises the user
+    /// ("da quale episodio inizia", validated against the season's episode
+    /// count). Filtering by position instead of by `episodeNumber` itself
+    /// is what makes this correct both for ordinary shows (where TMDB
+    /// resets episode_number to 1 each season, so position == number) and
+    /// for long-running anime TMDB numbers continuously across every season
+    /// with no reset at all (One Piece, Naruto confirmed) — filtering by
+    /// the raw number against an assumed 1...episodeCount range silently
+    /// zeroed out every season past the first for those.
     @ViewBuilder
     private var episodeList: some View {
         if let seasonDetail {
+            let sortedEpisodes = seasonDetail.episodes.sorted { $0.episodeNumber < $1.episodeNumber }
             let episodes = selectedEpisodeRange.map { range in
-                seasonDetail.episodes.filter { range.contains($0.episodeNumber) }
-            } ?? seasonDetail.episodes
-            if episodes.isEmpty {
-                // TEMPORARY diagnostic (see the "episodi spariti su One
-                // Piece/Naruto" investigation) — seasonDetail loaded fine
-                // but filtering it against selectedEpisodeRange zeroed it
-                // out. Pinpoints whether seasonDetail is for the wrong
-                // season, has no episodes at all, or the range itself is
-                // off, instead of silently showing nothing.
-                diagnosticView(
-                    "DEBUG: seasonDetail S\(seasonDetail.seasonNumber) ha \(seasonDetail.episodes.count) episodi (numeri \(seasonDetail.episodes.map(\.episodeNumber).min().map(String.init) ?? "-")...\(seasonDetail.episodes.map(\.episodeNumber).max().map(String.init) ?? "-")) · range selezionato: \(rangeDescription) · selectedSeason: S\(selectedSeason.map { String($0.seasonNumber) } ?? "nil")"
-                )
-            } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(episodes) { episode in
-                        EpisodeRow(episode: episode, showId: item.id, showTitle: item.title) {
-                            moduleSearchContext = ModuleSearchContext(episode: episode, isDownload: true)
-                        }
-                        .onTapGesture {
-                            moduleSearchContext = ModuleSearchContext(episode: episode)
-                        }
+                sortedEpisodes.enumerated().compactMap { index, episode in
+                    range.contains(index + 1) ? episode : nil
+                }
+            } ?? sortedEpisodes
+            LazyVStack(spacing: 12) {
+                ForEach(episodes) { episode in
+                    EpisodeRow(episode: episode, showId: item.id, showTitle: item.title) {
+                        moduleSearchContext = ModuleSearchContext(episode: episode, isDownload: true)
+                    }
+                    .onTapGesture {
+                        moduleSearchContext = ModuleSearchContext(episode: episode)
                     }
                 }
-                .padding(.horizontal)
             }
+            .padding(.horizontal)
         } else if isLoadingSeason {
             VStack(spacing: 12) {
                 ProgressView().tint(.white)
@@ -891,32 +895,7 @@ struct MediaDetailView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
-        } else {
-            // TEMPORARY diagnostic — got here because loadSeason's fetch
-            // threw and left seasonDetail nil with isLoadingSeason
-            // already false, which previously rendered nothing at all
-            // with no indication anything had gone wrong.
-            diagnosticView("DEBUG: seasonDetail è nil, nessun caricamento in corso (il fetch ha probabilmente lanciato un errore) · selectedSeason: S\(selectedSeason.map { String($0.seasonNumber) } ?? "nil")")
         }
-    }
-
-    private var rangeDescription: String {
-        selectedEpisodeRange.map { "\($0.lowerBound)...\($0.upperBound)" } ?? "nil"
-    }
-
-    /// TEMPORARY — remove once the empty-episode-list cause is confirmed.
-    private func diagnosticView(_ message: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.yellow)
-            Text(message)
-                .font(.caption2)
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
     }
 
     private func loadDetails() async {
@@ -1052,25 +1031,29 @@ struct MediaDetailView: View {
         var firstSeasonWithEpisodes: TMDBSeason?
         var firstSeasonDetailWithEpisodes: TMDBSeasonDetail?
 
+        var firstPositionOverall = 1
+
         for season in orderedSeasons {
             guard let detail = detailsBySeason[season.seasonNumber], !detail.episodes.isEmpty else { continue }
-            let episodes = detail.episodes
+            let episodes = detail.episodes.sorted { $0.episodeNumber < $1.episodeNumber }
 
             if firstEpisodeOverall == nil {
                 firstEpisodeOverall = episodes.first
                 firstSeasonWithEpisodes = season
                 firstSeasonDetailWithEpisodes = detail
+                firstPositionOverall = 1
             }
 
-            if let unwatched = episodes.first(where: {
+            if let unwatchedIndex = episodes.firstIndex(where: {
                 !ProgressManager.shared.isEpisodeWatched(showId: show.id, seasonNumber: season.seasonNumber, episodeNumber: $0.episodeNumber)
             }) {
+                let unwatched = episodes[unwatchedIndex]
                 await MainActor.run {
                     guard self.seasonSelectionToken == token else { return }
                     self.seasonSelectionToken += 1
                     self.selectedSeason = season
                     self.seasonDetail = detail
-                    self.applyDisplaySelection(for: season, episodeNumber: unwatched.episodeNumber)
+                    self.applyDisplaySelection(for: season, episodeNumber: unwatched.episodeNumber, position: unwatchedIndex + 1)
                 }
                 return unwatched
             }
@@ -1082,7 +1065,7 @@ struct MediaDetailView: View {
                 self.seasonSelectionToken += 1
                 self.selectedSeason = firstSeasonWithEpisodes
                 self.seasonDetail = firstSeasonDetailWithEpisodes
-                self.applyDisplaySelection(for: firstSeasonWithEpisodes, episodeNumber: firstEpisodeOverall.episodeNumber)
+                self.applyDisplaySelection(for: firstSeasonWithEpisodes, episodeNumber: firstEpisodeOverall.episodeNumber, position: firstPositionOverall)
             }
         }
         return firstEpisodeOverall
@@ -1092,10 +1075,16 @@ struct MediaDetailView: View {
     /// `episodeNumber` and narrows episodeList to its slice — keeps the
     /// season selector in sync when findFirstUnwatchedEpisode() lands on a
     /// season/episode on its own, outside of selectTile(_:showId:).
-    private func applyDisplaySelection(for season: TMDBSeason, episodeNumber: Int) {
+    /// `position` is the 1-based ordinal of `episodeNumber` within its
+    /// season's own fetched episode list (index + 1), not the raw TMDB
+    /// number itself — matching tiles against the real number directly
+    /// breaks for shows TMDB numbers continuously across seasons instead
+    /// of resetting each one (One Piece, Naruto); see episodeList's own
+    /// doc comment for the full story.
+    private func applyDisplaySelection(for season: TMDBSeason, episodeNumber: Int, position: Int) {
         let splits = customSeasonManager.splits(showId: item.id, seasonNumber: season.seasonNumber)
         let tiles = DisplaySeason.tiles(for: season, splits: splits)
-        guard let match = tiles.first(where: { $0.episodeRange.contains(episodeNumber) }) else { return }
+        guard let match = tiles.first(where: { $0.episodeRange.contains(position) }) else { return }
         selectedDisplaySeasonId = match.id
         selectedEpisodeRange = match.episodeRange
     }
@@ -1139,7 +1128,13 @@ struct MediaDetailView: View {
         guard let detail = try? await TMDBService.shared.seasonDetail(tvShowId: showId, seasonNumber: tile.realSeasonNumber) else {
             return
         }
-        let episodes = detail.episodes.filter { tile.episodeRange.contains($0.episodeNumber) }
+        // Positional, same reasoning as episodeList/applyDisplaySelection —
+        // tile.episodeRange is "the Nth episode of this season", not a raw
+        // TMDB number range.
+        let sortedEpisodes = detail.episodes.sorted { $0.episodeNumber < $1.episodeNumber }
+        let episodes = sortedEpisodes.enumerated().compactMap { index, episode in
+            tile.episodeRange.contains(index + 1) ? episode : nil
+        }
         if watched {
             ProgressManager.shared.markSeasonAsWatched(showId: showId, showTitle: item.title, seasonNumber: tile.realSeasonNumber, episodes: episodes)
         } else {

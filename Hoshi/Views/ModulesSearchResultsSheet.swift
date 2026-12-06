@@ -145,6 +145,42 @@ struct ModulesSearchResultsSheet: View {
         return "S\(target.season)E\(target.episode)"
     }
 
+    /// Locates which tile of `seasonTiles` `real` belongs to, and the
+    /// 1-based position of that episode within that tile's own run —
+    /// tries `episodeRange` directly first (correct whenever TMDB resets
+    /// episode_number to 1 each season, true for the overwhelming
+    /// majority of shows), then falls back to treating `real.episode` as
+    /// a number that keeps counting up with no reset across every
+    /// earlier real season at all — confirmed true for some long-running
+    /// anime on TMDB (One Piece, Naruto: season 2 starts at episode 62,
+    /// not 1) — by offsetting it with the cumulative width of every tile
+    /// before `real.season`'s own. `episodeRange`'s *width* (episode
+    /// count) is always correct either way, since that comes straight
+    /// from TMDB's own episode_count — only its absolute lower/upper
+    /// bound is unreliable for such shows.
+    private func locateTile(for real: (season: Int, episode: Int)) -> (index: Int, position: Int)? {
+        if let directIndex = seasonTiles.firstIndex(where: {
+            $0.realSeasonNumber == real.season && $0.episodeRange.contains(real.episode)
+        }) {
+            let tile = seasonTiles[directIndex]
+            return (directIndex, real.episode - tile.episodeRange.lowerBound + 1)
+        }
+
+        guard seasonTiles.contains(where: { $0.realSeasonNumber == real.season }) else { return nil }
+        var cumulative = 0
+        for (i, tile) in seasonTiles.enumerated() {
+            let width = tile.episodeRange.upperBound - tile.episodeRange.lowerBound + 1
+            if tile.realSeasonNumber == real.season {
+                let position = real.episode - cumulative
+                if position >= 1 && position <= width {
+                    return (i, position)
+                }
+            }
+            cumulative += width
+        }
+        return nil
+    }
+
     /// Translates a real TMDB (season, episode) into the numbering a
     /// module itself actually uses, per `seasonTiles` — a module almost
     /// always numbers its own seasons the same way a manual split
@@ -155,13 +191,8 @@ struct ModulesSearchResultsSheet: View {
     /// doesn't cover it (every call site that doesn't pass seasonTiles at
     /// all, the overwhelming majority, included).
     private func moduleEpisode(for real: (season: Int, episode: Int)) -> (season: Int, episode: Int) {
-        guard let index = seasonTiles.firstIndex(where: {
-            $0.realSeasonNumber == real.season && $0.episodeRange.contains(real.episode)
-        }) else {
-            return real
-        }
-        let tile = seasonTiles[index]
-        return (season: index + 1, episode: real.episode - tile.episodeRange.lowerBound + 1)
+        guard let located = locateTile(for: real) else { return real }
+        return (season: located.index + 1, episode: located.position)
     }
 
     /// The real episode that logically comes after `real`, purely in
@@ -175,16 +206,20 @@ struct ModulesSearchResultsSheet: View {
     /// ProgressManager/DownloadManager) correct regardless of how the
     /// module itself numbers things.
     private func nextRealEpisode(after real: (season: Int, episode: Int)) -> (season: Int, episode: Int)? {
-        guard let index = seasonTiles.firstIndex(where: {
-            $0.realSeasonNumber == real.season && $0.episodeRange.contains(real.episode)
-        }) else { return nil }
-        let tile = seasonTiles[index]
-        if real.episode + 1 <= tile.episodeRange.upperBound {
+        guard let located = locateTile(for: real) else { return nil }
+        let tile = seasonTiles[located.index]
+        let width = tile.episodeRange.upperBound - tile.episodeRange.lowerBound + 1
+        if located.position < width {
             return (season: real.season, episode: real.episode + 1)
         }
-        guard seasonTiles.indices.contains(index + 1) else { return nil }
-        let nextTile = seasonTiles[index + 1]
-        return (season: nextTile.realSeasonNumber, episode: nextTile.episodeRange.lowerBound)
+        guard seasonTiles.indices.contains(located.index + 1) else { return nil }
+        let nextTile = seasonTiles[located.index + 1]
+        // Not nextTile.episodeRange.lowerBound directly — that's only
+        // right when the next season resets its own numbering. Deriving
+        // it as "right after this season's last absolute episode"
+        // instead is correct either way.
+        let nextSeasonStart = real.episode - located.position + 1 + width
+        return (season: nextTile.realSeasonNumber, episode: nextSeasonStart)
     }
 
     private var mediaTypeText: String { isMovie ? "Film" : "Serie TV" }
